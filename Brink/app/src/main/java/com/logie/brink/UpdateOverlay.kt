@@ -105,7 +105,7 @@ class UpdateOverlay(private val view: View, private val context: Context) {
         for ((label, run) in actions) {
             val r = RectF(sheet.left + pad, y, sheet.right - pad, y + bh); y += bh + gap
             buttons.add(Button(label, r, run))
-            val down = pressed === r
+            val down = pressed?.contains(r.centerX(), r.centerY()) == true      // the buttons are rebuilt every frame: compare places, not objects
             fill.color = if (down) 0xFF4A4630.toInt() else 0xFF2E2C3C.toInt(); c.drawRoundRect(r, u * 0.22f, u * 0.22f, fill)
             stroke.color = if (down) Color.WHITE else 0xFF8A86A8.toInt(); stroke.strokeWidth = u * 0.06f; c.drawRoundRect(r, u * 0.22f, u * 0.22f, stroke)
             text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.95f; text.color = Color.WHITE
@@ -151,7 +151,7 @@ class UpdateOverlay(private val view: View, private val context: Context) {
                 val consumed = open || p != null
                 if (hypot(e.x - downX, e.y - downY) < u * 1.5f) {
                     if (open) {
-                        val b = buttons.firstOrNull { it.rect === p && it.rect.contains(e.x, e.y) }
+                        val b = buttons.firstOrNull { p != null && it.rect.contains(downX, downY) && it.rect.contains(e.x, e.y) }
                         if (b != null) b.run() else if (!sheet.contains(e.x, e.y)) open = false
                     } else if (p != null && p.contains(e.x, e.y)) open = true
                 }
