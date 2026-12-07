@@ -23,7 +23,7 @@ class RoomArtTest {
             assertEquals(a.mapValues { it.value.id }, RoomArtCatalog.assign(p, seed).mapValues { it.value.id })
             a.values.forEach { seen += it.id }
         }
-        assertEquals(RoomArtCatalog.all.filter { it.condition == Condition.TIDY }.map { it.id }.toSet(), seen)
+        assertEquals(RoomArtCatalog.all.filter { it.condition == RoomState.TIDY }.map { it.id }.toSet(), seen)
     }
 
     @Test fun ransackedRoomsGetRansackedLooks() {
