@@ -42,7 +42,7 @@ class RoomsTest {
         val index = File(h, "humans.json").readText()
         for (id in listOf("leon", "brad", "jill", "ad_woman", "briefcase_woman", "ben", "claire")) {
             assertTrue(index.contains("\"$id\""), id)
-            for (p in listOf("low", "mid", "high")) { assertTrue(File(h, "${id}_$p.png").exists(), "$id $p"); assertTrue(File(h, "${id}_pose_$p.png").exists(), "$id pose $p") }
+            for (p in listOf("low", "lowmid", "mid")) { assertTrue(File(h, "${id}_$p.png").exists(), "$id $p"); assertTrue(File(h, "${id}_pose_$p.png").exists(), "$id pose $p") }
         }
     }
 
@@ -83,5 +83,16 @@ class RoomsTest {
         repeat(20000) { sim.update(0.25f); sim.actors.forEach { visited.add(it.area.id); if (it.state == ActorState.SEATED) sat++ } }
         assertTrue(visited.size == ids.size, "visited $visited")
         assertTrue(sat > 0, "nobody ever sat")
+    }
+
+    @Test fun peopleAreSeenAtTrueSize() {
+        // A calibrated lens: a standing person spans the plate from the floor to 1.75 m, bigger when nearer.
+        for (c in world.cameras) {
+            val nav = world.area(c.area).nav; val rnd = Random(9)
+            val v = (1..40).mapNotNull { c.view(nav.randomPoint(rnd)) }
+            assertTrue(v.isNotEmpty(), c.id)
+            for (x in v) { val h = x.foot.dist(x.head); assertTrue(h > 60f && h < 1600f, "${c.id}: body $h px") }
+            assertTrue(v.all { it.sprites in setOf("low", "lowmid", "mid") }, c.id)
+        }
     }
 }

@@ -21,6 +21,8 @@ HEIGHT = 60.3        # model units, soles to crown
 WALK_SECONDS = 1.1
 # Static poses: joint angles in radians (thigh/knee/upper-arm/forearm), torso lean about the hip, and extra
 # seat drop in model units. Each scene picks the preset that fits its furniture; add a preset per new seat type.
+# Lens pitches the humans are baked at (rooms are seen from eye height or a little above; see build_rooms.PITCHES).
+PITCH = dict(low=6.0, lowmid=17.0, mid=28.0)
 POSE_SPECS = {
     "sit":   dict(thigh=1.5, knee=1.5, upper=-0.3, fore=-1.15),                      # upright chair, hands on lap
     "couch": dict(thigh=1.4, knee=1.25, upper=-0.15, fore=-0.8, lean=-0.3, drop=2.0), # low seat, leaning back
@@ -246,13 +248,13 @@ def main(rig, name, preview=None):
         sheet[:bz.FH, 8 * bz.FW:] = frame(rig, 0, False, 2, 28.0)
         for h in range(8): sheet[bz.FH:, h * bz.FW:(h + 1) * bz.FW] = frame(rig, 0.25, True, h, 28.0)
         bg = Image.new("RGBA", (sheet.shape[1], sheet.shape[0]), (110, 110, 120, 255)); bg.alpha_composite(Image.fromarray(sheet)); bg.save(preview); return
-    for key, pitch in bz.PITCH.items():
+    for key, pitch in PITCH.items():
         atlas = np.zeros((8 * bz.FH, 9 * bz.FW, 4), np.uint8)
         for h in range(8):
             for f in range(8): atlas[h * bz.FH:(h + 1) * bz.FH, f * bz.FW:(f + 1) * bz.FW] = frame(rig, f / 8, True, h, pitch)
             atlas[h * bz.FH:(h + 1) * bz.FH, 8 * bz.FW:9 * bz.FW] = frame(rig, 0.0, False, h, pitch)
         Image.fromarray(atlas).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, f"{name}_{key}.png"), optimize=True)
-    for key, pitch in bz.PITCH.items():     # static poses: 8 headings x (sit, lie), anchored under the pelvis / at the body centre
+    for key, pitch in PITCH.items():     # static poses: 8 headings x (sit, lie), anchored under the pelvis / at the body centre
         atlas = np.zeros((8 * bz.FH, len(POSES) * bz.FW, 4), np.uint8)
         for h in range(8):
             for c, mode in enumerate(POSES): atlas[h * bz.FH:(h + 1) * bz.FH, c * bz.FW:(c + 1) * bz.FW] = frame(rig, 0.0, False, h, pitch, mode)
@@ -262,7 +264,7 @@ def main(rig, name, preview=None):
     if os.path.exists(meta_path): models = [m for m in json.load(open(meta_path))["models"] if m["id"] != name]
     models.append(dict(id=name, walkSeconds=WALK_SECONDS))
     meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8, poses=POSES,
-                bodyPx={k: round(bz.BODY_M * bz.PX_PER_M * math.cos(math.radians(p)), 2) for k, p in bz.PITCH.items()},
+                bodyPx={k: round(bz.BODY_M * bz.PX_PER_M * math.cos(math.radians(p)), 2) for k, p in PITCH.items()},
                 models=models)
     with open(meta_path, "w") as f: json.dump(meta, f, separators=(",", ":"))
     print("baked", name)

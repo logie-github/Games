@@ -112,6 +112,10 @@ class Camera(
     val depthStretch: Float,
     val walk: List<Polygon>, val holes: List<Polygon>,
     val occluders: List<Occluder>,
+    /** Work headings out on the ground from the lens position instead of from screen motion (needs [eye]). */
+    private val trueHeading: Boolean = false,
+    /** Baked sprite pitches (set name to degrees) a calibrated lens chooses from. */
+    private val pitches: List<Pair<String, Double>> = PITCHES,
 ) {
     private val groundInv: FloatArray? = ground?.let { invert3(it) }
 
@@ -134,7 +138,8 @@ class Camera(
 
     /** The pixel is on, or within [tol] of, ground this plate shows as walkable. */
     fun sees(foot: Vec2, tol: Float = 30f): Boolean {
-        if (foot.x < -tol || foot.y < -tol || foot.x > width + tol || foot.y > height + tol) return false
+        // Feet may be below the frame while the body is still in view (ground close under a pitched lens).
+        if (foot.x < -tol || foot.y < -tol || foot.x > width + tol || foot.y > height * 1.6f) return false
         if (holes.any { it.encloses(foot) }) return false
         return walk.any { it.encloses(foot) || it.edgeDistance(foot) <= tol }
     }
@@ -168,7 +173,7 @@ class Camera(
         val head = Vec2(foot.x + ux / n * len, foot.y + uy / n * len)
         // Pick the baked lens pitch closest to the angle this actor is really seen from.
         val elev = Math.toDegrees(atan2((e[2] - BODY_M / 2).toDouble(), hypot(p.x - e[0], p.y - e[1]).toDouble()))
-        val set = PITCHES.minByOrNull { abs(it.second - elev) }!!.first
+        val set = pitches.minByOrNull { abs(it.second - elev) }!!.first
         return View(foot, head, set)
     }
 
@@ -182,6 +187,18 @@ class Camera(
     fun heading(p: Vec2, dir: Vec2): Int {
         val len = dir.length()
         if (len < 1e-6f) return 0
+        val e = eye
+        if (trueHeading && e != null) {
+            // Angle on the ground between the facing and the line to the lens; the sign comes from which
+            // sideways step moves right on the plate.
+            val to = Vec2(e[0] - p.x, e[1] - p.y); val tl = to.length()
+            if (tl < 1e-6f) return 0
+            val t = to * (1f / tl); var side = Vec2(-t.y, t.x)
+            val a0 = toImage(p) ?: return 0; val a1 = toImage(p + side * 0.05f) ?: return 0
+            if (a1.x < a0.x) side = side * -1f
+            val deg = Math.toDegrees(atan2((dir.x * side.x + dir.y * side.y).toDouble(), (dir.x * t.x + dir.y * t.y).toDouble()))
+            return (((deg / 45.0).roundToInt() % 8) + 8) % 8
+        }
         val step = if (ground == null) 1f else 0.05f
         val a = toImage(p) ?: return 0
         val b = toImage(p + dir * (step / len)) ?: return 0
@@ -191,7 +208,7 @@ class Camera(
     companion object {
         /** Actor height in metres, for calibrated lenses. */
         const val BODY_M = 1.75f
-        private val PITCHES = listOf("low" to 6.0, "mid" to 28.0, "high" to 55.0)
+        val PITCHES = listOf("low" to 6.0, "mid" to 28.0, "high" to 55.0)
 
         private fun invert3(m: FloatArray): FloatArray {
             val a = m.map { it.toDouble() }
@@ -253,6 +270,8 @@ class World(val cameras: List<Camera>, val areas: List<Area>, val links: List<Li
                         o as Map<String, Any?>
                         Occluder(o["id"] as String, poly(o["poly"]), o["front"] as Boolean, poly(o["base"]))
                     },
+                    trueHeading = c["trueHeading"] as Boolean? ?: false,
+                    pitches = (root["pitches"] as Map<String, Any?>?)?.map { it.key to (it.value as Double) } ?: Camera.PITCHES,
                 )
             }
             val areas = (root["areas"] as List<Any?>).map { a ->
