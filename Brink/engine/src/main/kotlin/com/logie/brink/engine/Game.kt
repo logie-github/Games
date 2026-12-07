@@ -92,6 +92,17 @@ object AreaMap {
 /** Everything the player carries between screens. */
 class Game {
     val house = House()
+    /** The houses on the map: generated from a seed, kept until [newGame]. */
+    var neighborhood: Neighborhood = Neighborhood.empty()
+    /** The walk planned on the map, if any. */
+    var trip: Trip? = null
+        private set
+
+    /** Plans a walk from the base to [house]; false if there is no way there. */
+    fun planTrip(house: MapHouse): Boolean { trip = neighborhood.tripTo(house); return trip != null }
+    fun cancelTrip() { trip = null }
+    /** Starts over: every house on the map is generated afresh. */
+    fun newGame(seed: Long = kotlin.random.Random.nextLong()) { neighborhood.reroll(seed); trip = null }
     val walk = Walkthrough(house)
     val player = Player("SURVIVOR")
     val inventory = Inventory().apply {

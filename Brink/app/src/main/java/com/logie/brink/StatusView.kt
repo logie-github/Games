@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -19,6 +20,10 @@ import com.logie.brink.engine.AreaMap
 import com.logie.brink.engine.Condition
 import com.logie.brink.engine.Game
 import com.logie.brink.engine.ItemType
+import com.logie.brink.engine.MapHouse
+import com.logie.brink.engine.MapScale
+import com.logie.brink.engine.Trip
+import com.logie.brink.engine.Vec2
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -85,6 +90,39 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         return out.mapIndexed { i, (label, run) ->
             Command(label, RectF(rMain.right - 330f, rMain.top + 20f + i * 92f, rMain.right - 30f, rMain.top + 96f + i * 92f), run)
         }
+    }
+
+    // ---- the neighbourhood map: the house under the finger, its card and the walk planned to it ----
+    private var selHouse: MapHouse? = null
+    private var preview: Trip? = null        // the walk to the selected house, before it is planned
+    private val painter = PlanPainter()
+    private val cardW = 480f
+    private val mapMatrix = android.graphics.Matrix()
+
+    /** The card of the selected house sits on the side of the map away from it. */
+    private fun cardRect(): RectF? {
+        val h = selHouse ?: return null
+        val b = mapBox; val sx = b.centerX() + (h.cx - mapCx) * mapScale()
+        return if (sx > b.centerX()) RectF(b.left + 16f, b.top + 16f, b.left + 16f + cardW, b.bottom - 16f)
+        else RectF(b.right - 16f - cardW, b.top + 16f, b.right - 16f, b.bottom - 16f)
+    }
+    private fun tripButton(card: RectF) = RectF(card.left + 34f, card.bottom - 104f, card.right - 34f, card.bottom - 34f)
+
+    private fun tapMap(x: Float, y: Float) {
+        val card = cardRect(); val h = selHouse
+        if (card != null && h != null && card.contains(x, y)) {
+            if (!h.base && tripButton(card).contains(x, y)) {
+                if (game.trip?.house === h) { game.cancelTrip(); message = "" }
+                else if (!game.planTrip(h)) message = "There is no way there."
+            }
+            return
+        }
+        val b = mapBox; if (!b.contains(x, y)) return
+        val k = mapScale()
+        val hit = game.neighborhood.houseAt(Vec2(mapCx + (x - b.centerX()) / k, mapCy + (y - b.centerY()) / k))
+        selHouse = hit
+        preview = hit?.takeIf { !it.base }?.let { game.neighborhood.tripTo(it) }
+        message = ""
     }
 
     private fun mapModeRect(i: Int) = RectF(rWide.right - 520f + i * 250f, rWide.top + 22f, rWide.right - 290f + i * 250f, rWide.top + 82f)
@@ -177,7 +215,8 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         when (tab) {
             Tab.ITEM -> tapItems(x, y)
             Tab.FILE -> for (i in game.files.indices) if (fileRect(i).contains(x, y)) openFile = i
-            Tab.MAP -> for (i in 0..1) if (mapModeRect(i).contains(x, y)) areaView = i == 0
+            Tab.MAP -> if (mapModeRect(0).contains(x, y)) areaView = true else if (mapModeRect(1).contains(x, y)) areaView = false
+                       else if (areaView) tapMap(x, y)
             else -> {}
         }
     }
@@ -379,21 +418,105 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         if (areaView) drawArea(c) else drawHouse(c)
     }
 
-    /** The neighbourhood from above (drag to pan, pinch to zoom), with the base lot tinted green. */
+    /** The neighbourhood from above (drag to pan, pinch to zoom): every house drawn as an auto-map plan over its
+     *  roof, the base tinted green, a tap on a house for its card, and the planned walk as a dashed line. */
     private fun drawArea(c: Canvas) {
         bold.textSize = 26f; bold.color = DIM; bold.textAlign = Paint.Align.LEFT
         c.drawText("NEIGHBOURHOOD", rWide.left + 40f, rWide.top + 62f, bold)
+        game.trip?.let {
+            bold.color = ROUTE; bold.textSize = 24f
+            c.drawText("TRIP: HOUSE ${it.house.number}  ${it.metres.toInt()} m  ${it.duration}", rWide.left + 360f, rWide.top + 62f, bold)
+        }
         val bmp = areaBitmap ?: return
         clampMap()
         val box = mapBox; val k = mapScale()
         val x0 = box.centerX() - mapCx * k; val y0 = box.centerY() - mapCy * k
         c.save(); c.clipRect(box)
         c.drawBitmap(bmp, null, RectF(x0, y0, x0 + AreaMap.WIDTH * k, y0 + AreaMap.HEIGHT * k), pixel)
+        fill.color = 0x73000000; c.drawRect(box, fill)                         // dim the photograph so the lines read
+        // the plans, each on its own roof, turned to face the street it faces
+        val hood = game.neighborhood
+        val unit = k / MapScale.METRES_PER_PIXEL
+        for (h in hood.houses) {
+            val sx = x0 + h.cx * k; val sy = y0 + h.cy * k; val reach = hypot(h.roofW, h.roofD) * k / 2
+            if (sx + reach < box.left || sx - reach > box.right || sy + reach < box.top || sy - reach > box.bottom) continue
+            val plan = hood.plan(h) ?: continue
+            mapMatrix.setValues(floatArrayOf(
+                h.right.x * unit, h.front.x * unit, sx - (h.right.x * plan.width / 2 + h.front.x * plan.depth / 2) * unit,
+                h.right.y * unit, h.front.y * unit, sy - (h.right.y * plan.width / 2 + h.front.y * plan.depth / 2) * unit,
+                0f, 0f, 1f))
+            c.save(); c.concat(mapMatrix)
+            painter.draw(c, plan, unit, detail = k >= 2.6f, labels = k >= 4.5f, alpha = if (h === selHouse) 255 else 215)
+            c.restore()
+        }
         path.reset()
         AreaMap.baseLot.forEachIndexed { i, p -> if (i == 0) path.moveTo(x0 + p.x * k, y0 + p.y * k) else path.lineTo(x0 + p.x * k, y0 + p.y * k) }
         path.close()
         fill.color = 0x5535E04A; c.drawPath(path, fill)
+        // the selected house
+        selHouse?.let { h ->
+            path.reset()
+            for ((i, s) in listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1).withIndex()) {
+                val a = s.first * h.roofW / 2; val b2 = s.second * h.roofD / 2
+                val px = x0 + (h.cx + h.right.x * a + h.front.x * b2) * k; val py = y0 + (h.cy + h.right.y * a + h.front.y * b2) * k
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            fill.color = if (h.base) 0x5535E04A else 0x33FFD27A; c.drawPath(path, fill)
+            line.color = if (h.base) 0xFF35E04A.toInt() else 0xFFFFD27A.toInt(); line.strokeWidth = 3f; line.pathEffect = null; c.drawPath(path, line)
+        }
+        // the walk: the planned one bright and marching, or a pale preview of the selected house's
+        val shown = game.trip ?: preview?.takeIf { selHouse === it.house }
+        if (shown != null) {
+            path.reset()
+            shown.route.forEachIndexed { i, p -> if (i == 0) path.moveTo(x0 + p.x * k, y0 + p.y * k) else path.lineTo(x0 + p.x * k, y0 + p.y * k) }
+            val planned = shown === game.trip
+            line.color = if (planned) ROUTE else 0x99FFFFFF.toInt(); line.strokeWidth = if (planned) 5f else 3f
+            line.pathEffect = DashPathEffect(floatArrayOf(16f, 12f), -(SystemClock.uptimeMillis() / 25 % 28).toFloat())
+            c.drawPath(path, line); line.pathEffect = null
+            val end = shown.route.last()
+            fill.color = if (planned) ROUTE else 0xCCFFFFFF.toInt(); c.drawCircle(x0 + end.x * k, y0 + end.y * k, 9f, fill)
+        }
         c.restore()
+        drawCard(c)
+    }
+
+    /** The selected house: its number, size, floor plan and the button that plans the walk. */
+    private fun drawCard(c: Canvas) {
+        val h = selHouse ?: return; val card = cardRect() ?: return
+        fill.color = 0xF0100E1E.toInt(); c.drawRect(card, fill)
+        line.color = FRAME_HI; line.strokeWidth = 3f; c.drawRect(card, line)
+        bold.textAlign = Paint.Align.LEFT; bold.color = FG; bold.textSize = 34f
+        c.drawText(if (h.base) "YOUR BASE" else "HOUSE ${h.number}", card.left + 34f, card.top + 62f, bold)
+        val plan = game.neighborhood.plan(h)
+        text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = 25f
+        c.drawText(if (plan != null) plan.summary else "${game.house.rooms.size} rooms", card.left + 34f, card.top + 102f, text)
+        val trip = game.trip?.takeIf { it.house === h } ?: preview?.takeIf { it.house === h }
+        if (!h.base) {
+            text.color = if (trip != null) 0xFFE9C77E.toInt() else 0xFFE07070.toInt()
+            c.drawText(if (trip != null) "${trip.metres.toInt()} m   ${trip.duration} on foot" else "No way there from here", card.left + 34f, card.top + 140f, text)
+        }
+        val area = RectF(card.left + 30f, card.top + 168f, card.right - 30f, card.bottom - 124f)
+        fill.color = 0xFF07060D.toInt(); c.drawRect(area, fill)
+        if (plan != null) {
+            val unit = min((area.width() - 36f) / plan.width, (area.height() - 36f) / plan.depth)
+            c.save(); c.translate(area.centerX() - plan.width * unit / 2, area.centerY() - plan.depth * unit / 2); c.scale(unit, unit)
+            painter.draw(c, plan, unit, detail = true, labels = true)
+            c.restore()
+            text.textAlign = Paint.Align.CENTER; text.color = FAINT; text.textSize = 20f
+            c.drawText("STREET", area.centerX(), area.bottom - 8f, text)
+        } else {
+            text.textAlign = Paint.Align.CENTER; text.color = DIM; text.textSize = 26f
+            c.drawText("Where you are staying.", area.centerX(), area.centerY(), text)
+        }
+        if (!h.base) {
+            val r = tripButton(card); val planned = game.trip?.house === h; val ok = trip != null
+            fill.color = if (planned) 0xFF4A2A1C.toInt() else if (ok) PANEL_HI else SCREEN; c.drawRect(r, fill)
+            line.color = if (ok) ROUTE else FAINT; line.strokeWidth = 3f; c.drawRect(r, line)
+            bold.textAlign = Paint.Align.CENTER; bold.color = if (ok) FG else FAINT; bold.textSize = 30f
+            c.drawText(if (planned) "CANCEL TRIP" else "PLAN TRIP", r.centerX(), r.centerY() + 11f, bold)
+        }
+        if (message.isNotEmpty()) { text.textAlign = Paint.Align.CENTER; text.color = 0xFFE07070.toInt(); text.textSize = 22f; c.drawText(message, card.centerX(), card.bottom - 12f, text) }
     }
 
     private fun drawHouse(c: Canvas) {
@@ -417,6 +540,7 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
 
     private companion object {
         const val MAP_MAX_ZOOM = 8f
+        const val ROUTE = 0xFFFF9A3C.toInt()
         const val BG = 0xFF0B0A10.toInt()
         const val FG = 0xFFE8E6F0.toInt()
         const val DIM = 0xFF8D89A6.toInt()

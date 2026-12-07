@@ -185,6 +185,24 @@ hurt), the equipped item, an 8-slot inventory, a message box and four tabs.
 - **FILE** — notes that can be read.
 - **EXIT** — back to the base.
 
+### Houses on the map
+
+Every roof on the neighbourhood map (39 of them, found by `tools/map_houses.py`, which also records which side
+of each roof faces the street) is a house. Except for the base, whose rooms are hand-made, each one gets a floor
+plan generated from the game's seed (`HousePlanner` in `Plan.kt`): 1 to 3 bedrooms (master, adult, kids' or guest),
+one or two bathrooms, an optional ensuite, a foyer, living room, kitchen and hall, sometimes a garage, and
+fillers (study, laundry, family room) to use the width. The front band holds the living room, foyer, kitchen and
+garage; a hall runs behind it with the bedrooms and baths off it; the front door is in the foyer and the garage
+opens into the kitchen. Tests check that rooms tile the footprint, every room can be reached from the front door
+and every doorway sits on a wall the two rooms share. The same seed always gives the same houses
+(`Neighborhood.reroll` or `Game.newGame` rolls new ones; the app keeps the seed in preferences).
+
+The STATUS > MAP > AREA view draws each plan over its roof like a dungeon auto-map (gold walls, blue windows, a
+short leaf on each door, orange front door); zoom in for windows and doors, further for room names. Tapping a
+house opens its card: number, bedrooms and baths, the plan, the walking distance and time, and PLAN TRIP, which
+draws the route from the base's front door over the map's own roads, paths and lawns (`MapNav` is an A* search over
+the cost grid; roofs and trees block). The map is 0.2 m to the pixel and the walk is 1.4 m/s.
+
 State (rooms, health, inventory, files) lives in `engine/.../Game.kt`.
 
 ## Controls
@@ -220,6 +238,7 @@ tools/ground.py         shared ground-plane calibration of the front feeds
 tools/build_scenes.py   -> app/src/main/assets/feeds/world.json (+ GrabCut edge snapping)
 tools/mdl.py            ASCII NWN .mdl reader, animation, software renderer
 tools/render_models.py  contact sheet of models
+tools/map_houses.py     finds the roofs on the neighbourhood map -> map/houses.json, and a walking-cost grid -> map/nav.json
 tools/rooms.py          hand-authored room data (walk polygons, windows, lamps)
 tools/build_rooms.py    -> app/src/main/assets/rooms/world.json
 tools/room_plates/      clean evening room renders, the source for grade_rooms.py

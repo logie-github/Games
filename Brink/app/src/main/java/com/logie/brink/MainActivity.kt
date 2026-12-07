@@ -23,6 +23,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The houses on the map: the same seed gives the same houses, so they stay until a new game rolls another.
+        val prefs = getSharedPreferences("brink", MODE_PRIVATE)
+        val seed = if (prefs.contains("seed")) prefs.getLong("seed", 0L) else kotlin.random.Random.nextLong().also { prefs.edit().putLong("seed", it).apply() }
+        fun asset(name: String) = assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
+        game.neighborhood = com.logie.brink.engine.Neighborhood.parse(asset("map/houses.json"), asset("map/nav.json"), seed)
         feed = FeedView(this) { show(baseLayer) }
         rooms = FeedView(this, "rooms", background = true) { }
         status = StatusView(this, game) { show(baseLayer) }
