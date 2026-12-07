@@ -315,3 +315,5 @@ the looks per room kind and `assign(plan, seed)` gives each room of a house one,
 it runs out. Kids' bedrooms have eighteen looks (bunk beds, attic, basement, toddler room, music stand, skateboard and others).
 Five more kids' looks are ransacked (drawers pulled out, toys and clothes on the floor). `assign(plan, seed, ransacked)`
 gives those to the rooms in the `ransacked` set, which is for houses that have been picked over.
+Six more kids' looks are bloodstained (footprints, smears, a dragged trail). They are a third condition next to tidy and
+ransacked, handed to the rooms in the `bloody` set of `assign`; a room in both sets counts as bloody.

@@ -23,7 +23,7 @@ class RoomArtTest {
             assertEquals(a.mapValues { it.value.id }, RoomArtCatalog.assign(p, seed).mapValues { it.value.id })
             a.values.forEach { seen += it.id }
         }
-        assertEquals(RoomArtCatalog.all.filter { !it.ransacked }.map { it.id }.toSet(), seen)
+        assertEquals(RoomArtCatalog.all.filter { it.condition == Condition.TIDY }.map { it.id }.toSet(), seen)
     }
 
     @Test fun ransackedRoomsGetRansackedLooks() {
@@ -36,5 +36,17 @@ class RoomArtTest {
             assertEquals(wrecked.size, wrecked.map { a.getValue(it).id }.toSet().size)
         }
         assertEquals(RoomArtCatalog.all.filter { it.ransacked }.map { it.id }.toSet(), seen)
+    }
+
+    @Test fun bloodyRoomsGetBloodyLooks() {
+        val seen = mutableSetOf<String>()
+        for (seed in 0L until 300L) {
+            val p = HousePlanner.generate(Random(seed), 13f, 12f)
+            val b = p.rooms.filter { it.kind == RoomKind.KIDS }.map { it.id }.toSet()
+            val a = RoomArtCatalog.assign(p, seed, bloody = b)
+            for (id in b) { assertTrue(a.getValue(id).bloody); seen += a.getValue(id).id }
+            assertEquals(b.size, b.map { a.getValue(it).id }.toSet().size)
+        }
+        assertEquals(RoomArtCatalog.all.filter { it.bloody }.map { it.id }.toSet(), seen)
     }
 }

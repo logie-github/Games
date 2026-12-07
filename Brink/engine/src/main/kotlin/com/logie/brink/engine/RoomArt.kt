@@ -3,7 +3,11 @@ package com.logie.brink.engine
 import kotlin.random.Random
 
 /** A painted view of one kind of room, used when a house is explored. [file] is under assets/house_rooms. */
-class RoomArt(val id: String, val label: String, val kind: RoomKind, val ransacked: Boolean = false) {
+enum class Condition { TIDY, RANSACKED, BLOODY }
+
+class RoomArt(val id: String, val label: String, val kind: RoomKind, val condition: Condition = Condition.TIDY) {
+    val ransacked get() = condition == Condition.RANSACKED
+    val bloody get() = condition == Condition.BLOODY
     val file get() = "house_rooms/$id.webp"
 }
 
@@ -29,32 +33,41 @@ object RoomArtCatalog {
         RoomArt("kids_baseball", "Baseball glove and desk", RoomKind.KIDS),
         RoomArt("kids_cards", "Trading cards on the floor", RoomKind.KIDS),
         RoomArt("kids_crayons", "Crayon desk and diorama", RoomKind.KIDS),
-        RoomArt("kids_wrecked_unicorn", "Ransacked: unicorn poster, drawers out", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_toybox", "Ransacked: toy bin and dinosaur poster", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_puzzle", "Ransacked: puzzle pieces and stuffed seal", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_dollhouse", "Ransacked: dollhouse and flowered bedding", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_space", "Ransacked: space toys and star chart", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_console", "Ransacked: TV, console and blue walls", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_bunk", "Ransacked: bunk bed and spilled bins", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_models", "Ransacked: model planes and workbench", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_skates", "Ransacked: roller skates and rainbow poster", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_shells", "Ransacked: shells, rocks and stripped daybed", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_twin_beds", "Ransacked: twin beds and toppled bookcase", RoomKind.KIDS, true),
-        RoomArt("kids_wrecked_violin", "Ransacked: violin case and music stand", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_unicorn", "Ransacked: unicorn poster, drawers out", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_toybox", "Ransacked: toy bin and dinosaur poster", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_puzzle", "Ransacked: puzzle pieces and stuffed seal", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_dollhouse", "Ransacked: dollhouse and flowered bedding", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_space", "Ransacked: space toys and star chart", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_console", "Ransacked: TV, console and blue walls", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_bunk", "Ransacked: bunk bed and spilled bins", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_models", "Ransacked: model planes and workbench", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_skates", "Ransacked: roller skates and rainbow poster", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_shells", "Ransacked: shells, rocks and stripped daybed", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_wrecked_twin_beds", "Ransacked: twin beds and toppled bookcase", RoomKind.KIDS, Condition.RANSACKED),
+        RoomArt("kids_bloody_footprints", "Bloody: footprints from the hall", RoomKind.KIDS, Condition.BLOODY),
+        RoomArt("kids_bloody_window", "Bloody: smears at the open window", RoomKind.KIDS, Condition.BLOODY),
+        RoomArt("kids_bloody_ballet", "Bloody: spatter by the door, ballet shoes", RoomKind.KIDS, Condition.BLOODY),
+        RoomArt("kids_bloody_aquarium", "Bloody: handprint, aquarium and space rug", RoomKind.KIDS, Condition.BLOODY),
+        RoomArt("kids_bloody_library", "Bloody: dragged trail, twin beds", RoomKind.KIDS, Condition.BLOODY),
+        RoomArt("kids_bloody_firstaid", "Bloody: first aid kit and trail to the closet", RoomKind.KIDS, Condition.BLOODY),
+        RoomArt("kids_wrecked_violin", "Ransacked: violin case and music stand", RoomKind.KIDS, Condition.RANSACKED),
     )
 
-    fun of(kind: RoomKind, ransacked: Boolean = false) = all.filter { it.kind == kind && it.ransacked == ransacked }
+    fun of(kind: RoomKind, condition: Condition = Condition.TIDY) = all.filter { it.kind == kind && it.condition == condition }
+    private fun conditionOf(id: Int, ransacked: Set<Int>, bloody: Set<Int>) =
+        if (id in bloody) Condition.BLOODY else if (id in ransacked) Condition.RANSACKED else Condition.TIDY
+
     fun byId(id: String) = all.firstOrNull { it.id == id }
 
-    /** Room id to art for every room of [plan] that has art ([ransacked] rooms get the turned-over looks), decided by [seed] alone so a house looks the same each visit. */
-    fun assign(plan: Plan, seed: Long, ransacked: Set<Int> = emptySet()): Map<Int, RoomArt> {
+    /** Room id to art for every room of [plan] that has art ([ransacked] rooms get the turned-over looks, [bloody] rooms the bloodstained ones), decided by [seed] alone so a house looks the same each visit. */
+    fun assign(plan: Plan, seed: Long, ransacked: Set<Int> = emptySet(), bloody: Set<Int> = emptySet()): Map<Int, RoomArt> {
         val out = HashMap<Int, RoomArt>()
         val rnd = Random(seed * 31 + 17)
         for (kind in plan.rooms.map { it.kind }.distinct()) {
-            for (wrecked in listOf(false, true)) {
-                val looks = of(kind, wrecked); if (looks.isEmpty()) continue
+            for (cond in Condition.values()) {
+                val looks = of(kind, cond); if (looks.isEmpty()) continue
                 var bag = looks.shuffled(rnd)
-                for (r in plan.rooms.filter { it.kind == kind && (it.id in ransacked) == wrecked }) {
+                for (r in plan.rooms.filter { it.kind == kind && conditionOf(it.id, ransacked, bloody) == cond }) {
                     if (bag.isEmpty()) bag = looks.shuffled(rnd)
                     out[r.id] = bag.first(); bag = bag.drop(1)
                 }
