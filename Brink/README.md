@@ -8,18 +8,38 @@ the property and are composited into the pre-rendered plates with depth-correct 
 Same approach as the pre-rendered-background games of the late 1990s:
 
 1. **Background** — the plate (`app/src/main/assets/feeds/camNN_*.png`) is drawn untouched.
-2. **Walkable area** — polygons (minus holes) where feet may stand. Rasterised to a 6 px
-   grid at load; A* plus string-pulling routes actors across it.
-3. **Actors** — baked sprites, drawn far-to-near. Height is `r × distance(foot, horizon)`,
-   so they shrink toward the horizon. The door camera is pitched steeply, so it also has a
-   vertical vanishing point (`nadir`) and actors lean along it.
+2. **Walkable area** — polygons (minus holes) on each plate where feet may stand.
+3. **Actors** — baked sprites, drawn far-to-near, projected from their position on the
+   ground into the lens (see below).
 4. **Foreground** — each occluder is a cut-out of the plate plus a ground-contact line
    (`base`). After an actor is drawn, every occluder whose base lies nearer the lens than
    the actor's feet is repainted over it from the plate itself. Occluders marked `front`
    always cover.
 
-Cameras are separate 2D spaces joined by exits (`LINKS` in `tools/scenes.py`); an actor that
-walks into a linked exit reappears at the other end after a short unseen transit.
+## Areas and shared ground
+
+Actors live in **areas**, and a feed is a view of an area:
+
+| Area | Units | Feeds |
+|---|---|---|
+| `front` | metres on the ground plane (X east, Y toward the street, origin at the front door) | CAM 01, 03, 04, 05 |
+| `side` | CAM 02 plate pixels | CAM 02 |
+| `back` | CAM 06 plate pixels | CAM 06 |
+
+The four front feeds are calibrated against one ground plane (`tools/ground.py`): landmarks
+visible in more than one plate (walkway corners, utility box, driveway edge) are solved
+jointly, giving each feed a ground homography and, for CAM 03/04/05, a full pinhole
+projection. A zombie on the lawn therefore appears in the porch, driveway and front-yard
+feeds at the same moment, at the matching spot, and one at the door shows in both the door
+and porch feeds. Its on-screen height comes from projecting a 1.75 m body through that
+lens, and the sprite pitch set (low/mid/high) is chosen from the real viewing angle.
+The `front` walk mask is the union of what the four plates show as walkable, minus anything
+any of them shows as an obstacle, rasterised at 12 cm.
+
+Areas are joined by exits (`LINKS` in `tools/scenes.py`); an actor that walks into a linked
+exit reappears at the other end after a short unseen transit. Walking off the left edge of
+the driveway feed comes out at the bottom of the side-yard feed; the side-yard gate leads
+to the backyard.
 
 | Feed | Walkable | Foreground cut-outs |
 |---|---|---|
@@ -39,6 +59,7 @@ walks into a linked exit reappears at the other end after a short unseen transit
   test zombie there.
 
 The feed is 4:3 and fills the screen, letterboxing on other aspect ratios.
+`assets/music/abandoned_streets.mp3` loops while the app is in the foreground.
 
 ## Builds
 
@@ -51,6 +72,7 @@ published to the rolling `brink-latest` pre-release. Builds are signed with
 
 ```
 tools/scenes.py         hand-authored scene data (edit this)
+tools/ground.py         shared ground-plane calibration of the front feeds
 tools/build_scenes.py   -> app/src/main/assets/feeds/world.json (+ GrabCut edge snapping)
 tools/mdl.py            ASCII NWN .mdl reader, animation, software renderer
 tools/render_models.py  contact sheet of models
@@ -65,8 +87,8 @@ preview/                rendered checks
 ## Commands
 
 ```
-pip install opencv-python-headless pillow numpy
-python3 tools/build_scenes.py --preview /tmp/overlays   # rebuild world.json, write overlays
+pip install opencv-python-headless pillow numpy scipy
+python3 tools/build_scenes.py --map /tmp/front.png      # rebuild world.json, write a top-down map
 python3 tools/bake_zombies.py <dir with unpacked .mdl/.tga>   # rebuild atlases
 python3 tools/preview_feeds.py preview                  # composite check
 ./gradlew :engine:test                                  # engine tests (no Android SDK needed)
@@ -82,8 +104,11 @@ per pitch and each model's walk-cycle length.
 
 ## Known limits
 
-- Feeds that overlap in the real layout (porch, driveway and front-yard cameras all see the
-  lawn and street) are simulated as separate spaces, so an actor is visible in one of them
-  at a time.
+- The front calibration is fitted from a handful of hand-picked landmarks; residuals are
+  up to a few tens of pixels, so a zombie can sit slightly off between two feeds,
+  most visibly near frame edges.
+- An actor counts as visible in a front feed when its feet land on (or within 30 px of)
+  that plate's walkable polygons; occlusion by buildings between lens and actor relies on
+  those polygons, with no separate line-of-sight test.
 - Skinned models (f_03–f_06, f_10) deform with plain linear blending from the stored pose;
   their dresses stretch during the stride.

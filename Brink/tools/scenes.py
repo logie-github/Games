@@ -10,23 +10,26 @@ All coordinates are pixels in the plate (app/src/main/assets/feeds/<image>).
             side of `base` (polyline, y compared at the foot's x; ends extend
             flat).  base "front" = always in front of every actor.
             refine=True snaps the rough outline to image edges with GrabCut.
-  exits     named points; LINKS join them between cameras.
+  area      the space this camera looks at (see the areas note at the bottom).
+  exits     named points for single-camera areas; LINKS join areas.
+  lean      for cameras with a full 3D projection (3, 4, 5): how far actors tilt toward
+            true perspective (0 = always upright in frame, 1 = full lens tilt).
   sprites   which baked lens pitch to draw actors with (low / mid / high).
   depth_stretch  how much a step into the frame is squashed vertically; used to turn
             an on-screen direction into one of the 8 sprite headings.
 """
 
 CAMERAS = [
- dict(id="cam01", name="FRONT DOOR", image="cam01_front_door.png", sprites="high", depth_stretch=1.3,
+ dict(id="cam01", area="front", name="FRONT DOOR", image="cam01_front_door.png", sprites="high", depth_stretch=1.3,
   horizon=[(0, -150), (1444, -150)], r=0.657, nadir=(540, 2000),
   walk=[[(0,884),(150,838),(310,802),(405,772),(648,694),(690,754),(772,728),(792,745),(1005,1089),(0,1089)]],
   holes=[[(0,940),(40,932),(105,946),(138,978),(132,1052),(70,1089),(0,1089)]],
   occluders=[
    dict(id="planter", poly=[(0,940),(40,930),(105,944),(138,976),(133,1052),(72,1089),(0,1089)], base=[(0,1010),(140,1010)], refine=True),
   ],
-  exits=dict(out=(520,1075), mat=(560,800)),
+  exits=dict(),
  ),
- dict(id="cam02", name="SIDE YARD", image="cam02_side_yard.png", sprites="mid", depth_stretch=2.2,
+ dict(id="cam02", area="side", name="SIDE YARD", image="cam02_side_yard.png", sprites="mid", depth_stretch=2.2,
   horizon=[(0,225),(1448,225)], r=0.65,
   walk=[[(560,1086),(520,700),(470,560),(462,450),(602,442),(566,292),(670,288),(900,284),(940,252),(1016,256),(1016,440),(900,455),(880,532),(940,572),(1035,557),(1058,618),(1128,618),(1165,608),(1448,768),(1448,1086)],
         [(1016,256),(1230,256),(1230,470),(1016,440)]],
@@ -40,8 +43,8 @@ CAMERAS = [
   ],
   exits=dict(near=(900,1070), gate=(528,452), back=(1210,360), far=(980,262)),
  ),
- dict(id="cam03", name="PORCH", image="cam03_porch.png", sprites="low", depth_stretch=5.0,
-  horizon=[(0,568),(1448,568)], r=1.3,
+ dict(id="cam03", area="front", lean=0.0, name="PORCH", image="cam03_porch.png", sprites="low", depth_stretch=5.0,
+  horizon=[(0,564),(1448,564)], r=1.3,
   walk=[
    # porch floor
    [(212,950),(1288,950),(1395,1086),(65,1086)],
@@ -62,9 +65,9 @@ CAMERAS = [
    dict(id="hedge", poly=[(913,948),(913,850),(935,815),(960,835),(990,800),(1010,790),(1030,810),(1050,815),(1070,790),(1090,810),(1100,790),(1130,765),(1160,790),(1200,790),(1215,760),(1235,730),(1258,750),(1258,948)], base=[(0,949),(1448,949)], refine=True),
    dict(id="utility_box", poly=[(1100,610),(1168,610),(1168,648),(1100,648)], base=[(1100,640),(1168,640)], refine=True),
   ],
-  exits=dict(door=(724,1078), walk=(560,742), drive=(300,690), lawn_e=(1240,700), street_w=(270,622), street_e=(1430,622)),
+  exits=dict(),
  ),
- dict(id="cam04", name="DRIVEWAY", image="cam04_driveway.png", sprites="mid", depth_stretch=2.0,
+ dict(id="cam04", area="front", lean=0.5, name="DRIVEWAY", image="cam04_driveway.png", sprites="mid", depth_stretch=2.0,
   horizon=[(0,118),(1448,193)], r=0.66,
   walk=[[(0,305),(200,262),(400,228),(600,208),(800,198),(1000,197),(1310,210),(1300,290),(1255,520),(1215,640),(1150,800),(1050,1086),(0,1086)]],
   holes=[[(1060,272),(1100,255),(1300,262),(1290,300),(1235,330),(1180,325)], [(845,280),(920,280),(920,306),(845,306)], [(1145,640),(1210,640),(1205,692),(1150,692)]],
@@ -75,9 +78,9 @@ CAMERAS = [
    dict(id="suv", poly=[(1062,255),(1080,222),(1160,218),(1215,240),(1255,290),(1250,322),(1200,328),(1150,300),(1100,298),(1070,285)], base=[(1060,285),(1250,326)], refine=True),
    dict(id="utility_box", poly=[(852,258),(916,256),(918,300),(855,303)], base=[(850,302),(920,302)], refine=True),
   ],
-  exits=dict(walk=(1195,585), lawn_e=(1230,420), street_w=(10,400), street_e=(1000,235), west=(15,900), apron=(250,420)),
+  exits=dict(),
  ),
- dict(id="cam05", name="FRONT YARD", image="cam05_front_yard.png", sprites="mid", depth_stretch=2.0,
+ dict(id="cam05", area="front", lean=0.5, name="FRONT YARD", image="cam05_front_yard.png", sprites="mid", depth_stretch=2.0,
   horizon=[(0,183),(1448,183)], r=0.57,
   walk=[[(612,1086),(592,970),(512,812),(432,702),(346,632),(200,606),(150,577),(362,524),(354,300),(352,264),(560,252),(700,270),(1000,314),(1448,382),(1448,1086)],
         [(150,577),(362,524),(354,300),(240,300),(240,480),(120,560)]],
@@ -90,9 +93,9 @@ CAMERAS = [
    dict(id="utility_box", poly=[(455,300),(490,300),(490,345),(455,345)], base=[(450,344),(495,344)], refine=True),
    dict(id="hydrant", poly=[(532,308),(558,308),(560,345),(530,345)], base=[(525,344),(565,344)], refine=True),
   ],
-  exits=dict(west=(600,520), walk=(250,566), drive=(300,420), near=(900,1070), street_e=(1430,560), street_w=(380,280)),
+  exits=dict(),
  ),
- dict(id="cam06", name="BACKYARD", image="cam06_backyard.png", sprites="mid", depth_stretch=2.0,
+ dict(id="cam06", area="back", name="BACKYARD", image="cam06_backyard.png", sprites="mid", depth_stretch=2.0,
   horizon=[(0,103),(1444,103)], r=0.56,
   walk=[[(0,380),(230,327),(370,297),(480,272),(580,252),(660,240),(800,257),(905,277),(1020,294),(1140,314),(1258,334),(1240,520),(1205,700),(1180,850),(1100,850),(1020,930),(900,1000),(890,1089),(0,1089)]],
   holes=[[(683,625),(735,575),(888,600),(882,642),(825,674)], [(893,465),(945,440),(1052,480),(1002,542)], [(1028,545),(1085,440),(1172,455),(1152,522),(1115,574)], [(1195,500),(1235,500),(1235,555),(1195,555)]],
@@ -107,14 +110,33 @@ CAMERAS = [
  ),
 ]
 
-# Exits joined between cameras: (camA.exit, camB.exit, travel seconds).
+# Areas are the spaces actors actually move in. Cameras 1, 3, 4 and 5 all look at the
+# front of the house, so they share one area measured in metres on the ground plane
+# (tools/ground.py); an actor there shows up in every one of those feeds. The side yard and
+# backyard are each seen by a single camera and simply use that plate's pixels.
+
+# Front-area exits, given as a pixel in whichever plate shows the spot best.
+FRONT_EXITS = dict(
+ street_w=("cam04", (10, 400)), street_e=("cam05", (1430, 560)), street_far=("cam03", (1400, 622)),
+ west=("cam04", (15, 900)), apron=("cam04", (250, 420)), drive=("cam04", (600, 700)),
+ walk=("cam03", (560, 742)), porch=("cam03", (640, 1070)), door=("cam01", (560, 810)),
+ lawn=("cam05", (900, 800)), lawn_e=("cam05", (1300, 900)), kerb=("cam03", (1000, 660)),
+)
+# Ground the plates' polygons must not claim, in metres (building footprints and the bed).
+FRONT_BLOCKED = [
+ [(-7.6, -2.0), (-1.3, -2.0), (-1.3, 3.55), (-7.6, 3.55)],      # garage
+ [(1.85, -2.0), (16.0, -2.0), (16.0, 1.95), (1.85, 1.95)],      # house, east of the porch
+ [(0.95, 1.95), (16.0, 1.95), (16.0, 3.0), (0.95, 3.0)],        # planting bed
+]
+# Extra walkable ground in metres, for joins no plate shows.
+FRONT_EXTRA = [
+ [(-1.5, 1.2), (1.7, 1.2), (1.7, 2.0), (-1.5, 2.0)],            # porch between the door and doorbell views
+]
+
+# Exits joined between areas: (areaA.exit, areaB.exit, unseen travel seconds).
 LINKS = [
- ("cam01.out",   "cam03.door",   1.0),
- ("cam03.walk",  "cam04.walk",   1.5),
- ("cam03.lawn_e","cam05.near",   2.0),
- ("cam04.lawn_e","cam05.west",   1.5),
- ("cam04.west",  "cam02.near",   4.0),
- ("cam02.gate",  "cam06.gate",   3.0),
+ ("front.west", "side.near", 4.0),
+ ("side.gate",  "back.gate", 3.0),
 ]
 # Exits that lead off the property: actors appear and leave here.
-SPAWNS = ["cam03.street_w", "cam03.street_e", "cam04.street_w", "cam04.street_e", "cam05.street_e", "cam05.street_w", "cam02.back", "cam02.far"]
+SPAWNS = ["front.street_w", "front.street_e", "front.street_far", "side.back", "side.far"]

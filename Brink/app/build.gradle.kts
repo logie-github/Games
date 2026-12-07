@@ -28,7 +28,7 @@ android {
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     // Background plates are already compressed; keep them byte-exact for crisp pixels.
-    androidResources { noCompress += "png" }
+    androidResources { noCompress += listOf("png", "mp3") }
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }

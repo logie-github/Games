@@ -6,7 +6,7 @@ occlusion rules), for checking scene data without a device.
 """
 import json, os, sys
 import cv2, numpy as np
-from build_scenes import head_of, base_y, ART, ROOT
+from build_scenes import view, to_image, base_y, ART, ROOT, BODY_M
 
 A = os.path.join(ROOT, "app", "src", "main", "assets")
 world = json.load(open(os.path.join(A, "feeds", "world.json")))
@@ -19,20 +19,24 @@ def atlas(model, pitch):
     if k not in _atlas: _atlas[k] = cv2.imread(os.path.join(A, "zombies", k + ".png"), cv2.IMREAD_UNCHANGED)
     return _atlas[k]
 
-def heading(cam, dx, dy):
-    deg = np.degrees(np.arctan2(dx, dy * cam["depthStretch"]))
+def heading(cam, p, move):
+    """Sprite row for an actor at area position p moving along `move` (area units)."""
+    a, b = to_image(cam, p), to_image(cam, (p[0] + move[0] * 0.05, p[1] + move[1] * 0.05))
+    if a is None or b is None: return 0
+    deg = np.degrees(np.arctan2(b[0] - a[0], (b[1] - a[1]) * cam["depthStretch"]))
     return int(round(deg / 45.0)) % 8
 
-def draw(img, plate, cam, model, foot, move, col):
-    fx, fy = foot; hx, hy = head_of(cam, foot); ux, uy = hx - fx, hy - fy
-    L = (ux * ux + uy * uy) ** .5
+def draw(img, cam, model, p, move, col):
+    v = view(cam, p)
+    if v is None: return
+    (fx, fy), (hx, hy), pitch = v
+    ux, uy = hx - fx, hy - fy; L = (ux * ux + uy * uy) ** .5
     if L < 3: return
-    body = meta["bodyPx"][cam["sprites"]]
-    src = np.float32([[AX, AY], [AX, AY - body], [AX + body, AY]])
-    dst = np.float32([[fx, fy], [hx, hy], [fx - uy, fy + ux]])
-    M = cv2.getAffineTransform(src, dst)
-    row = heading(cam, *move)
-    fr = atlas(model, cam["sprites"])[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW]
+    body = meta["bodyPx"][pitch]
+    M = cv2.getAffineTransform(np.float32([[AX, AY], [AX, AY - body], [AX + body, AY]]),
+                               np.float32([[fx, fy], [hx, hy], [fx - uy, fy + ux]]))
+    row = heading(cam, p, move)
+    fr = atlas(model, pitch)[row * FH:(row + 1) * FH, col * FW:(col + 1) * FW]
     h, w = img.shape[:2]
     warped = cv2.warpAffine(fr, M, (w, h), flags=cv2.INTER_NEAREST, borderValue=(0, 0, 0, 0))
     mask = warped[..., 3] > 127
@@ -44,22 +48,31 @@ def draw(img, plate, cam, model, foot, move, col):
     sh = (shadow > 0) & ~mask
     img[sh] = (img[sh] * 0.6).astype(np.uint8)
     img[mask] = warped[..., :3][mask]
+    return fy
 
-# (model, foot, screen motion, atlas column) per feed
+# (model, area position, direction of travel, atlas column). Front positions are metres on
+# the shared ground plane, so the same zombie shows up in every front feed that can see it.
 CAST = {
- "cam01": [("c_zombi_m_16", (560, 840), (0, -1), 3), ("c_zombi_f_02", (300, 1010), (1, -1), 8)],
- "cam02": [("c_zombi_m_07", (720, 800), (0, 1), 2), ("c_zombi_f_05", (540, 470), (1, 0), 5), ("c_zombi_m_03", (960, 440), (-1, 0), 1), ("c_zombi_m_12", (790, 272), (-1, 0), 4), ("c_zombi_m_20", (1280, 880), (-1, 1), 8), ("c_zombi_f_09", (1060, 330), (-1, 0), 6)],
- "cam03": [("c_zombi_m_01", (600, 840), (1, 2), 2), ("c_zombi_f_01", (830, 800), (1, 0), 5), ("c_zombi_m_05", (1000, 720), (-1, 0), 1), ("c_zombi_m_09", (1210, 770), (-1, 0), 6), ("c_zombi_f_07", (660, 624), (1, 0), 3), ("c_zombi_m_14", (430, 690), (1, 0), 4), ("c_zombi_m_18", (1150, 628), (-1, 0), 7)],
- "cam04": [("c_zombi_m_04", (320, 800), (1, 1), 2), ("c_zombi_f_03", (700, 560), (-1, 1), 5), ("c_zombi_m_10", (1185, 612), (-1, 0), 1), ("c_zombi_m_13", (950, 290), (1, 0), 6), ("c_zombi_f_08", (1150, 268), (-1, 0), 3), ("c_zombi_m_17", (500, 262), (1, 0), 4), ("c_zombi_m_02", (1120, 780), (-1, -1), 8)],
- "cam05": [("c_zombi_m_06", (900, 800), (-1, 1), 2), ("c_zombi_f_06", (300, 560), (1, 0), 5), ("c_zombi_m_08", (330, 420), (1, 0), 1), ("c_zombi_m_11", (800, 420), (1, 1), 6), ("c_zombi_f_10", (570, 890), (0, 1), 3), ("c_zombi_m_15", (1200, 440), (-1, 0), 4), ("c_zombi_m_19", (500, 312), (1, 0), 7)],
- "cam06": [("c_zombi_m_01", (300, 600), (1, 1), 2), ("c_zombi_f_04", (760, 560), (1, 0), 5), ("c_zombi_m_05", (985, 430), (-1, 0), 1), ("c_zombi_m_09", (600, 300), (0, 1), 6), ("c_zombi_f_01", (1000, 720), (-1, 0), 3), ("c_zombi_m_16", (1150, 610), (0, 1), 8), ("c_zombi_m_20", (950, 1030), (1, -1), 4)],
+ "front": [("c_zombi_m_01", (-0.8, 3.2), (0, -1), 2),      # on the walkway, heading for the porch
+           ("c_zombi_f_01", (2.5, 6.0), (-1, 0), 5),       # mid lawn
+           ("c_zombi_m_05", (5.5, 8.0), (-1, -1), 1),      # lawn, east
+           ("c_zombi_m_16", (-4.5, 7.0), (1, -1), 3),      # driveway
+           ("c_zombi_f_07", (-3.5, 11.0), (1, 0), 6),      # driveway apron
+           ("c_zombi_m_09", (1.0, 14.5), (-1, 0), 4),      # street
+           ("c_zombi_m_13", (-0.7, 1.6), (0, -1), 8),      # porch
+           ("c_zombi_f_02", (-0.8, 0.5), (0, -1), 8)],     # at the door
+ "side": [("c_zombi_m_07", (720, 800), (0, 1), 2), ("c_zombi_f_05", (540, 470), (1, 0), 5), ("c_zombi_m_03", (960, 440), (-1, 0), 1),
+          ("c_zombi_m_12", (790, 272), (-1, 0), 4), ("c_zombi_m_20", (1280, 880), (-1, 1), 8), ("c_zombi_f_09", (1060, 330), (-1, 0), 6)],
+ "back": [("c_zombi_m_01", (300, 600), (1, 1), 2), ("c_zombi_f_04", (760, 560), (1, 0), 5), ("c_zombi_m_05", (985, 430), (-1, 0), 1),
+          ("c_zombi_m_09", (600, 300), (0, 1), 6), ("c_zombi_f_01", (1000, 720), (-1, 0), 3), ("c_zombi_m_16", (1150, 610), (0, 1), 8)],
 }
 
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for cam in world["cameras"]:
-        plate = cv2.imread(os.path.join(ART, cam["image"])); img = plate.copy()
-        for model, foot, move, col in sorted(CAST[cam["id"]], key=lambda c: c[1][1]):
-            draw(img, plate, cam, model, foot, move, col)
+        img = cv2.imread(os.path.join(ART, cam["image"]))
+        cast = [(c, to_image(cam, c[1])) for c in CAST[cam["area"]]]
+        for c, f in sorted([x for x in cast if x[1] is not None], key=lambda x: x[1][1]):
+            draw(img, cam, *c)
         cv2.imwrite(os.path.join(out, cam["id"] + ".png"), img)
     print("ok")

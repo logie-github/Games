@@ -1,12 +1,15 @@
 package com.logie.brink
 
 import android.app.Activity
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 
 class MainActivity : Activity() {
     private lateinit var feed: FeedView
+    private var music: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -14,6 +17,30 @@ class MainActivity : Activity() {
         feed = FeedView(this)
         setContentView(feed)
     }
+
+    /** Background track, looped while the app is in the foreground. */
+    override fun onStart() {
+        super.onStart()
+        music = try {
+            MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                assets.openFd("music/abandoned_streets.mp3").use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                isLooping = true
+                setVolume(0.7f, 0.7f)
+                setOnPreparedListener { it.seekTo(musicPosition); it.start() }
+                prepareAsync()
+            }
+        } catch (e: Exception) { null }
+    }
+
+    override fun onStop() {
+        music?.let { try { musicPosition = it.currentPosition } catch (e: IllegalStateException) { }; it.release() }
+        music = null
+        super.onStop()
+    }
+
+    private var musicPosition = 0
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

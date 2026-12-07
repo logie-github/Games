@@ -21,7 +21,7 @@ class ZombieSprites(private val assets: AssetManager) {
     private val bodyPx: Map<String, Float>
     // Few atlases are on screen at once; keep the most recent ones and recycle the rest.
     private val cache = object : LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 6
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 12
     }
 
     init {

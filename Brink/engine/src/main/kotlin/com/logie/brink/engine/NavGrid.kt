@@ -2,27 +2,19 @@ package com.logie.brink.engine
 
 import java.util.PriorityQueue
 import kotlin.math.abs
-import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** The camera's walkable area rasterised to a coarse grid, with A* routing and path smoothing. */
-class NavGrid(private val cam: Camera, val cell: Int = 6) {
-    val cols = ceil(cam.width / cell.toFloat()).toInt()
-    val rows = ceil(cam.height / cell.toFloat()).toInt()
-    private val open = BooleanArray(cols * rows)
-    private val openCells: IntArray
+/** An area's walkable cells, with A* routing and path smoothing. */
+class NavGrid(val cell: Float, private val x0: Float, private val y0: Float, val cols: Int, val rows: Int, private val open: BooleanArray) {
+    private val openCells: IntArray = open.indices.filter { open[it] }.toIntArray()
 
-    init {
-        for (r in 0 until rows) for (c in 0 until cols) open[r * cols + c] = cam.walkable(center(c, r))
-        openCells = open.indices.filter { open[it] }.toIntArray()
-    }
-
-    private fun center(c: Int, r: Int) = Vec2((c + 0.5f) * cell, (r + 0.5f) * cell)
-    private fun col(x: Float) = (x / cell).toInt()
-    private fun row(y: Float) = (y / cell).toInt()
+    private fun center(c: Int, r: Int) = Vec2(x0 + (c + 0.5f) * cell, y0 + (r + 0.5f) * cell)
+    private fun col(x: Float) = floor((x - x0) / cell).toInt()
+    private fun row(y: Float) = floor((y - y0) / cell).toInt()
     fun isOpen(c: Int, r: Int) = c in 0 until cols && r in 0 until rows && open[r * cols + c]
-    fun isOpen(p: Vec2) = p.x >= 0 && p.y >= 0 && isOpen(col(p.x), row(p.y))
+    fun isOpen(p: Vec2) = isOpen(col(p.x), row(p.y))
 
     fun randomPoint(rnd: java.util.Random): Vec2 {
         val i = openCells[rnd.nextInt(openCells.size)]

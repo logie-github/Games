@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Actor
 import com.logie.brink.engine.ActorState
+import com.logie.brink.engine.Sighting
 import com.logie.brink.engine.Camera
 import com.logie.brink.engine.Polygon
 import com.logie.brink.engine.Simulation
@@ -33,7 +34,7 @@ import kotlin.math.min
 /**
  * The security monitor. Each feed is composited the way pre-rendered adventure games do it:
  *   1. the background plate,
- *   2. actors, farthest first, scaled by distance to the horizon,
+ *   2. actors, farthest first, projected from their place on the ground into this lens,
  *   3. after each actor, every foreground cut-out that actor is standing behind,
  *      repainted from the plate itself through a BitmapShader.
  */
@@ -119,11 +120,12 @@ class FeedView(context: Context) : View(context) {
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && feedRect.contains(e.x, e.y) -> {
                         val pt = floatArrayOf(e.x, e.y); toImage.mapPoints(pt)
-                        val target = Vec2(pt[0], pt[1]); val camId = feeds[current].cam.id
+                        val cam = feeds[current].cam
+                        val target = cam.toArea(Vec2(pt[0], pt[1]))
                         val p = puppet
-                        if (p == null || p.cam.id != camId) {
+                        if (p == null || p.area.id != cam.area) {
                             p?.let { sim.actors.remove(it) }
-                            puppet = sim.spawnAt(camId, target, autonomous = false)
+                            puppet = sim.spawnAt(cam.area, target, autonomous = false)
                         } else sim.walkTo(p, target)
                     }
                 }
@@ -147,7 +149,7 @@ class FeedView(context: Context) : View(context) {
         canvas.clipRect(feedRect)
         canvas.concat(toView)                       // from here on: image pixel coordinates
         canvas.drawBitmap(feed.plate, 0f, 0f, pixelPaint)
-        for (a in sim.visibleIn(cam.id)) drawActor(canvas, feed, a)
+        for (s in sim.visibleIn(cam)) drawActor(canvas, feed, s)
         if (showLayers) drawLayers(canvas, feed)
         canvas.restore()
 
@@ -157,14 +159,14 @@ class FeedView(context: Context) : View(context) {
         postInvalidateOnAnimation()
     }
 
-    private fun drawActor(canvas: Canvas, feed: Feed, a: Actor) {
-        val cam = feed.cam
-        val foot = a.pos; val head = cam.head(foot)
+    private fun drawActor(canvas: Canvas, feed: Feed, s: Sighting) {
+        val cam = feed.cam; val a = s.actor; val set = s.view.sprites
+        val foot = s.view.foot; val head = s.view.head
         val up = head - foot; val len = up.length()
         if (len < 3f) return
         // Affine map from frame pixels to the plate: the frame's foot anchor lands on the
         // actor's foot, and one body height above it lands on the projected head.
-        val body = sprites.bodyPx(cam.sprites)
+        val body = sprites.bodyPx(set)
         val ax = sprites.anchorX; val ay = sprites.anchorY
         val src = floatArrayOf(ax, ay, ax, ay - body, ax + body, ay)
         val dst = floatArrayOf(foot.x, foot.y, head.x, head.y, foot.x - up.y, foot.y + up.x)
@@ -172,10 +174,10 @@ class FeedView(context: Context) : View(context) {
         val halfW = len * 0.2f
 
         canvas.drawOval(foot.x - halfW * 1.1f, foot.y - halfW * 0.3f, foot.x + halfW * 1.1f, foot.y + halfW * 0.3f, shadowPaint)
-        sprites.frame(a.heading, a.state == ActorState.WALKING, a.phase, frameSrc)
+        sprites.frame(s.heading, a.state == ActorState.WALKING, a.phase, frameSrc)
         frameDst.set(0f, 0f, sprites.frameW.toFloat(), sprites.frameH.toFloat())
         canvas.save(); canvas.concat(spriteMatrix)
-        canvas.drawBitmap(sprites.atlas(a.model.id, cam.sprites), frameSrc, frameDst, pixelPaint)
+        canvas.drawBitmap(sprites.atlas(a.model.id, set), frameSrc, frameDst, pixelPaint)
         canvas.restore()
 
         // Repaint whatever scenery this actor is standing behind.
@@ -205,7 +207,7 @@ class FeedView(context: Context) : View(context) {
         stroke.color = 0xFFFF3030.toInt(); stroke.strokeWidth = 2f
         canvas.drawLine(0f, feed.cam.horizonY(0f), feed.cam.width.toFloat(), feed.cam.horizonY(feed.cam.width.toFloat()), stroke)
         fill.color = Color.WHITE
-        for (p in feed.cam.exits.values) canvas.drawCircle(p.x, p.y, 7f, fill)
+        for (p in world.area(feed.cam.area).exits.values) feed.cam.toImage(p)?.let { canvas.drawCircle(it.x, it.y, 7f, fill) }
     }
 
     private fun drawMonitorEffects(canvas: Canvas, now: Long) {
@@ -228,7 +230,7 @@ class FeedView(context: Context) : View(context) {
         hud.textAlign = Paint.Align.RIGHT
         canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
         if (now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
-        if (sim.motionIn(cam.id)) canvas.drawText("MOTION", feedRect.right - u, feedRect.bottom - u * 0.8f, hud)
+        if (sim.motionIn(cam)) canvas.drawText("MOTION", feedRect.right - u, feedRect.bottom - u * 0.8f, hud)
         hud.clearShadowLayer()
     }
 
@@ -242,7 +244,7 @@ class FeedView(context: Context) : View(context) {
         hud.alpha = 255; hud.clearShadowLayer()
         val gap = u * 1.3f; val x0 = feedRect.centerX() - gap * (feeds.size - 1) / 2; val y = feedRect.bottom - u * 1.1f
         for (i in feeds.indices) {
-            val motion = sim.motionIn(feeds[i].cam.id)
+            val motion = sim.motionIn(feeds[i].cam)
             fill.color = when {
                 motion && now / 350 % 2 == 0L -> 0xFFE03030.toInt()
                 i == current -> 0xFFE8E6F0.toInt()
