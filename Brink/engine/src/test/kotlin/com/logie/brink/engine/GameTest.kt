@@ -41,6 +41,6 @@ class ItemCatalogTest {
         val ids = ItemCatalog.all.map { it.id }
         kotlin.test.assertEquals(ids.size, ids.toSet().size)
         val dir = java.io.File("../app/src/main/assets/items")
-        for (i in ItemCatalog.all + Items.knife) kotlin.test.assertTrue(java.io.File(dir, "${i.sprite}.png").exists(), i.id)
+        for (i in ItemCatalog.all + listOf(Items.knife, Items.flashlight, Items.litFlashlight, Items.antiseptic, Items.firstAid, Items.painkillers, Items.houseKey)) kotlin.test.assertTrue(java.io.File(dir, "${i.sprite}.png").exists(), i.id)
     }
 }

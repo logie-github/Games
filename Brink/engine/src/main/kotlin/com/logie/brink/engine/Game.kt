@@ -10,14 +10,14 @@ class ItemType(val id: String, val name: String, val description: String, val ki
 
 object Items {
     val knife = ItemType("knife", "Knife", "A sturdy knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife")
-    val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. The batteries are dead.", ItemKind.PART)
+    val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. The batteries are dead.", ItemKind.PART, sprite = "blue_flashlight")
     val batteries = ItemType("batteries", "Batteries", "Two fresh AA batteries.", ItemKind.PART)
-    val litFlashlight = ItemType("flashlight_lit", "Flashlight (working)", "A flashlight with fresh batteries. Equip it to light the way.", ItemKind.TOOL)
+    val litFlashlight = ItemType("flashlight_lit", "Flashlight (working)", "A flashlight with fresh batteries. Equip it to light the way.", ItemKind.TOOL, sprite = "blue_flashlight")
     val bandage = ItemType("bandage", "Bandage", "A roll of gauze. Treats minor wounds.", ItemKind.HEAL, heal = 30)
-    val antiseptic = ItemType("antiseptic", "Antiseptic", "A bottle of antiseptic. Not much use on its own.", ItemKind.PART)
-    val firstAid = ItemType("first_aid", "First Aid Kit", "Cleaned and dressed properly. Restores full health.", ItemKind.HEAL, heal = 100)
-    val painkillers = ItemType("painkillers", "Painkillers", "Takes the edge off. Restores a little health.", ItemKind.HEAL, heal = 15)
-    val houseKey = ItemType("house_key", "House Key", "The key to the front door.", ItemKind.KEY)
+    val antiseptic = ItemType("antiseptic", "Antiseptic", "A bottle of antiseptic. Not much use on its own.", ItemKind.PART, sprite = "green_vial")
+    val firstAid = ItemType("first_aid", "First Aid Kit", "Cleaned and dressed properly. Restores full health.", ItemKind.HEAL, heal = 100, sprite = "first_aid_spray")
+    val painkillers = ItemType("painkillers", "Painkillers", "Takes the edge off. Restores a little health.", ItemKind.HEAL, heal = 15, sprite = "red_vial")
+    val houseKey = ItemType("house_key", "House Key", "The key to the front door.", ItemKind.KEY, sprite = "brass_key")
 
     /** Unordered pairs that combine into something new. */
     private val recipes: Map<Set<String>, ItemType> = mapOf(
