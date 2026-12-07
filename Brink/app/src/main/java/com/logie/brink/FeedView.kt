@@ -404,9 +404,11 @@ enum class TimeOfDay(val label: String, val suffix: String, val hour: Int, sat: 
     /** Tints actors to match the plate's lighting; null leaves them as drawn. */
     val filter: ColorMatrixColorFilter? = if (suffix.isEmpty()) null else matrix(sat, scale, offset)
 
-    /** The same for actors indoors, where night is dark blue rather than infrared. */
-    val indoorFilter: ColorMatrixColorFilter? =
-        if (suffix == "_night") matrix(0.8f, floatArrayOf(0.30f, 0.36f, 0.58f), floatArrayOf(0f, 0f, 6f)) else filter
+    /** The same for actors indoors: drained and slightly green-grey like the gritty room plates, and at night
+     *  dark blue rather than infrared. */
+    val indoorFilter: ColorMatrixColorFilter =
+        if (suffix == "_night") matrix(0.4f, floatArrayOf(0.26f, 0.33f, 0.46f), floatArrayOf(0f, 0f, 4f))
+        else matrix(sat * 0.5f, floatArrayOf(scale[0] * 0.86f, scale[1] * 0.9f, scale[2] * 0.82f), offset)
 }
 
 private fun matrix(sat: Float, scale: FloatArray, offset: FloatArray) = ColorMatrixColorFilter(ColorMatrix().apply {

@@ -143,10 +143,12 @@ needs a different posture gets its own preset and a re-bake. Sitting is anchored
 forward, pelvis at seat height); lying is on the back with the head toward the heading's far side.
 These are baked only; no room data or simulation state uses them yet.
 
-`tools/grade_rooms.py` bakes the other times of day from the evening plate (lamps on, dusk
-in the windows): `_morning` and `_day` (lamps off, bright windows), `_night` (lights off,
-dark windows) and `_nightlight` (night with the room's light on, warm glow around each
-source). The debug buttons in the layer overlay list all five for rooms; `NIGHT + LIGHT` is
+`tools/grade_rooms.py` bakes every time of day from the clean evening renders in
+`tools/room_plates/` (lamps on, dusk in the windows): the evening plate itself, `_morning` and
+`_day` (lamps off, bright windows), `_night` (lights off, dark windows) and `_nightlight` (night
+with the room's light on, warm glow around each source). Windows are re-lit inside the exact
+four-corner blind outlines in `rooms.py`, skipping whatever stands in front of them. Every plate
+then gets the gritty grade: drained colour, green-grey shadows, stains, vignette and film grain. The debug buttons in the layer overlay list all five for rooms; `NIGHT + LIGHT` is
 the extra one. Actors are tinted to match.
 
 ## Status screen
@@ -194,7 +196,8 @@ tools/mdl.py            ASCII NWN .mdl reader, animation, software renderer
 tools/render_models.py  contact sheet of models
 tools/rooms.py          hand-authored room data (walk polygons, windows, lamps)
 tools/build_rooms.py    -> app/src/main/assets/rooms/world.json
-tools/grade_rooms.py    -> rooms/<id>_morning|day|night|nightlight.webp
+tools/room_plates/      clean evening room renders, the source for grade_rooms.py
+tools/grade_rooms.py    -> rooms/<id>.webp and _morning|day|night|nightlight.webp (gritty grade)
 tools/bake_humans.py    -> app/src/main/assets/humans/*.png (rigid-part walk for the Leon OBJ)
 tools/bake_zombies.py   -> app/src/main/assets/zombies/*.png sprite atlases
 tools/preview_feeds.py  composites zombies into the plates with the app's exact rules

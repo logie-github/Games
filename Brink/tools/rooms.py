@@ -7,7 +7,8 @@ in the 1448x1086 plate unless a key ends in _m (ground metres: origin under the 
   walk_m        the same in ground metres, for floor the plate hides (behind the kitchen island).
   occluders     scenery repainted over people behind it: poly, and base (people whose feet are above this
                 polyline on the plate are behind it).
-  windows       panes of daylight; the baker re-lights them for each time of day.
+  windows       the four corners of each window's blinds (inside the frame); the baker re-lights exactly this
+                shape for each time of day, minus whatever stands in front of it.
   lamps         (cx, cy, rx, ry) shades that are lit in the evening plate and are switched
                 off in the morning, day and night plates.
   lights        (cx, cy, radius) light sources for the "night with a light on" plate.
@@ -25,7 +26,7 @@ ROOMS = [
   # the island: repainted over anyone whose line of sight crosses it (left of the line through its near corner)
   occluders=[dict(id="island", poly=[(620, 505), (1000, 586), (1407, 675), (1200, 1086), (0, 1086), (0, 520)], front=False,
                   base=[(1200, 2287), (1500, -47)])],
-  windows=[[(1265, 0), (1448, 0), (1448, 235), (1265, 240)]], lamps=[], lights=[(724, 0, 1100)],
+  windows=[[(1279, 0), (1448, 0), (1448, 246), (1260, 243)]], lamps=[], lights=[(724, 0, 1100)],
   exits=dict(), exits_m=dict(living=(2.65, 0.4)), seats=[]),
  dict(id="living", name="LIVING ROOM",
   walk=[
@@ -35,7 +36,7 @@ ROOMS = [
    [(1180, 950), (1448, 970), (1448, 1086), (1180, 1086)],
   ],
   holes=[[(735, 545), (1000, 545), (1000, 695), (735, 695)]],
-  windows=[[(795, 420), (985, 420), (985, 575), (795, 580)], [(1015, 410), (1120, 410), (1120, 575), (1015, 580)]],
+  windows=[[(791, 425), (971, 425), (971, 571), (791, 571)], [(1015, 412), (1108, 412), (1108, 575), (1015, 575)]],
   lamps=[(275, 420, 60, 35), (433, 372, 30, 30), (875, 385, 48, 36)], lights=[(275, 420, 420), (433, 372, 300), (875, 385, 400)],
   exits=dict(hall=(820, 1040), kitchen=(900, 715), office=(700, 690), workshop=(1050, 650), game=(1300, 1010)),
   seats=[dict(id="sofa_left", at=(400, 865), height=0.45, facing=(1, 0.6), pose="couch", excl=["sofa_lie"]),
@@ -49,7 +50,7 @@ ROOMS = [
    [(1230, 900), (1320, 860), (1448, 900), (1448, 1086), (1180, 1086)],
   ],
   holes=[],
-  windows=[[(738, 92), (1352, 78), (1300, 520), (738, 510)]], lamps=[(1068, 455, 85, 85)], lights=[(1068, 460, 520)],
+  windows=[[(733, 84), (1335, 82), (1273, 552), (733, 505)]], lamps=[(1068, 455, 85, 85)], lights=[(1068, 460, 520)],
   exits=dict(workshop=(520, 900), living=(1300, 960)),
   seats=[dict(id="armchair", at=(945, 835), height=0.45, facing=(-1, 0.6), pose="sit", excl=[])]),
  dict(id="game", name="GAME ROOM",
@@ -60,14 +61,14 @@ ROOMS = [
    [(640, 1000), (1060, 1000), (1180, 985), (1420, 990), (1448, 1000), (1448, 1086), (640, 1086)],
   ],
   holes=[[(48, 790), (350, 790), (350, 1086), (60, 1086)]],
-  windows=[[(265, 95), (480, 95), (485, 430), (265, 435)]], lamps=[], lights=[(724, 0, 1200)],
+  windows=[[(258, 80), (473, 96), (484, 424), (272, 436)]], lamps=[], lights=[(724, 0, 1200)],
   exits=dict(bath=(900, 1050), living=(300, 940)),
   seats=[dict(id="sofa_a", at=(300, 640), height=0.45, facing=(1, 1), pose="couch", excl=[]),
          dict(id="sofa_b", at=(500, 640), height=0.45, facing=(-1, 1), pose="couch", excl=[])]),
  dict(id="workshop", name="WORKSHOP",
   walk=[[(240, 830), (360, 740), (440, 700), (560, 660), (720, 700), (800, 740), (830, 690), (1010, 690), (1040, 760), (980, 800), (960, 980), (930, 1086), (260, 1086)]],
   holes=[[(400, 500), (670, 520), (670, 830), (560, 880), (480, 860), (400, 700)], [(200, 670), (310, 670), (310, 800), (200, 800)]],
-  windows=[[(125, 205), (355, 222), (380, 578), (172, 622)]], lamps=[(605, 45, 70, 50)], lights=[(605, 50, 900)],
+  windows=[[(116, 202), (343, 225), (366, 572), (161, 629)]], lamps=[(605, 45, 70, 50), (127, 312, 42, 28)], lights=[(605, 50, 900)],
   exits=dict(living=(800, 1020), office=(900, 720)),
   seats=[dict(id="desk_chair", at=(540, 765), height=0.48, facing=(0.8, -0.6), pose="desk", excl=[])]),
 ]
