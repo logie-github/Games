@@ -102,10 +102,11 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private fun openPanel(f: Fixture) {
         shown = f; message = null
         val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f
-        val h = pad + u * 2.6f + (f.actions.size + 1) * (bh + gap) + u * 1.4f + pad
+        val head = if (f.note.isEmpty()) u * 1.7f else u * 2.6f
+        val h = pad + head + (f.actions.size + 1) * (bh + gap) + u * 1.4f + pad
         sheet.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
         actionRects.clear()
-        var y = sheet.top + pad + u * 2.6f
+        var y = sheet.top + pad + head
         for (a in f.actions) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
         closeRect.set(sheet.left + pad, y, sheet.right - pad, y + bh)
         invalidate()
