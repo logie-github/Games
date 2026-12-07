@@ -1,6 +1,7 @@
 .gradle/
 build/
 local.properties
+brink.apk
 *.iml
 .idea/
 __pycache__/

@@ -30,9 +30,22 @@ walks into a linked exit reappears at the other end after a short unseen transit
 | CAM 05 Front yard | lawn, walkway, driveway, sidewalk, street | near wall, garage bump-out, hedge, bag, utility box, hydrant |
 | CAM 06 Backyard | lawn and patio inside the fence | house wall, bins, grill, table, lounger |
 
-In the app, the **LAYERS** button overlays all of this (green walkable, magenta/blue
-cut-outs, yellow base lines, red horizon). While it is on, tapping the ground walks a test
-zombie there.
+## Controls
+
+- Tap the left or right 10% of the screen: previous / next camera. The lamps along the
+  bottom show which camera is up and blink red where something is moving.
+- Press and hold in the middle: toggle the layer overlay (green walkable, magenta/blue
+  cut-outs, yellow base lines, red horizon). While it is on, tapping the ground walks a
+  test zombie there.
+
+The feed is 4:3 and fills the screen, letterboxing on other aspect ratios.
+
+## Builds
+
+`.github/workflows/brink-apk.yml` runs the engine tests and builds a debug APK on every
+push that touches `Brink/`. The APK is attached to the run as the `brink-apk` artifact and
+published to the rolling `brink-latest` pre-release. Builds are signed with
+`app/debug.keystore`, so each one installs over the last.
 
 ## Layout
 

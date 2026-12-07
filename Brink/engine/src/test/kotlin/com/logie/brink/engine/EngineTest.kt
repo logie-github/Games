@@ -54,7 +54,7 @@ class EngineTest {
 
     @Test fun prowlersStayOnWalkableGroundAndVisitEveryFeed() {
         val sim = Simulation(world, rnd = Random(7))
-        repeat(3) { sim.spawnProwler() }
+        repeat(6) { sim.spawnAnywhere() }
         val seen = HashSet<String>()
         repeat(180 * 60 * 30) {           // 3 simulated hours at 30 fps
             sim.update(1f / 30f)

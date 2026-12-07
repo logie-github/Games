@@ -49,6 +49,14 @@ class Simulation(
         return Actor(nextId++, pickModel(), cam, cam.nav.snap(cam.exits.getValue(s.exit))).also { it.timer = 0.2f; actors.add(it) }
     }
 
+    /** Drops a wanderer on a random patch of ground in a random feed. */
+    fun spawnAnywhere(): Actor {
+        val cam = world.cameras[rnd.nextInt(world.cameras.size)]
+        return Actor(nextId++, pickModel(), cam, cam.nav.randomPoint(rnd)).also {
+            it.heading = rnd.nextInt(8); it.timer = rnd.nextFloat() * 3f; actors.add(it)
+        }
+    }
+
     fun spawnAt(camId: String, p: Vec2, autonomous: Boolean): Actor {
         val cam = world.camera(camId)
         return Actor(nextId++, pickModel(), cam, cam.nav.snap(p)).also { it.autonomous = autonomous; actors.add(it) }
@@ -88,13 +96,24 @@ class Simulation(
         }
     }
 
+    /**
+     * Exploring: mostly drift to somewhere else in view, in short legs so the route meanders;
+     * now and then commit to an exit and move on to the next feed.
+     */
     private fun chooseGoal(a: Actor) {
-        val exits = a.cam.exits.entries.toList()
-        if (rnd.nextFloat() < 0.6f) {
+        if (rnd.nextFloat() < 0.25f) {
+            val exits = a.cam.exits.entries.toList()
             val e = exits[rnd.nextInt(exits.size)]
             if (a.pos.dist(e.value) > 30f && walkTo(a, e.value, e.key)) return
         }
-        if (!walkTo(a, a.cam.nav.randomPoint(rnd))) a.timer = 0.5f
+        // Prefer a nearby spot (a few body lengths away) over a march across the whole frame.
+        var best: Vec2? = null
+        val reach = a.cam.heightPx(a.pos).coerceAtLeast(20f) * (2f + rnd.nextFloat() * 4f)
+        repeat(8) {
+            val p = a.cam.nav.randomPoint(rnd)
+            if (best == null || kotlin.math.abs(p.dist(a.pos) - reach) < kotlin.math.abs(best!!.dist(a.pos) - reach)) best = p
+        }
+        if (!walkTo(a, best!!)) a.timer = 0.5f
     }
 
     private fun walk(a: Actor, dt: Float) {
@@ -110,10 +129,10 @@ class Simulation(
         val exit = a.targetExit; a.targetExit = null
         val link = exit?.let { world.linkFrom(a.cam.id, it) }
         when {
-            !a.autonomous || exit == null -> { a.state = ActorState.IDLE; a.timer = 1f + rnd.nextFloat() * 4f }
+            !a.autonomous || exit == null -> { a.state = ActorState.IDLE; a.timer = 0.5f + rnd.nextFloat() * 3.5f }
             link != null -> { a.state = ActorState.TRANSIT; a.timer = link.third; a.nextCam = world.camera(link.first); a.nextExit = link.second }
             world.isSpawn(a.cam.id, exit) -> { a.state = ActorState.GONE; a.timer = 4f + rnd.nextFloat() * 10f }
-            else -> { a.state = ActorState.IDLE; a.timer = 2f + rnd.nextFloat() * 6f }
+            else -> { a.state = ActorState.IDLE; a.timer = 1f + rnd.nextFloat() * 5f }
         }
     }
 }

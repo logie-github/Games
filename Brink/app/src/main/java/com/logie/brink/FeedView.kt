@@ -40,7 +40,7 @@ import kotlin.math.min
 class FeedView(context: Context) : View(context) {
     private val world = World.parse(context.assets.open("feeds/world.json").bufferedReader().use { it.readText() })
     private val sprites = ZombieSprites(context.assets)
-    private val sim = Simulation(world, sprites.models).apply { repeat(3) { spawnProwler() } }
+    private val sim = Simulation(world, sprites.models).apply { repeat(ZOMBIES) { spawnAnywhere() } }
     private val rnd = Random()
 
     private class Feed(val cam: Camera, val plate: Bitmap) {
@@ -65,7 +65,9 @@ class FeedView(context: Context) : View(context) {
     private val feedRect = RectF()
     private val toView = Matrix()
     private val toImage = Matrix()
-    private val buttons = ArrayList<Pair<RectF, Int>>()   // index >= 0 camera, -1 layers toggle
+    private var downAt = 0L
+    private var downX = 0f
+    private var downY = 0f
     private val spriteMatrix = Matrix()
     private val actorBounds = RectF()
     private val frameSrc = Rect()
@@ -88,42 +90,44 @@ class FeedView(context: Context) : View(context) {
     private val clock = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        buttons.clear()
-        val landscape = w > h
-        val panel = if (landscape) w * 0.22f else h * 0.24f
-        val area = if (landscape) RectF(0f, 0f, w - panel, h.toFloat()) else RectF(0f, 0f, w.toFloat(), h - panel)
+        // The plates are 4:3; fill the screen and letterbox whatever is left over.
         val cam = feeds[0].cam
-        val s = min(area.width() / cam.width, area.height() / cam.height)
+        val s = min(w / cam.width.toFloat(), h / cam.height.toFloat())
         val fw = cam.width * s; val fh = cam.height * s
-        feedRect.set(area.centerX() - fw / 2, area.centerY() - fh / 2, area.centerX() + fw / 2, area.centerY() + fh / 2)
-        // Camera buttons in a grid, then the layers toggle.
-        val pr = if (landscape) RectF(w - panel, 0f, w.toFloat(), h.toFloat()) else RectF(0f, h - panel, w.toFloat(), h.toFloat())
-        val cols = if (landscape) 2 else 4
-        val rows = if (landscape) 4 else 2
-        val cw = pr.width() / cols; val ch = pr.height() / rows; val pad = min(cw, ch) * 0.08f
-        for (i in 0..feeds.size) {
-            val c = i % cols; val r = i / cols
-            val rect = RectF(pr.left + c * cw + pad, pr.top + r * ch + pad, pr.left + (c + 1) * cw - pad, pr.top + (r + 1) * ch - pad)
-            buttons.add(rect to if (i < feeds.size) i else -1)
-        }
+        feedRect.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
     }
 
+    private fun switchTo(index: Int) {
+        current = (index + feeds.size) % feeds.size
+        staticUntil = SystemClock.uptimeMillis() + 260
+    }
+
+    /**
+     * Tap the left / right 10% of the screen for the previous / next camera.
+     * Press and hold in the middle to toggle the layer overlay; while it is on, a tap on
+     * the ground walks a test zombie there.
+     */
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked != MotionEvent.ACTION_DOWN) return true
-        for ((rect, id) in buttons) if (rect.contains(e.x, e.y)) {
-            if (id >= 0) { if (id != current) { current = id; staticUntil = SystemClock.uptimeMillis() + 260 } }
-            else { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
-            return true
-        }
-        if (showLayers && feedRect.contains(e.x, e.y)) {
-            // Layers mode: tap the ground to walk a test figure there and check depth sorting.
-            val pt = floatArrayOf(e.x, e.y); toImage.mapPoints(pt)
-            val target = Vec2(pt[0], pt[1]); val camId = feeds[current].cam.id
-            val p = puppet
-            if (p == null || p.cam.id != camId) {
-                p?.let { sim.actors.remove(it) }
-                puppet = sim.spawnAt(camId, target, autonomous = false)
-            } else sim.walkTo(p, target)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downAt = e.eventTime; downX = e.x; downY = e.y }
+            MotionEvent.ACTION_UP -> {
+                if (hypot(e.x - downX, e.y - downY) > width * 0.04f) return true
+                val held = e.eventTime - downAt >= 600
+                when {
+                    e.x < width * EDGE -> switchTo(current - 1)
+                    e.x > width * (1 - EDGE) -> switchTo(current + 1)
+                    held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
+                    showLayers && feedRect.contains(e.x, e.y) -> {
+                        val pt = floatArrayOf(e.x, e.y); toImage.mapPoints(pt)
+                        val target = Vec2(pt[0], pt[1]); val camId = feeds[current].cam.id
+                        val p = puppet
+                        if (p == null || p.cam.id != camId) {
+                            p?.let { sim.actors.remove(it) }
+                            puppet = sim.spawnAt(camId, target, autonomous = false)
+                        } else sim.walkTo(p, target)
+                    }
+                }
+            }
         }
         return true
     }
@@ -149,7 +153,7 @@ class FeedView(context: Context) : View(context) {
 
         drawMonitorEffects(canvas, now)
         drawHud(canvas, cam, now)
-        drawButtons(canvas, now)
+        drawCameraStrip(canvas, now)
         postInvalidateOnAnimation()
     }
 
@@ -228,32 +232,31 @@ class FeedView(context: Context) : View(context) {
         hud.clearShadowLayer()
     }
 
-    private fun drawButtons(canvas: Canvas, now: Long) {
-        for ((rect, id) in buttons) {
-            val on = if (id >= 0) id == current else showLayers
-            val radius = min(rect.width(), rect.height()) * 0.12f
-            fill.color = if (on) 0xFF3A3654.toInt() else 0xFF1B1926.toInt()
-            canvas.drawRoundRect(rect, radius, radius, fill)
-            stroke.color = if (on) 0xFFB8B2D8.toInt() else 0xFF3C3950.toInt(); stroke.strokeWidth = rect.height() * 0.02f
-            canvas.drawRoundRect(rect, radius, radius, stroke)
-            hud.textAlign = Paint.Align.CENTER
-            if (id >= 0) {
-                hud.textSize = min(rect.height() * 0.30f, rect.width() * 0.22f)
-                canvas.drawText("CAM %02d".format(id + 1), rect.centerX(), rect.centerY(), hud)
-                hud.textSize = min(rect.height() * 0.16f, rect.width() * 0.11f)
-                canvas.drawText(feeds[id].cam.name, rect.centerX(), rect.centerY() + rect.height() * 0.26f, hud)
-                // Motion lamp: lit while anything is moving in that feed.
-                val lit = sim.motionIn(feeds[id].cam.id) && now / 350 % 2 == 0L
-                fill.color = if (lit) 0xFFE03030.toInt() else 0xFF3A2228.toInt()
-                canvas.drawCircle(rect.right - rect.height() * 0.16f, rect.top + rect.height() * 0.16f, rect.height() * 0.06f, fill)
-            } else {
-                hud.textSize = min(rect.height() * 0.22f, rect.width() * 0.16f)
-                canvas.drawText("LAYERS", rect.centerX(), rect.centerY() + hud.textSize * 0.35f, hud)
+    /** Edge chevrons for previous / next, and one lamp per camera that blinks on motion. */
+    private fun drawCameraStrip(canvas: Canvas, now: Long) {
+        val u = feedRect.height() / 28f
+        hud.textSize = u * 1.6f; hud.textAlign = Paint.Align.CENTER; hud.alpha = 150
+        hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
+        canvas.drawText("<", width * EDGE / 2, height / 2f + u * 0.5f, hud)
+        canvas.drawText(">", width * (1 - EDGE / 2), height / 2f + u * 0.5f, hud)
+        hud.alpha = 255; hud.clearShadowLayer()
+        val gap = u * 1.3f; val x0 = feedRect.centerX() - gap * (feeds.size - 1) / 2; val y = feedRect.bottom - u * 1.1f
+        for (i in feeds.indices) {
+            val motion = sim.motionIn(feeds[i].cam.id)
+            fill.color = when {
+                motion && now / 350 % 2 == 0L -> 0xFFE03030.toInt()
+                i == current -> 0xFFE8E6F0.toInt()
+                else -> 0x80706C88.toInt()
             }
+            canvas.drawCircle(x0 + i * gap, y, if (i == current) u * 0.36f else u * 0.24f, fill)
         }
     }
 
     private companion object {
+        /** Fraction of the screen width at each side that switches cameras. */
+        const val EDGE = 0.10f
+        const val ZOMBIES = 8
+
         fun pathOf(poly: Polygon) = Path().apply {
             moveTo(poly[0].x, poly[0].y)
             for (k in 1 until poly.size) lineTo(poly[k].x, poly[k].y)
