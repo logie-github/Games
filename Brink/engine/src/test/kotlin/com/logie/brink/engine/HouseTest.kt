@@ -51,7 +51,8 @@ class HouseTest {
         assertEquals(listOf("bedroom"), at("laundry", Side.LEFT))
         assertEquals(listOf("master_bath", "closet"), at("bedroom", Side.UP))
         assertEquals("bathroom", at("workshop", Side.DOWN).first())
-        assertEquals(listOf("bathroom"), at("office", Side.DOWN))
+        assertEquals(listOf("workshop", "living"), at("office", Side.DOWN))
+        assertEquals(listOf("bathroom"), at("office", Side.LEFT))
     }
 
     @Test fun usableThingsSitInsideTheirRoomsPicture() {

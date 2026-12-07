@@ -38,10 +38,11 @@ class House {
         val L = Side.LEFT; val U = Side.UP; val R = Side.RIGHT; val D = Side.DOWN
         fun door(a: String, sa: Side, b: String, sb: Side) { room(a).exits.add(Exit(sa, room(b))); room(b).exits.add(Exit(sb, room(a))) }
         door("living", U, "kitchen", D)
-        door("living", L, "workshop", R); door("living", L, "bathroom", R); door("living", L, "office", R)
+        door("living", L, "workshop", R); door("living", L, "bathroom", R); door("living", L, "office", D)
         door("living", R, "bedroom", L); door("living", R, "laundry", D)
         door("living", D, "game", R)
-        door("workshop", D, "bathroom", U); door("office", D, "bathroom", U); door("workshop", D, "office", U)
+        door("workshop", D, "bathroom", U); door("office", L, "bathroom", U); door("workshop", D, "office", D)
+        room("office").exits.sortBy { it.to.id != "workshop" }   // workshop before the living room on the office's down edge
         door("bedroom", D, "laundry", L); door("bedroom", U, "master_bath", D); door("bedroom", U, "closet", D)
 
         // Usable things, placed on the room shots (pixels of the 1448 x 1086 plates).

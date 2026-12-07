@@ -82,7 +82,8 @@ without a shot of their own get a dark background. Over it:
   room's right arrow and the kitchen's down arrow lead to the living room; the living room has
   the kitchen up, the game room down, workshop / bathroom / office on the left and bedroom /
   laundry on the right; the laundry has the living room down and the bedroom left; the bedroom has
-  the master bath and closet up; the workshop and office have the bathroom down); changing room fades to black and back in with footsteps
+  the master bath and closet up; the workshop has the bathroom down; the office has the
+  workshop and living room down and the bathroom left); changing room fades to black and back in with footsteps
   (`assets/sfx/walk.mp3`);
 - a round dot button on each usable thing in the room (`Fixture` entries in `House.kt`, placed in plate
   pixels): sinks, range, food storage, toilets, shower, tub, bed, sofas, chairs, computer, bookshelf, 3D printer,
