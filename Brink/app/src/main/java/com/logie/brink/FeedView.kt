@@ -42,7 +42,7 @@ import kotlin.math.sqrt
  *   3. after each actor, every foreground cut-out that actor is standing behind,
  *      repainted from the plate itself through a BitmapShader.
  */
-class FeedView(context: Context, private val set: String = "feeds", private val onBack: () -> Unit) : View(context) {
+class FeedView(context: Context, private val set: String = "feeds", private val background: Boolean = false, private val onBack: () -> Unit) : View(context) {
     /** Room views (assets/rooms) are plain interior shots: no lens, no monitor effects, no infrared. */
     private val interior = set == "rooms"
     private val lensK = if (interior) 0f else LENS_K
@@ -176,8 +176,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     /** Shows the feed with this camera id (a room, in the room views). */
     fun select(id: String) {
-        val i = feeds.indexOfFirst { it.cam.id == id }
-        if (i >= 0 && i != current) { current = i; staticUntil = 0L }
+        val i = feeds.indexOfFirst { it.cam.id == id }   // -1 for a room with no shot
+        if (i != current) { current = i; staticUntil = 0L }
     }
 
     private fun switchTo(index: Int) {
@@ -197,15 +197,15 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 if (hypot(e.x - downX, e.y - downY) > width * 0.04f) return true
                 val held = e.eventTime - downAt >= 600
                 when {
-                    backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
-                    e.x < width * EDGE -> switchTo(current - 1)
-                    e.x > width * (1 - EDGE) -> switchTo(current + 1)
+                    !background && backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
+                    !background && e.x < width * EDGE -> switchTo(current - 1)
+                    !background && e.x > width * (1 - EDGE) -> switchTo(current + 1)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && todRects.any { it.contains(e.x, e.y) } -> {
                         val t = times[todRects.indexOfFirst { it.contains(e.x, e.y) }]
                         if (t != tod) { tod = t; staticUntil = SystemClock.uptimeMillis() + 260 }
                     }
-                    showLayers && feedRect.contains(e.x, e.y) -> {
+                    showLayers && current >= 0 && feedRect.contains(e.x, e.y) -> {
                         val cam = feeds[current].cam
                         val n = unlens(e.x, e.y)
                         val target = cam.toArea(Vec2((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height))
@@ -230,6 +230,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         while (behind > 0f) { val dt = min(0.1f, behind); sim.update(dt); behind -= dt }
 
         canvas.drawColor(0xFF0B0A10.toInt())
+        if (current < 0) { if (showLayers) drawTimeButtons(canvas); postInvalidateOnAnimation(); return }   // a room with no shot
         val feed = feeds[current]; val cam = feed.cam
         feeds.forEach { if (it !== feed) it.unload() }
         val plate = feed.load(tod)
@@ -250,8 +251,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.restore()
 
         if (!interior) drawMonitorEffects(canvas, now)
-        drawHud(canvas, cam, now)
-        drawCameraStrip(canvas, now)
+        if (!background) { drawHud(canvas, cam, now); drawCameraStrip(canvas, now) }
         if (showLayers) drawTimeButtons(canvas)
         postInvalidateOnAnimation()
     }

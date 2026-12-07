@@ -71,16 +71,26 @@ DAY, EVENING or NIGHT at the bottom. The HUD clock follows the chosen time.
 
 ## Base menu
 
-The app opens in the base (`BaseView`): the current room's name and one row per room that
-can be entered from it, with **Back** in the bottom-left returning to the room the player
-came from. Rooms and doorways live in `engine/.../House.kt`:
+The app opens in the base (`BaseView`). The current room's shot fills the screen as the
+background (a `FeedView` in `background` mode underneath, with Leon wandering it); rooms
+without a shot of their own get a dark background. Over it:
+
+- the room's name at the top-left, and small buttons down the left side for the rooms that
+  can be entered from it;
+- **< Back** in the bottom-left, returning to the room the player came from;
+- **CAMERAS** in the bottom-right, which opens the security-camera monitor from any room;
+- **STATUS** in the top-right.
+
+Touches that miss every button go to the room underneath, so holding in the middle still
+opens the layer overlay with the debug time-of-day buttons. Rooms and doorways live in
+`engine/.../House.kt`:
 
 | Room | Enters |
 |---|---|
 | Living Room | Office, Workshop, Kitchen, Game Room, Bedroom, Bathroom, Laundry |
-| Office | Living Room, Workshop, Bathroom (+ Security Cameras) |
+| Office | Living Room, Workshop, Bathroom |
 | Workshop | Living Room, Office, Bathroom |
-| Kitchen | Living Room (+ Look Around) |
+| Kitchen | Living Room |
 | Game Room | Living Room |
 | Bedroom | Living Room, Master Bath, Laundry, Closet |
 | Bathroom | Living Room, Office, Workshop |
@@ -88,16 +98,15 @@ came from. Rooms and doorways live in `engine/.../House.kt`:
 | Laundry | Living Room, Bedroom |
 | Closet | Bedroom |
 
-The camera monitor is opened from the Office; **Back** in its bottom-left (or the system
-back gesture) returns to the base. The property keeps simulating while the monitor is
+**Back** in the camera monitor's bottom-left (or the system back gesture) returns to the base. The property keeps simulating while the monitor is
 closed (up to 3 minutes of catch-up).
 
 ## Room views
 
 Five rooms have a shot of their own (`assets/rooms/<id>.webp`): Kitchen, Living Room, Office
 (the computer room), Game Room and Workshop (formerly Spare). In the base menu those rooms
-get a **Look Around** row, which opens the same `FeedView` pointed at `assets/rooms`: no
-lens, no monitor effects, no infrared. Edges switch rooms, **< Back** returns to the base.
+are shown by the same `FeedView` pointed at `assets/rooms`: no lens, no monitor effects, no
+infrared.
 
 Each room is an area of its own (plate pixels) with walkable floor polygons and holes for
 furniture, authored in `tools/rooms.py` and built into `rooms/world.json` by

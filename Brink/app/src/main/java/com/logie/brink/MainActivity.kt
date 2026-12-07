@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import com.logie.brink.engine.Game
 import android.view.WindowManager
 
@@ -13,6 +14,8 @@ class MainActivity : Activity() {
     private lateinit var feed: FeedView
     private lateinit var rooms: FeedView
     private lateinit var base: BaseView
+    /** The base screen: the current room's shot as the background, the menu on top. */
+    private lateinit var baseLayer: FrameLayout
     private lateinit var status: StatusView
     private val game = Game()
     private var music: MediaPlayer? = null
@@ -20,12 +23,16 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        feed = FeedView(this) { show(base) }
-        rooms = FeedView(this, "rooms") { show(base) }
-        status = StatusView(this, game) { show(base) }
+        feed = FeedView(this) { show(baseLayer) }
+        rooms = FeedView(this, "rooms", background = true) { }
+        status = StatusView(this, game) { show(baseLayer) }
         base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) },
-            onLookAround = { rooms.select(it); show(rooms) })
-        show(base)
+            onRoomChanged = { rooms.select(it) })
+        baseLayer = FrameLayout(this).apply {
+            addView(rooms, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        show(baseLayer)
     }
 
     private fun show(v: View) {
@@ -36,7 +43,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (feed.isShown || rooms.isShown || status.isShown) show(base) else super.onBackPressed()
+        if (feed.isShown || status.isShown) show(baseLayer) else super.onBackPressed()
     }
 
     /** Background track, looped while the app is in the foreground. */
@@ -62,6 +69,8 @@ class MainActivity : Activity() {
     }
 
     private var musicPosition = 0
+
+    private companion object { const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
