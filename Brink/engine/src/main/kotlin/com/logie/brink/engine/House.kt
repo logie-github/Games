@@ -6,10 +6,16 @@ enum class Side { LEFT, UP, RIGHT, DOWN }
 /** A doorway out of a room: the arrow on [side] of the screen leads to [to]. */
 class Exit(val side: Side, val to: Room)
 
+/** Something in a room the player can use: a dot on the room's shot at ([x], [y]) (fractions of the picture's
+ *  width and height) that opens a panel titled [name] with a [note] and [actions]. The actions are placeholders
+ *  for now: each is a button label and the line shown when it is pressed. */
+class Fixture(val id: String, val name: String, val x: Float, val y: Float, val note: String, val actions: List<Pair<String, String>>)
+
 /** A room of the base. [exits] are its doorways, each side listed top to bottom (or left to right);
  *  [doors] is the same as plain rooms. */
 class Room(val id: String, val name: String) {
     val exits = ArrayList<Exit>()
+    val fixtures = ArrayList<Fixture>()
     val doors get() = exits.map { it.to }
     fun exits(side: Side) = exits.filter { it.side == side }
 }
@@ -37,6 +43,33 @@ class House {
         door("living", D, "game", R)
         door("workshop", D, "bathroom", U); door("office", D, "bathroom", U); door("workshop", D, "office", U)
         door("bedroom", D, "laundry", L); door("bedroom", U, "master_bath", D); door("bedroom", U, "closet", D)
+
+        // Usable things, placed on the room shots (pixels of the 1448 x 1086 plates).
+        fun use(room: String, id: String, name: String, px: Int, py: Int, note: String, vararg actions: Pair<String, String>) {
+            room(room).fixtures.add(Fixture(id, name, px / 1448f, py / 1086f, note, actions.toList()))
+        }
+        val wash = "Wash hands" to "Hands washed."
+        val rest = "Rest" to "Rested a while."
+        use("kitchen", "sink", "Sink", 1020, 449, "Running water.", wash)
+        use("kitchen", "range", "Range", 412, 467, "Gas range and oven.", "Cook" to "Nothing to cook.")
+        use("kitchen", "cans", "Food Storage", 304, 879, "Nothing stored.", "Store food" to "No food to store.", "Take food" to "The storage is empty.")
+        use("bathroom", "sink", "Sink", 380, 749, "Running water.", wash)
+        use("bathroom", "toilet", "Toilet", 803, 771, "", "Use" to "Done.")
+        use("bathroom", "shower", "Shower", 955, 543, "", "Take a shower" to "Showered.")
+        use("laundry", "supplies", "Supply Shelf", 462, 217, "Detergent and cleaning supplies.", "Search" to "Nothing useful.")
+        use("laundry", "clothes", "Clothes", 1157, 521, "Coats on the rail, washing in the baskets.", "Change clothes" to "Changed.")
+        use("bedroom", "bed", "Bed", 745, 651, "", "Sleep" to "Slept.", rest)
+        use("master_bath", "tub", "Bathtub", 467, 651, "", "Take a bath" to "Bathed.")
+        use("master_bath", "toilet", "Toilet", 1053, 738, "", "Use" to "Done.")
+        use("master_bath", "counter", "Sink", 1281, 738, "Soap on the counter.", wash)
+        use("living", "sofa", "Sofa", 384, 738, "", rest)
+        use("office", "computer", "Computer", 321, 467, "An old desktop.", "Switch on" to "Nothing on it yet.")
+        use("office", "bookshelf", "Bookshelf", 1330, 400, "", "Read" to "Read for a while.")
+        use("office", "armchair", "Armchair", 1049, 738, "", rest)
+        use("workshop", "printer", "3D Printer", 580, 412, "", "Print" to "Nothing to print.")
+        use("workshop", "bench", "Workbench", 927, 564, "", "Craft" to "Nothing to craft.")
+        use("workshop", "chair", "Desk Chair", 504, 630, "", rest)
+        use("game", "sofa", "Sofa", 580, 586, "", rest)
     }
 }
 

@@ -84,6 +84,10 @@ without a shot of their own get a dark background. Over it:
   laundry on the right; the laundry has the living room down and the bedroom left; the bedroom has
   the master bath and closet up; the workshop and office have the bathroom down); changing room fades to black and back in with footsteps
   (`assets/sfx/walk.mp3`);
+- a round dot button on each usable thing in the room (`Fixture` entries in `House.kt`, placed in plate
+  pixels): sinks, range, food storage, toilets, shower, tub, bed, sofas, chairs, computer, bookshelf, 3D printer,
+  workbench, laundry shelf and clothes. A tap opens a panel with the thing's actions; the actions only show a
+  line of text for now;
 - **< Back** in the bottom-left, returning to the room the player came from;
 - **CAMERAS** in the bottom-right, which opens the security-camera monitor from any room;
 - **STATUS** in the top-right.

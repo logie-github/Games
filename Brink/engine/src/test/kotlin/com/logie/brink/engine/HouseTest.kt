@@ -53,4 +53,15 @@ class HouseTest {
         assertEquals("bathroom", at("workshop", Side.DOWN).first())
         assertEquals(listOf("bathroom"), at("office", Side.DOWN))
     }
+
+    @Test fun usableThingsSitInsideTheirRoomsPicture() {
+        val all = house.rooms.flatMap { r -> r.fixtures.map { r to it } }
+        assertEquals(20, all.size)
+        for ((r, f) in all) {
+            assertTrue(f.x in 0.05f..0.95f && f.y in 0.05f..0.95f, "${r.id}/${f.id}")
+            assertTrue(f.actions.isNotEmpty(), "${r.id}/${f.id}")
+            assertEquals(1, r.fixtures.count { it.id == f.id })
+        }
+        assertEquals(listOf("sink", "range", "cans"), house.room("kitchen").fixtures.map { it.id })
+    }
 }

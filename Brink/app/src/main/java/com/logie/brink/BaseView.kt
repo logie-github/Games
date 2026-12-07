@@ -11,6 +11,7 @@ import android.media.MediaPlayer
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import com.logie.brink.engine.Fixture
 import com.logie.brink.engine.Game
 import com.logie.brink.engine.Room
 import com.logie.brink.engine.Side
@@ -21,7 +22,8 @@ import kotlin.math.min
  * The base menu, drawn over the current room's shot (a [FeedView] underneath, which
  * [onRoomChanged] points at the room): the room's name, an arrow button on each screen
  * edge that has a doorway (labelled with the room it leads to), "Back" in the bottom-left to return to the
- * room the player came from, CAMERAS in the bottom-right and STATUS in the top-right.
+ * room the player came from, CAMERAS in the bottom-right and STATUS in the top-right. Things in the room that
+ * can be used carry a round dot button; tapping one opens its panel.
  */
 class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit,
                private val onRoomChanged: (roomId: String) -> Unit = {}) : View(context) {
@@ -33,6 +35,15 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private val menuRect = RectF()
     private val camRect = RectF()
     private var pressed: RectF? = null
+
+    // Usable things in the room: a dot on each, and the panel of the one that is open.
+    private class Dot(val fixture: Fixture, val cx: Float, val cy: Float, val hit: RectF)
+    private val dots = ArrayList<Dot>()
+    private var shown: Fixture? = null
+    private var message: String? = null
+    private val sheet = RectF()
+    private val closeRect = RectF()
+    private val actionRects = ArrayList<RectF>()
     private var downX = 0f
     private var downY = 0f
 
@@ -67,6 +78,14 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                 items.add(Item(e.to.name, side, rect) { go(e.to) })
             }
         }
+        // The room's shot is 4:3, fitted to the screen the way FeedView draws it.
+        val s = min(width / PLATE_W, height / PLATE_H)
+        val left = (width - PLATE_W * s) / 2f; val top = (height - PLATE_H * s) / 2f
+        dots.clear(); shown = null; message = null
+        for (f in walk.room.fixtures) {
+            val cx = left + f.x * PLATE_W * s; val cy = top + f.y * PLATE_H * s; val r = u * 1.0f
+            dots.add(Dot(f, cx, cy, RectF(cx - r, cy - r, cx + r, cy + r)))
+        }
         backRect.set(u * 1f, height - u * 3f, u * 8f, height - u * 0.9f)
         menuRect.set(width - u * 7.5f, u * 0.9f, width - u * 1f, u * 3f)
         camRect.set(width - u * 8.5f, height - u * 3f, width - u * 1f, height - u * 0.9f)
@@ -74,6 +93,19 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     }
 
     private fun go(r: Room) = transition { walk.enter(r) }
+
+    /** Opens a thing's panel: its name, note, one button per action and Close, centred on the screen. */
+    private fun openPanel(f: Fixture) {
+        shown = f; message = null
+        val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f
+        val h = pad + u * 2.6f + (f.actions.size + 1) * (bh + gap) + u * 1.4f + pad
+        sheet.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+        actionRects.clear()
+        var y = sheet.top + pad + u * 2.6f
+        for (a in f.actions) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
+        closeRect.set(sheet.left + pad, y, sheet.right - pad, y + bh)
+        invalidate()
+    }
 
     // ---- room change: fade to black, swap the room at full black, fade back in, with footsteps ----
     private var fadeStart = 0L
@@ -116,7 +148,14 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             MotionEvent.ACTION_DOWN -> {
                 if (fading) return true
                 downX = e.x; downY = e.y
-                pressed = items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
+                if (shown != null) {
+                    // The panel is modal: its buttons, or anywhere outside it to close.
+                    pressed = actionRects.firstOrNull { it.contains(e.x, e.y) } ?: closeRect.takeIf { it.contains(e.x, e.y) }
+                    if (pressed == null && !sheet.contains(e.x, e.y)) { shown = null; message = null }
+                    invalidate(); return true
+                }
+                pressed = dots.firstOrNull { it.hit.contains(e.x, e.y) }?.hit
+                    ?: items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
                     ?: backRect.takeIf { walk.canGoBack && it.contains(e.x, e.y) }
                     ?: menuRect.takeIf { it.contains(e.x, e.y) }
                     ?: camRect.takeIf { it.contains(e.x, e.y) }
@@ -128,7 +167,15 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             MotionEvent.ACTION_UP -> {
                 val p = pressed; pressed = null; invalidate()
                 if (p == null || hypot(e.x - downX, e.y - downY) > u * 1.5f || !p.contains(e.x, e.y)) return true
-                if (p === menuRect) onOpenMenu()
+                val f = shown
+                if (f != null) {
+                    if (p === closeRect) { shown = null; message = null }
+                    else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { message = f.actions[it].second }
+                    return true
+                }
+                val dot = dots.firstOrNull { it.hit === p }
+                if (dot != null) openPanel(dot.fixture)
+                else if (p === menuRect) onOpenMenu()
                 else if (p === camRect) onOpenCameras()
                 else if (p === backRect) transition { walk.back() }
                 else items.firstOrNull { it.rect === p }?.action?.invoke()
@@ -171,6 +218,14 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             text.clearShadowLayer(); text.textAlign = Paint.Align.LEFT
         }
 
+        // A round button with a dot on each usable thing.
+        for (d in dots) {
+            val down = pressed === d.hit; val r = u * 0.55f
+            fill.color = if (down) PANEL_DOWN else PANEL; canvas.drawCircle(d.cx, d.cy, r, fill)
+            stroke.color = if (down) FG else EDGE_COLOR; canvas.drawCircle(d.cx, d.cy, r, stroke)
+            fill.color = FG; canvas.drawCircle(d.cx, d.cy, u * 0.16f, fill)
+        }
+
         text.textSize = u * 0.95f; text.textAlign = Paint.Align.CENTER; text.color = FG
         for ((r, label) in listOf(menuRect to "STATUS", camRect to "CAMERAS")) {
             panel(canvas, r, pressed === r)
@@ -182,6 +237,26 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         text.color = if (!walk.canGoBack) FAINT else if (pressed === backRect) FG else DIM
         canvas.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
         text.clearShadowLayer()
+
+        shown?.let { f ->
+            fill.color = SHADE; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            fill.color = SHEET; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, fill)
+            stroke.color = EDGE_COLOR; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, stroke)
+            val pad = u * 0.9f
+            text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
+            canvas.drawText(f.name.uppercase(), sheet.left + pad, sheet.top + pad + u * 0.9f, text)
+            text.color = DIM; text.textSize = u * 0.7f
+            if (f.note.isNotEmpty()) canvas.drawText(f.note, sheet.left + pad, sheet.top + pad + u * 1.95f, text)
+            text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f
+            f.actions.forEachIndexed { i, a ->
+                val r = actionRects[i]; panel(canvas, r, pressed === r)
+                text.color = FG; canvas.drawText(a.first, r.centerX(), r.centerY() + u * 0.3f, text)
+            }
+            panel(canvas, closeRect, pressed === closeRect)
+            text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
+            message?.let { text.color = FG; text.textSize = u * 0.75f; canvas.drawText(it, sheet.centerX(), closeRect.bottom + u * 1.15f, text) }
+            text.textAlign = Paint.Align.LEFT
+        }
 
         val black = fadeLevel()
         if (black > 0f) { fill.color = Color.argb((black * 255).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill) }
@@ -195,6 +270,10 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     }
 
     private companion object {
+        const val PLATE_W = 1448f
+        const val PLATE_H = 1086f
+        const val SHADE = 0x99000000.toInt()
+        const val SHEET = 0xF016141F.toInt()
         const val FADE_OUT = 220f   // milliseconds
         const val FADE_HOLD = 120f
         const val FADE_IN = 300f
