@@ -38,4 +38,14 @@ class HouseTest {
         assertTrue(w.back()); assertEquals("living", w.room.id)
         assertFalse(w.back())
     }
+
+    @Test fun arrowsPointWhereTheDoorwaysAre() {
+        fun at(id: String, side: Side) = house.room(id).exits(side).map { it.to.id }
+        assertEquals(listOf("living"), at("game", Side.RIGHT))
+        assertEquals(listOf("kitchen"), at("living", Side.UP))
+        assertEquals(listOf("living"), at("kitchen", Side.DOWN))
+        assertEquals(listOf("bedroom", "laundry"), at("living", Side.RIGHT))
+        assertEquals(listOf("workshop", "bathroom", "office"), at("living", Side.LEFT))
+        assertEquals(listOf("game"), at("living", Side.DOWN))
+    }
 }

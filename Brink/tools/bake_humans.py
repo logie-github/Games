@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "app", "src", "main", "assets", "humans")
 HEIGHT = 60.3        # model units, soles to crown
 WALK_SECONDS = 1.1
+SKIN_BAND = 5.0      # model units below a joint over which a limb blends from its parent's motion to its own
 # Static poses: joint angles in radians (thigh/knee/upper-arm/forearm), torso lean about the hip, and extra
 # seat drop in model units. Each scene picks the preset that fits its furniture; add a preset per new seat type.
 # Lens pitches the humans are baked at (rooms are seen from eye height or a little above; see build_rooms.PITCHES).
@@ -129,10 +130,32 @@ class Rig:
         twist = (0.07 * math.sin(2 * math.pi * ph)) if walking else 0.0
         for k, part in self.parts.items():
             role = self.role[k]; chain = self.transform(role, self.side[k], ph, walking)
+            limb = role.startswith(("thigh", "shin", "foot", "upper", "fore")) and bool(chain)
             for tri in part["tris"]:
-                P = np.array([self.V[i] for i, _ in tri])
+                P0 = np.array([self.V[i] for i, _ in tri]); P = P0
                 for R, c in chain:
                     c = np.array(c); P = (P - c) @ R.T + c
+                if role == "torso" and (P0[:, 1] < HIP_Y).any():
+                    # Hems and crotch pieces that hang below the hip go with the thigh on their side.
+                    a_side = next((self.side[q] for q, r in self.role.items() if r == "thigh_a"), 1.0)
+                    for v in range(3):
+                        if P0[v, 1] >= HIP_Y: continue
+                        leg = "thigh_a" if (P0[v, 0] > 0) == (a_side > 0) else "thigh_b"
+                        lc = self.transform(leg, P0[v, 0], ph, walking)
+                        q = P0[v]
+                        for R, c in lc:
+                            c = np.array(c); q = (q - c) @ R.T + c
+                        w = min(max((HIP_Y + SKIN_BAND * 0.25 - P0[v, 1]) / SKIN_BAND, 0.0), 1.0); w = w * w * (3 - 2 * w)
+                        P = P.copy(); P[v] = P[v] * (1 - w) + q * w
+                if limb:
+                    # Skin the joint: vertices at and just below it follow the parent part, easing into this
+                    # part's own rotation over a short band, so bent limbs stay attached instead of opening up.
+                    Q = P0
+                    for R, c in chain[1:]:
+                        c = np.array(c); Q = (Q - c) @ R.T + c
+                    w = np.clip((chain[0][1][1] + SKIN_BAND * 0.25 - P0[:, 1]) / SKIN_BAND, 0.0, 1.0)
+                    w = (w * w * (3 - 2 * w))[:, None]
+                    P = Q * (1 - w) + P * w
                 if role in ("torso", "head") or role.startswith(("upper", "fore")):
                     P = (P - [0, HIP_Y, 0]) @ rot_y(twist).T + [0, HIP_Y, 0]
                 P = P + [0, bob, 0]
@@ -210,7 +233,7 @@ class GenericRig(Rig):
             if role is None:
                 if y > 0.86 * HEIGHT: role = "head"
                 elif 0.36 * HEIGHT < y < 0.86 * HEIGHT and abs(x) > arm_lat: role = ("upper" if y > elbow else "fore") + ("_b" if x > 0 else "_a")
-                elif y < hip and abs(x) > 0.012 * HEIGHT: role = ("thigh" if y > knee else "shin") + ("_a" if x > 0 else "_b")
+                elif y < hip: role = ("thigh" if y > knee else "shin") + ("_a" if x > 0 else "_b")
                 else: role = "torso"
             key = f"{role}|{tx}"
             parts.setdefault(key, dict(tex=os.path.splitext(tx)[0], tris=[], role=role, file=tx))["tris"].append(t)

@@ -1,8 +1,17 @@
 package com.logie.brink.engine
 
-/** A room of the base. [doors] lists the rooms that can be entered directly from it. */
+/** The screen edge a doorway's button sits on. */
+enum class Side { LEFT, UP, RIGHT, DOWN }
+
+/** A doorway out of a room: the arrow on [side] of the screen leads to [to]. */
+class Exit(val side: Side, val to: Room)
+
+/** A room of the base. [exits] are its doorways, each side listed top to bottom (or left to right);
+ *  [doors] is the same as plain rooms. */
 class Room(val id: String, val name: String) {
-    val doors = ArrayList<Room>()
+    val exits = ArrayList<Exit>()
+    val doors get() = exits.map { it.to }
+    fun exits(side: Side) = exits.filter { it.side == side }
 }
 
 /** The base: the rooms of the house and the doorways between them (all two-way). */
@@ -18,14 +27,16 @@ class House {
     val start get() = room("living")
 
     init {
-        // Listed once per doorway, in the order the menu should show them.
-        val doorways = listOf(
-            "living" to "office", "living" to "workshop", "living" to "kitchen", "living" to "game",
-            "living" to "bedroom", "living" to "bathroom", "living" to "laundry",
-            "office" to "workshop", "office" to "bathroom", "workshop" to "bathroom",
-            "bedroom" to "master_bath", "bedroom" to "laundry", "bedroom" to "closet",
-        )
-        for ((a, b) in doorways) { room(a).doors.add(room(b)); room(b).doors.add(room(a)) }
+        // Each doorway once: the side it is on in the first room and in the second. Order within a side is
+        // top to bottom (left to right for UP and DOWN).
+        val L = Side.LEFT; val U = Side.UP; val R = Side.RIGHT; val D = Side.DOWN
+        fun door(a: String, sa: Side, b: String, sb: Side) { room(a).exits.add(Exit(sa, room(b))); room(b).exits.add(Exit(sb, room(a))) }
+        door("living", U, "kitchen", D)
+        door("living", L, "workshop", R); door("living", L, "bathroom", R); door("living", L, "office", R)
+        door("living", R, "bedroom", L); door("living", R, "laundry", L)
+        door("living", D, "game", R)
+        door("workshop", D, "bathroom", U); door("workshop", D, "office", U); door("bathroom", D, "office", U)
+        door("bedroom", D, "laundry", U); door("bedroom", R, "master_bath", L); door("bedroom", R, "closet", L)
     }
 }
 

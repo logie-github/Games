@@ -75,8 +75,11 @@ The app opens in the base (`BaseView`). The current room's shot fills the screen
 background (a `FeedView` in `background` mode underneath, with Leon wandering it); rooms
 without a shot of their own get a dark background. Over it:
 
-- the room's name at the top-left, and small buttons down the left side for the rooms that
-  can be entered from it;
+- the room's name at the top-left, and an arrow button on each screen edge that has a doorway,
+  labelled with the room it leads to (`House.kt` lists each doorway with its side: the game
+  room's right arrow and the kitchen's down arrow lead to the living room; the living room has
+  the kitchen up, the game room down, workshop / bathroom / office on the left and bedroom /
+  laundry on the right);
 - **< Back** in the bottom-left, returning to the room the player came from;
 - **CAMERAS** in the bottom-right, which opens the security-camera monitor from any room;
 - **STATUS** in the top-right.
@@ -141,7 +144,8 @@ columns listed in `humans.json` `poses`: `sit`, `couch`, `desk`, `lie`). Each is
 `POSE_SPECS` in `bake_humans.py` (joint angles, torso lean, seat drop), so a scene whose furniture
 needs a different posture gets its own preset and a re-bake. Sitting is anchored under the pelvis (feet
 forward, pelvis at seat height); lying is on the back with the head toward the heading's far side.
-These are baked only; no room data or simulation state uses them yet.
+Limb vertices just below a joint are blended between the parent part's motion and their own
+(`SKIN_BAND`), and hems that hang below the hip follow the thigh, so bent limbs stay attached.
 
 `tools/grade_rooms.py` bakes every time of day from the clean evening renders in
 `tools/room_plates/` (lamps on, dusk in the windows): the evening plate itself, `_morning` and

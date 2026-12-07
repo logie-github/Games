@@ -4,26 +4,28 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Game
 import com.logie.brink.engine.Room
+import com.logie.brink.engine.Side
 import kotlin.math.hypot
 import kotlin.math.min
 
 /**
  * The base menu, drawn over the current room's shot (a [FeedView] underneath, which
- * [onRoomChanged] points at the room): the room's name, small buttons for the rooms that
- * can be entered from it down the left side, "Back" in the bottom-left to return to the
+ * [onRoomChanged] points at the room): the room's name, an arrow button on each screen
+ * edge that has a doorway (labelled with the room it leads to), "Back" in the bottom-left to return to the
  * room the player came from, CAMERAS in the bottom-right and STATUS in the top-right.
  */
 class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit,
                private val onRoomChanged: (roomId: String) -> Unit = {}) : View(context) {
     private val walk = game.walk
 
-    private class Item(val label: String, val rect: RectF, val action: () -> Unit)
+    private class Item(val label: String, val side: Side, val rect: RectF, val action: () -> Unit)
     private val items = ArrayList<Item>()
     private val backRect = RectF()
     private val menuRect = RectF()
@@ -34,7 +36,8 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
 
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+    private val arrow = Path()
 
     private var u = 1f   // layout unit, scaled to the screen
 
@@ -45,14 +48,22 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         u = min(width, height) / 22f
         onRoomChanged(walk.room.id)
         items.clear()
-        // Small buttons down the left side, squeezed to fit when a room has many doorways.
-        val doors = walk.room.doors
-        val top = u * 4.4f; val bottom = height - u * 3.6f
-        val gap = u * 0.3f
-        val rowH = min(u * 1.6f, ((bottom - top + gap) / doors.size.coerceAtLeast(1)) - gap)
-        doors.forEachIndexed { i, r ->
-            val y = top + i * (rowH + gap)
-            items.add(Item(r.name, RectF(u * 1f, y, u * 9.5f, y + rowH)) { go(r) })
+        // An arrow on each screen edge that has a doorway; several on one edge are spread along it.
+        val bw = u * 2.4f; val edge = u * 0.9f; val gap = u * 1.1f
+        for (side in Side.values()) {
+            val exits = walk.room.exits(side)
+            val across = side == Side.UP || side == Side.DOWN
+            val run = exits.size * bw + (exits.size - 1) * gap
+            exits.forEachIndexed { i, e ->
+                val along = (if (across) width else height) / 2f - run / 2f + i * (bw + gap)
+                val rect = when (side) {
+                    Side.LEFT -> RectF(edge, along, edge + bw, along + bw)
+                    Side.RIGHT -> RectF(width - edge - bw, along, width - edge, along + bw)
+                    Side.UP -> RectF(along, edge, along + bw, edge + bw)
+                    Side.DOWN -> RectF(along, height - edge - bw, along + bw, height - edge)
+                }
+                items.add(Item(e.to.name, side, rect) { go(e.to) })
+            }
         }
         backRect.set(u * 1f, height - u * 3f, u * 8f, height - u * 0.9f)
         menuRect.set(width - u * 7.5f, u * 0.9f, width - u * 1f, u * 3f)
@@ -99,11 +110,26 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         for (it in items) {
             val down = pressed === it.rect
             panel(canvas, it.rect, down)
-            text.color = FG; text.textSize = min(u * 0.85f, it.rect.height() * 0.5f)
-            canvas.drawText(it.label, it.rect.left + u * 0.5f, it.rect.centerY() + text.textSize * 0.35f, text)
-            text.textAlign = Paint.Align.RIGHT; text.color = DIM
-            canvas.drawText(">", it.rect.right - u * 0.45f, it.rect.centerY() + text.textSize * 0.35f, text)
-            text.textAlign = Paint.Align.LEFT
+            // The arrow: a chevron pointing off the edge the button sits on.
+            val cx = it.rect.centerX(); val cy = it.rect.centerY(); val a = it.rect.width() * 0.2f
+            val (dx, dy) = when (it.side) { Side.LEFT -> -1f to 0f; Side.RIGHT -> 1f to 0f; Side.UP -> 0f to -1f; Side.DOWN -> 0f to 1f }
+            arrow.rewind()
+            arrow.moveTo(cx - dx * a * 0.6f - dy * a, cy - dy * a * 0.6f - dx * a)
+            arrow.lineTo(cx + dx * a * 0.6f, cy + dy * a * 0.6f)
+            arrow.lineTo(cx - dx * a * 0.6f + dy * a, cy - dy * a * 0.6f + dx * a)
+            stroke.color = FG; stroke.strokeWidth = u * 0.18f
+            canvas.drawPath(arrow, stroke)
+            stroke.strokeWidth = u * 0.05f
+            // The room it leads to, beside the button on the screen's inner side.
+            text.color = FG; text.textSize = u * 0.7f; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
+            val pad = u * 0.35f; val base = cy + text.textSize * 0.35f
+            when (it.side) {
+                Side.LEFT -> { text.textAlign = Paint.Align.LEFT; canvas.drawText(it.label, it.rect.right + pad, base, text) }
+                Side.RIGHT -> { text.textAlign = Paint.Align.RIGHT; canvas.drawText(it.label, it.rect.left - pad, base, text) }
+                Side.UP -> { text.textAlign = Paint.Align.CENTER; canvas.drawText(it.label, cx, it.rect.bottom + pad + text.textSize * 0.8f, text) }
+                Side.DOWN -> { text.textAlign = Paint.Align.CENTER; canvas.drawText(it.label, cx, it.rect.top - pad, text) }
+            }
+            text.clearShadowLayer(); text.textAlign = Paint.Align.LEFT
         }
 
         text.textSize = u * 0.95f; text.textAlign = Paint.Align.CENTER; text.color = FG
