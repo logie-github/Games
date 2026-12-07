@@ -39,6 +39,7 @@ object RoomArtCatalog {
         RoomArt("kids_wrecked_models", "Ransacked: model planes and workbench", RoomKind.KIDS, true),
         RoomArt("kids_wrecked_skates", "Ransacked: roller skates and rainbow poster", RoomKind.KIDS, true),
         RoomArt("kids_wrecked_shells", "Ransacked: shells, rocks and stripped daybed", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_twin_beds", "Ransacked: twin beds and toppled bookcase", RoomKind.KIDS, true),
         RoomArt("kids_wrecked_violin", "Ransacked: violin case and music stand", RoomKind.KIDS, true),
     )
 
