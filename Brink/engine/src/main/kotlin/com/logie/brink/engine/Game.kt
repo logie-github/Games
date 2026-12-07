@@ -9,7 +9,7 @@ class ItemType(val id: String, val name: String, val description: String, val ki
 }
 
 object Items {
-    val knife = ItemType("knife", "Kitchen Knife", "A sturdy kitchen knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife")
+    val knife = ItemType("knife", "Knife", "A sturdy knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife")
     val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. The batteries are dead.", ItemKind.PART)
     val batteries = ItemType("batteries", "Batteries", "Two fresh AA batteries.", ItemKind.PART)
     val litFlashlight = ItemType("flashlight_lit", "Flashlight (working)", "A flashlight with fresh batteries. Equip it to light the way.", ItemKind.TOOL)
