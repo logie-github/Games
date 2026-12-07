@@ -64,6 +64,9 @@ class Occluder(val id: String, val poly: Polygon, val alwaysFront: Boolean, val 
 
     /** True when an actor whose feet are at [foot] is farther from the lens than this object. */
     fun hides(foot: Vec2) = alwaysFront || foot.y < baseY(foot.x)
+
+    /** The same for someone sitting on [seat]: only the scenery the seat names covers them. */
+    fun hides(foot: Vec2, seat: Seat?) = if (seat == null) hides(foot) else id in seat.cover
 }
 
 /**
@@ -85,7 +88,8 @@ class Area(
  * furniture is in the way, so actors approach from the nearest floor); [pose] names a baked pose;
  * [excl] lists seats that cannot be used while this one is.
  */
-class Seat(val id: String, val foot: Vec2, val facing: Vec2, val pose: String, val excl: List<String>)
+/** [cover] names the occluders drawn over whoever sits here (a chair back between them and the lens). */
+class Seat(val id: String, val foot: Vec2, val facing: Vec2, val pose: String, val excl: List<String>, val cover: List<String> = emptyList())
 
 /** Where an actor appears in one feed. */
 class View(val foot: Vec2, val head: Vec2, val sprites: String)
@@ -284,7 +288,8 @@ class World(val cameras: List<Camera>, val areas: List<Area>, val links: List<Li
                     (a["exits"] as Map<String, Any?>).mapValues { pt(it.value) },
                     (a["seats"] as List<Any?>? ?: emptyList()).map { t ->
                         t as Map<String, Any?>
-                        Seat(t["id"] as String, pt(t["foot"]), pt(t["facing"]), t["pose"] as String, (t["excl"] as List<Any?>).map { it as String })
+                        Seat(t["id"] as String, pt(t["foot"]), pt(t["facing"]), t["pose"] as String, (t["excl"] as List<Any?>).map { it as String },
+                             (t["cover"] as List<Any?>?)?.map { it as String } ?: emptyList())
                     })
             }
             val links = (root["links"] as List<Any?>).map { l ->

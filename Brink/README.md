@@ -118,6 +118,11 @@ furniture, authored in `tools/rooms.py` and built into `rooms/world.json` by
 is a close-up of the island, so only a strip of floor at its right edge is walkable. Hold in
 the middle of a room to show the walkable floor; tapping it walks a test figure there.
 
+Furniture people can walk behind is listed per room as `occluders` in `rooms.py` (the dining set,
+the office armchair, the workshop chair, bin and foreground clutter, the kitchen island) and is
+repainted over anyone standing beyond it. Someone seated ignores those and is covered only by
+the occluders their seat names in `cover` (the workshop chair's backrest).
+
 Only humans are inside, and they roam the whole house: doorways in `tools/rooms.py` (`LINKS`) carry a
 person from one room to the next after a short unseen walk, and `SPAWNS` lead to rooms with no view.
 In a room with `seats` they now and then walk to a couch or chair, sit (or lie) for a while using the

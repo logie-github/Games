@@ -288,7 +288,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         actorBounds.set(frameDst); spriteMatrix.mapRect(actorBounds)
         actorBounds.union(foot.x - halfW * 1.1f, foot.y - halfW * 0.3f, foot.x + halfW * 1.1f, foot.y + halfW * 0.3f)
         cam.occluders.forEachIndexed { i, o ->
-            if (o.hides(foot) && actorBounds.intersects(o.minX, o.minY, o.maxX, o.maxY)) {
+            if (o.hides(foot, a.seat.takeIf { posed }) && actorBounds.intersects(o.minX, o.minY, o.maxX, o.maxY)) {
                 canvas.save(); canvas.clipRect(actorBounds)
                 canvas.drawPath(feed.cutouts[i], feed.platePaint)
                 canvas.restore()
