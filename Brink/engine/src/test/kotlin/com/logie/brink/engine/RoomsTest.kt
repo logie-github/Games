@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class RoomsTest {
     private val dir = File("../app/src/main/assets/rooms")
     private val world = World.parse(File(dir, "world.json").readText())
-    private val ids = setOf("kitchen", "living", "office", "game", "workshop")
+    private val ids = setOf("kitchen", "living", "office", "game", "workshop", "bathroom", "laundry", "bedroom", "master_bath")
 
     @Test fun everyRoomHasAPlateInEveryTimeOfDay() {
         assertTrue(world.cameras.map { it.id }.toSet() == ids)
