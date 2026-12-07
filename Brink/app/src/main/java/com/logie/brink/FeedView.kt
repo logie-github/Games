@@ -180,9 +180,26 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (i != current) { current = i; staticUntil = 0L }
     }
 
+    // ---- static: the picture breaks up for STATIC_MS with a burst of radio noise of the same length ----
+    private val sounds: android.media.SoundPool? = if (background) null else try {
+        android.media.SoundPool.Builder().setMaxStreams(1).setAudioAttributes(android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+    } catch (e: Exception) { null }
+    private val staticSound = try { context.assets.openFd("sfx/static.mp3").use { sounds?.load(it, 1) } ?: 0 } catch (e: Exception) { 0 }
+    private var staticStream = 0
+    private val stopStatic = Runnable { sounds?.stop(staticStream) }
+
+    private fun burst() {
+        staticUntil = SystemClock.uptimeMillis() + STATIC_MS
+        if (staticSound == 0) return
+        removeCallbacks(stopStatic); sounds?.stop(staticStream)
+        staticStream = sounds?.play(staticSound, 0.6f, 0.6f, 1, 0, 1f) ?: 0
+        postDelayed(stopStatic, STATIC_MS)     // cut with the picture, whatever padding the file carries
+    }
+
     private fun switchTo(index: Int) {
         current = (index + feeds.size) % feeds.size
-        staticUntil = SystemClock.uptimeMillis() + 260
+        burst()
     }
 
     /**
@@ -203,7 +220,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && todRects.any { it.contains(e.x, e.y) } -> {
                         val t = times[todRects.indexOfFirst { it.contains(e.x, e.y) }]
-                        if (t != tod) { tod = t; staticUntil = SystemClock.uptimeMillis() + 260 }
+                        if (t != tod) { tod = t; burst() }
                     }
                     showLayers && current >= 0 && feedRect.contains(e.x, e.y) -> {
                         val cam = feeds[current].cam
@@ -353,13 +370,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         hud.color = 0xFFE8E6F0.toInt()
     }
 
-    /** Edge chevrons for previous / next, and one lamp per camera that blinks on motion. */
+    /** One lamp per camera that blinks on motion (tapping the left or right edge switches feed). */
     private fun drawCameraStrip(canvas: Canvas, now: Long) {
         val u = feedRect.height() / 28f
         hud.textSize = u * 1.6f; hud.textAlign = Paint.Align.CENTER; hud.alpha = 150
         hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
-        canvas.drawText("<", width * EDGE / 2, height / 2f + u * 0.5f, hud)
-        canvas.drawText(">", width * (1 - EDGE / 2), height / 2f + u * 0.5f, hud)
         hud.alpha = 255; hud.clearShadowLayer()
         val gap = u * 1.3f; val x0 = feedRect.centerX() - gap * (feeds.size - 1) / 2; val y = feedRect.bottom - u * 1.1f
         for (i in feeds.indices) {
@@ -383,6 +398,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         const val ZOMBIES = 8
         /** Longest stretch of away time simulated on return, seconds. */
         const val MAX_CATCH_UP = 180f
+        /** Length of the static burst on a feed change, in milliseconds; sfx/static.mp3 is trimmed to it. */
+        const val STATIC_MS = 260L
 
         fun pathOf(poly: Polygon) = Path().apply {
             moveTo(poly[0].x, poly[0].y)
