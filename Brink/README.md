@@ -126,7 +126,9 @@ conventions, so triangles are assigned to limbs by where they sit on the body (h
 lateral offset, thigh/shin by height) before the same joint swing is applied.
 
 Every human also has static poses in `assets/humans/<id>_pose_<pitch>.png` (8 heading rows x
-columns listed in `humans.json` `poses`: `sit`, `lie`). Sitting is anchored under the pelvis (feet
+columns listed in `humans.json` `poses`: `sit`, `couch`, `desk`, `lie`). Each is a preset in
+`POSE_SPECS` in `bake_humans.py` (joint angles, torso lean, seat drop), so a scene whose furniture
+needs a different posture gets its own preset and a re-bake. Sitting is anchored under the pelvis (feet
 forward, pelvis at seat height); lying is on the back with the head toward the heading's far side.
 These are baked only; no room data or simulation state uses them yet.
 
