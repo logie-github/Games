@@ -114,7 +114,8 @@ class Rig:
                 P = P + [0, bob, 0]
                 tris.append(P); uvs.append(np.array([self.VT[j] for _, j in tri])); texs.append(part["tex"])
         T = np.array(tris) * (1.75 / HEIGHT)
-        T = np.stack([T[..., 0], -T[..., 2], T[..., 1]], axis=-1)       # Y-up facing +Z  ->  Z-up facing -Y
+        # Y-up facing +Z  ->  Z-up facing +Y, the way the zombie models face (heading 0 shows the front)
+        T = np.stack([-T[..., 0], T[..., 2], T[..., 1]], axis=-1)
         return T, np.array(uvs), texs
 
 
