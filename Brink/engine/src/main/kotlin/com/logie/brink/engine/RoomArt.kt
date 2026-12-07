@@ -58,11 +58,56 @@ object RoomArtCatalog {
         RoomArt("kids_bloody_boardgame", "Bloody: board game between twin beds", RoomKind.KIDS, RoomState.BLOODY),
         RoomArt("kids_bloody_chair", "Bloody: overturned desk chair", RoomKind.KIDS, RoomState.BLOODY),
         RoomArt("kids_wrecked_violin", "Ransacked: violin case and music stand", RoomKind.KIDS, RoomState.RANSACKED),
+        RoomArt("bath_striped_curtain", "Striped curtain and salmon walls", RoomKind.BATH),
+        RoomArt("bath_glass_shower", "Glass shower and wood vanity", RoomKind.BATH),
+        RoomArt("bath_towel_niche", "Towel niche and tub", RoomKind.BATH),
+        RoomArt("bath_yellow_tile", "Yellow tile and wall sink", RoomKind.BATH),
+        RoomArt("bath_blue_curtain", "Blue curtain, narrow", RoomKind.BATH),
+        RoomArt("bath_powder_green", "Green powder room", RoomKind.BATH),
+        RoomArt("bath_skylight", "Skylight and sliding tub doors", RoomKind.BATH),
+        RoomArt("bath_basement", "Basement, glass block window", RoomKind.BATH),
+        RoomArt("bath_attic_half", "Attic half bath", RoomKind.BATH),
+        RoomArt("bath_green_tub", "Green tub surround", RoomKind.BATH),
+        RoomArt("bath_laundry", "Shower and laundry closet", RoomKind.BATH),
+        RoomArt("bath_double_sink", "Double sink", RoomKind.BATH),
+        RoomArt("bath_striped_wallpaper", "Striped wallpaper half bath", RoomKind.BATH),
+        RoomArt("bath_checker_radiator", "Checker floor and radiator", RoomKind.BATH),
+        RoomArt("bath_navy_curtain", "Navy curtain and wall sink", RoomKind.BATH),
+        RoomArt("bath_door_towel", "Towel on the door", RoomKind.BATH),
+        RoomArt("bath_grab_bar", "Walk-in shower with grab bar", RoomKind.BATH),
+        RoomArt("bath_attic_tub", "Attic bath with tub", RoomKind.BATH),
+        RoomArt("bath_hex_tile", "Hex tile and green wainscot", RoomKind.BATH),
+        RoomArt("bath_wide_mirror", "Wide mirror vanity", RoomKind.BATH),
+        RoomArt("bath_runner_rug", "Runner rug and striped curtain", RoomKind.BATH),
+        RoomArt("bath_pink_powder", "Pink powder room", RoomKind.BATH),
+        RoomArt("bath_corner_shower", "Corner shower", RoomKind.BATH),
+        RoomArt("bath_open_shelves", "Open shelves and beige tub", RoomKind.BATH),
+        RoomArt("bath_wrecked_linen_closet", "Ransacked: linen closet emptied", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_vanity_doors", "Ransacked: vanity doors open", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_drawers", "Ransacked: drawers on the floor", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_basement", "Ransacked: basement, curtain rod down", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_green_tile", "Ransacked: green tile, tub panel off", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_medicine", "Ransacked: medicine cabinet emptied", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_clothes", "Ransacked: hamper tipped, clothes across the floor", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_shelf_unit", "Ransacked: shelf unit toppled", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_chute", "Ransacked: laundry chute and towels", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_tank_lid", "Ransacked: tank lid off", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_wire_rack", "Ransacked: wire rack toppled", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_wrecked_lockbox", "Ransacked: lockbox forced open", RoomKind.BATH, RoomState.RANSACKED),
+        RoomArt("bath_bloody_sink", "Bloody: handprint on the sink", RoomKind.BATH, RoomState.BLOODY),
+        RoomArt("bath_bloody_towels", "Bloody: soaked towels under the shelf", RoomKind.BATH, RoomState.BLOODY),
+        RoomArt("bath_bloody_trail", "Bloody: trail to the linen closet", RoomKind.BATH, RoomState.BLOODY),
+        RoomArt("bath_bloody_curtain", "Bloody: torn shower curtain", RoomKind.BATH, RoomState.BLOODY),
+        RoomArt("bath_bloody_footprints", "Bloody: boot prints from the shower", RoomKind.BATH, RoomState.BLOODY),
+        RoomArt("bath_bloody_firstaid", "Bloody: first aid kit on the floor", RoomKind.BATH, RoomState.BLOODY),
     )
 
     fun of(kind: RoomKind, condition: RoomState = RoomState.TIDY) = all.filter { it.kind == kind && it.condition == condition }
     private fun conditionOf(id: Int, ransacked: Set<Int>, bloody: Set<Int>) =
         if (id in bloody) RoomState.BLOODY else if (id in ransacked) RoomState.RANSACKED else RoomState.TIDY
+
+    /** Ensuites wear the bathroom looks. */
+    fun artKind(kind: RoomKind) = if (kind == RoomKind.ENSUITE) RoomKind.BATH else kind
 
     fun byId(id: String) = all.firstOrNull { it.id == id }
 
@@ -70,11 +115,11 @@ object RoomArtCatalog {
     fun assign(plan: Plan, seed: Long, ransacked: Set<Int> = emptySet(), bloody: Set<Int> = emptySet()): Map<Int, RoomArt> {
         val out = HashMap<Int, RoomArt>()
         val rnd = Random(seed * 31 + 17)
-        for (kind in plan.rooms.map { it.kind }.distinct()) {
+        for (kind in plan.rooms.map { artKind(it.kind) }.distinct()) {
             for (cond in RoomState.values()) {
                 val looks = of(kind, cond); if (looks.isEmpty()) continue
                 var bag = looks.shuffled(rnd)
-                for (r in plan.rooms.filter { it.kind == kind && conditionOf(it.id, ransacked, bloody) == cond }) {
+                for (r in plan.rooms.filter { artKind(it.kind) == kind && conditionOf(it.id, ransacked, bloody) == cond }) {
                     if (bag.isEmpty()) bag = looks.shuffled(rnd)
                     out[r.id] = bag.first(); bag = bag.drop(1)
                 }
@@ -119,9 +164,9 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>) {
             val (ransacked, bloody) = states(plan, seed)
             val art = RoomArtCatalog.assign(plan, seed, ransacked, bloody)
             val rooms = plan.rooms.filter { it.id in art }
-            val out = rooms.mapIndexed { i, r ->
-                val a = art.getValue(r.id)
-                VisitRoom(r.id, if (rooms.size > 1) "Kid's Bedroom ${i + 1}" else "Kid's Bedroom", a, dots[a.id].orEmpty())
+            val out = rooms.map { r ->
+                val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
+                VisitRoom(r.id, if (same.size > 1) "${r.kind.label} ${same.indexOf(r) + 1}" else r.kind.label, a, dots[a.id].orEmpty())
             }
             return if (out.isEmpty()) null else HouseVisit(house, out)
         }

@@ -313,7 +313,8 @@ per pitch and each model's walk-cycle length.
 `assets/house_rooms/` holds painted views for rooms in generated houses (for exploring them). `RoomArtCatalog` lists
 the looks per room kind and `assign(plan, seed)` gives each room of a house one, with no repeats inside a house until
 it runs out. Kids' bedrooms have 42 looks: 18 tidy, 12 ransacked (drawers pulled out, toys and clothes on the floor)
-and 12 bloodstained. `assign(plan, seed, ransacked, bloody)` gives the ransacked and bloody looks to the rooms in those
+and 12 bloodstained. Bathrooms (ensuites share them) have 42 too: 24 tidy, 12 ransacked and 6 bloodstained,
+with dots on open medicine cabinets, drawers, open closets, open cabinets and linen shelves. `assign(plan, seed, ransacked, bloody)` gives the ransacked and bloody looks to the rooms in those
 sets; a room in both counts as bloody.
 
 Every look is walkable and searchable. `tools/house_rooms.py` holds, per plate, the floor polygons, the dots on closets
@@ -325,4 +326,4 @@ fits each plate's camera from its straight lines, sets its height from that obje
 Arriving at a house on a trip now goes inside: `HouseVisit.of` lists the house's rooms that have art (each room is
 bloody 15% of the time and ransacked 30%, fixed by the neighbourhood seed), `HouseView` shows one at a time over a
 `FeedView` of the `house_rooms` set, with a dot per closet or drawer (Search is a placeholder), arrows to the other
-rooms and Leave. A tap on the floor walks the player there. Houses with no kids' room go straight back to the base.
+rooms and Leave. A tap on the floor walks the player there. Houses with no room that has art go straight back to the base.

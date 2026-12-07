@@ -92,7 +92,7 @@ def build(refit=False):
     for r in ROOMS:
         L = lenses[r["id"]] = Lens(fit[r["id"]])
         walk = [[list(p) for p in poly] for poly in r["walk"]]; holes = [[list(p) for p in poly] for poly in r["holes"]]
-        cams.append(dict(id=r["id"], name="KIDS' BEDROOM", image=r["id"] + ".webp", width=L.w, height=L.ht, area=r["id"],
+        cams.append(dict(id=r["id"], name="BATHROOM" if r["id"].startswith("bath_") else "KIDS' BEDROOM", image=r["id"] + ".webp", width=L.w, height=L.ht, area=r["id"],
                          ground=[float(v) for v in L.G.ravel()], proj=[float(v) for v in L.P.ravel()], eye=[0.0, 0.0, L.h], lean=1.0,
                          horizon=L.horizon, r=1.75 / L.h, nadir=None, sprites="mid", depthStretch=2.0, trueHeading=True,
                          walk=walk, holes=holes, occluders=[]))

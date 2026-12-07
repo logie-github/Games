@@ -376,18 +376,25 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.save(); canvas.clipRect(feedRect); canvas.drawBitmap(noise, m, noisePaint); canvas.restore()
     }
 
+    /** The wordmark in the corner of every feed, as security cameras stamp theirs. */
+    private val mark: Bitmap? = try { context.assets.open("brand/brink_mark.png").use { BitmapFactory.decodeStream(it) } } catch (e: java.io.IOException) { null }
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true; alpha = 215 }
+    private val markDst = RectF()
+
     private fun drawHud(canvas: Canvas, cam: Camera, now: Long) {
         val u = feedRect.height() / 28f
-        hud.textSize = u; hud.textAlign = Paint.Align.LEFT; hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
-        canvas.drawText(if (interior) cam.name else "CAM %02d  %s".format(current + 1, cam.name), feedRect.left + u, feedRect.top + u * 1.6f, hud)
-        clockTime.timeInMillis = System.currentTimeMillis(); clockTime.set(Calendar.HOUR_OF_DAY, tod.hour)
-        canvas.drawText(clock.format(clockTime.time), feedRect.left + u, feedRect.top + u * 2.9f, hud)
-        canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
+        mark?.let {
+            val h = u * 1.9f; val w = h * it.width / it.height
+            markDst.set(feedRect.left + u * 0.5f, feedRect.top + u * 0.5f, feedRect.left + u * 0.5f + w, feedRect.top + u * 0.5f + h)
+            canvas.drawBitmap(it, null, markDst, markPaint)
+        }
+        hud.textSize = u; hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
         hud.textAlign = Paint.Align.RIGHT
-        if (!interior) canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
-        canvas.drawText(if (tod == TimeOfDay.NIGHT && !interior) "IR  ${tod.label}" else tod.label, feedRect.right - u, feedRect.top + u * (if (interior) 1.6f else 3.3f), hud)
-        if (!interior && now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
-        if (sim.motionIn(cam)) canvas.drawText("MOTION", feedRect.right - u, feedRect.bottom - u * 0.8f, hud)
+        canvas.drawText(if (interior) cam.name else "CAM %02d  %s".format(current + 1, cam.name), feedRect.right - u, feedRect.top + u * 1.6f, hud)
+        clockTime.timeInMillis = System.currentTimeMillis(); clockTime.set(Calendar.HOUR_OF_DAY, tod.hour)
+        canvas.drawText(clock.format(clockTime.time), feedRect.right - u, feedRect.top + u * 2.9f, hud)
+        hud.textAlign = Paint.Align.LEFT
+        canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         hud.clearShadowLayer()
     }
 
