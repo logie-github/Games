@@ -42,7 +42,7 @@ class RoomsTest {
         val index = File(h, "humans.json").readText()
         for (id in listOf("leon", "brad", "jill", "ad_woman", "briefcase_woman", "ben", "claire")) {
             assertTrue(index.contains("\"$id\""), id)
-            for (p in listOf("low", "mid", "high")) assertTrue(File(h, "${id}_$p.png").exists(), "$id $p")
+            for (p in listOf("low", "mid", "high")) { assertTrue(File(h, "${id}_$p.png").exists(), "$id $p"); assertTrue(File(h, "${id}_pose_$p.png").exists(), "$id pose $p") }
         }
     }
 }

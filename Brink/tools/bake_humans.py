@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "app", "src", "main", "assets", "humans")
 HEIGHT = 60.3        # model units, soles to crown
 WALK_SECONDS = 1.1
+POSES = ["sit", "lie"]   # columns of <id>_pose_<pitch>.png
 
 # Part of each OBJ group: (group name suffix) -> role. Groups are named Nemu_<texture>_0_<n>.
 ROLES = {
@@ -88,6 +89,14 @@ class Rig:
         """Rotation (3x3) and pivot for a part at walk phase ph (0..1)."""
         J = self.joints; HIP_Y, KNEE_Y, SHOULDER_Y, ELBOW_Y = J["hip"], J["knee"], J["shoulder"], J["elbow"]
         JOINT_Z = {k: J["z_" + k] for k in ("hip", "knee", "shoulder", "elbow")}
+        mode = getattr(self, "mode", "walk")
+        if mode in ("sit", "lie"):
+            th, kn, up, fo = (1.5, 1.5, -0.3, -1.15) if mode == "sit" else (0.0, 0.12, -0.12, -0.1)
+            if role.startswith("thigh"): return [(rot_x(-th), (side_x, HIP_Y, JOINT_Z["hip"]))]
+            if role.startswith(("shin", "foot")): return [(rot_x(kn), (side_x, KNEE_Y, JOINT_Z["knee"])), (rot_x(-th), (side_x, HIP_Y, JOINT_Z["hip"]))]
+            if role.startswith("upper"): return [(rot_x(up), (side_x, SHOULDER_Y, JOINT_Z["shoulder"]))]
+            if role.startswith("fore"): return [(rot_x(fo), (side_x, ELBOW_Y, JOINT_Z["elbow"])), (rot_x(up), (side_x, SHOULDER_Y, JOINT_Z["shoulder"]))]
+            return []
         a = 2 * math.pi * ph; amp = 0.36 if walking else 0.0
         sgn = 1.0 if role.endswith("_a") else -1.0
         swing = amp * math.sin(a) * sgn                       # + = forward (toward +Z) for this side
@@ -117,7 +126,14 @@ class Rig:
                     P = (P - [0, HIP_Y, 0]) @ rot_y(twist).T + [0, HIP_Y, 0]
                 P = P + [0, bob, 0]
                 tris.append(P); uvs.append(np.array([self.VT[j] for _, j in tri])); texs.append(part["tex"])
-        T = np.array(tris) * (1.75 / HEIGHT)
+        T = np.array(tris)
+        mode = getattr(self, "mode", "walk")
+        if mode == "sit":
+            T = T - [0, self.joints["hip"] - self.joints["knee"], 0]     # pelvis drops to seat height; origin stays under the pelvis
+        elif mode == "lie":
+            T = T @ rot_x(-math.pi / 2).T                                  # on the back, head toward -Z (screen-up at heading 0)
+            T = T - [0, T[..., 1].min() - 3.0, 0] - [0, 0, T[..., 2].mean()]
+        T = T * (1.75 / HEIGHT)
         # Y-up facing +Z  ->  Z-up facing +Y, the way the zombie models face (heading 0 shows the front)
         T = np.stack([-T[..., 0], T[..., 2], T[..., 1]], axis=-1)
         return T, np.array(uvs), texs
@@ -199,7 +215,8 @@ class GenericRig(Rig):
         if spec.get("flip_z"): self.V = self.V * [1, 1, -1]
 
 
-def frame(rig, ph, walking, heading, pitch):
+def frame(rig, ph, walking, heading, pitch, mode="walk"):
+    rig.mode = mode
     tris, uvs, texs = rig.pose(ph, walking)
     img, _, _ = render(rig, tris, uvs, texs, (bz.FW, bz.FH), yaw=180 + heading * 45, pitch=pitch, scale=bz.PX_PER_M,
                        center=(0.0, (bz.AY - bz.FH / 2) / bz.PX_PER_M))
@@ -209,6 +226,11 @@ def frame(rig, ph, walking, heading, pitch):
 
 def main(rig, name, preview=None):
     os.makedirs(OUT, exist_ok=True)
+    if preview == "poses" or (preview and preview.endswith("_poses.png")):
+        sheet = np.zeros((2 * bz.FH, 8 * bz.FW, 4), np.uint8)
+        for r, mode in enumerate(("sit", "lie")):
+            for h in range(8): sheet[r * bz.FH:(r + 1) * bz.FH, h * bz.FW:(h + 1) * bz.FW] = frame(rig, 0, False, h, 28.0, mode)
+        bg = Image.new("RGBA", (sheet.shape[1], sheet.shape[0]), (110, 110, 120, 255)); bg.alpha_composite(Image.fromarray(sheet)); bg.save(preview); return
     if preview:
         sheet = np.zeros((2 * bz.FH, 9 * bz.FW, 4), np.uint8)
         for f in range(8): sheet[:bz.FH, f * bz.FW:(f + 1) * bz.FW] = frame(rig, f / 8, True, 2, 28.0)
@@ -221,11 +243,16 @@ def main(rig, name, preview=None):
             for f in range(8): atlas[h * bz.FH:(h + 1) * bz.FH, f * bz.FW:(f + 1) * bz.FW] = frame(rig, f / 8, True, h, pitch)
             atlas[h * bz.FH:(h + 1) * bz.FH, 8 * bz.FW:9 * bz.FW] = frame(rig, 0.0, False, h, pitch)
         Image.fromarray(atlas).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, f"{name}_{key}.png"), optimize=True)
+    for key, pitch in bz.PITCH.items():     # static poses: 8 headings x (sit, lie), anchored under the pelvis / at the body centre
+        atlas = np.zeros((8 * bz.FH, len(POSES) * bz.FW, 4), np.uint8)
+        for h in range(8):
+            for c, mode in enumerate(POSES): atlas[h * bz.FH:(h + 1) * bz.FH, c * bz.FW:(c + 1) * bz.FW] = frame(rig, 0.0, False, h, pitch, mode)
+        Image.fromarray(atlas).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, f"{name}_pose_{key}.png"), optimize=True)
     meta_path = os.path.join(OUT, "humans.json")
     models = []
     if os.path.exists(meta_path): models = [m for m in json.load(open(meta_path))["models"] if m["id"] != name]
     models.append(dict(id=name, walkSeconds=WALK_SECONDS))
-    meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8,
+    meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8, poses=POSES,
                 bodyPx={k: round(bz.BODY_M * bz.PX_PER_M * math.cos(math.radians(p)), 2) for k, p in bz.PITCH.items()},
                 models=models)
     with open(meta_path, "w") as f: json.dump(meta, f, separators=(",", ":"))

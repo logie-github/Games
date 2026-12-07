@@ -125,6 +125,11 @@ zombies. The six other characters are baked with
 conventions, so triangles are assigned to limbs by where they sit on the body (head, arms by
 lateral offset, thigh/shin by height) before the same joint swing is applied.
 
+Every human also has static poses in `assets/humans/<id>_pose_<pitch>.png` (8 heading rows x
+columns listed in `humans.json` `poses`: `sit`, `lie`). Sitting is anchored under the pelvis (feet
+forward, pelvis at seat height); lying is on the back with the head toward the heading's far side.
+These are baked only; no room data or simulation state uses them yet.
+
 `tools/grade_rooms.py` bakes the other times of day from the evening plate (lamps on, dusk
 in the windows): `_morning` and `_day` (lamps off, bright windows), `_night` (lights off,
 dark windows) and `_nightlight` (night with the room's light on, warm glow around each
