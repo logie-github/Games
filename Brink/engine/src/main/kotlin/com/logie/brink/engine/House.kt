@@ -33,10 +33,10 @@ class House {
         fun door(a: String, sa: Side, b: String, sb: Side) { room(a).exits.add(Exit(sa, room(b))); room(b).exits.add(Exit(sb, room(a))) }
         door("living", U, "kitchen", D)
         door("living", L, "workshop", R); door("living", L, "bathroom", R); door("living", L, "office", R)
-        door("living", R, "bedroom", L); door("living", R, "laundry", L)
+        door("living", R, "bedroom", L); door("living", R, "laundry", D)
         door("living", D, "game", R)
-        door("workshop", D, "bathroom", U); door("workshop", D, "office", U); door("bathroom", D, "office", U)
-        door("bedroom", D, "laundry", U); door("bedroom", R, "master_bath", L); door("bedroom", R, "closet", L)
+        door("workshop", D, "bathroom", U); door("office", D, "bathroom", U); door("workshop", D, "office", U)
+        door("bedroom", D, "laundry", L); door("bedroom", U, "master_bath", D); door("bedroom", U, "closet", D)
     }
 }
 
