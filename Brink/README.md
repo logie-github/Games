@@ -115,9 +115,9 @@ closed (up to 3 minutes of catch-up).
 
 ## Room views
 
-Nine rooms have a shot of their own (`assets/rooms/<id>.webp`): Kitchen, Living Room, Office
+Ten rooms have a shot of their own (`assets/rooms/<id>.webp`): Kitchen, Living Room, Office
 (the computer room), Game Room, Workshop (formerly Spare), Bathroom (the half bath), Laundry, Bedroom
-and Master Bath. In the base menu those rooms
+Master Bath and Closet. In the base menu those rooms
 are shown by the same `FeedView` pointed at `assets/rooms`: no lens, no monitor effects, no
 infrared.
 

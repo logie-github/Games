@@ -104,7 +104,7 @@ ROOMS = [
   # the bedroom window, and the master bath's seen through its doorway
   windows=[[(810, 262), (908, 250), (908, 525), (810, 525)], [(88, 262), (190, 255), (190, 380), (88, 385)]],
   lamps=[(828, 480, 40, 30), (1395, 555, 75, 55)], lights=[(828, 480, 350), (1395, 555, 450)],
-  exits=dict(living=(300, 1060), laundry=(60, 1040), master_bath=(120, 790)),
+  exits=dict(living=(300, 1060), laundry=(60, 1040), master_bath=(120, 790), closet=(465, 700)),
   seats=[dict(id="bed", at=(1030, 880), height=0.3, facing=(-0.83, 0.55), pose="lie", excl=[])]),
  dict(id="master_bath", name="MASTER BATH",
   walk=[[(600, 800), (960, 805), (1000, 885), (1085, 905), (1085, 1086), (290, 1086), (360, 990)]],
@@ -112,6 +112,14 @@ ROOMS = [
   # the shower door in the left foreground
   occluders=[dict(id="shower", poly=[(0, 0), (235, 0), (275, 980), (290, 1086), (0, 1086)], front=True, base=[(0, 1086), (290, 1086)])],
   windows=[[(695, 215), (930, 215), (930, 465), (695, 465)]], lamps=[(400, 35, 40, 15), (1235, 30, 40, 15)], lights=[(400, 35, 500), (1235, 30, 500)],
+  exits=dict(bedroom=(700, 1060)), seats=[]),
+ dict(id="closet", name="CLOSET",
+  # the aisle between the two storage bins, out to the door on the right
+  walk=[[(560, 915), (790, 915), (870, 1000), (910, 1086), (495, 1086), (495, 1000)]],
+  holes=[],
+  # the open door in the right foreground
+  occluders=[dict(id="door", poly=[(1075, 0), (1448, 0), (1448, 1086), (1055, 1086), (1060, 700), (1068, 200)], front=True, base=[(1055, 1086), (1448, 1086)])],
+  windows=[], lamps=[(668, 45, 45, 15)], lights=[(668, 45, 500)],
   exits=dict(bedroom=(700, 1060)), seats=[]),
 ]
 
@@ -122,6 +130,6 @@ LINKS = [
     ("office.workshop", "workshop.office", 3),
     ("living.bathroom", "bathroom.living", 3), ("living.bedroom", "bedroom.living", 3),
     ("living.laundry", "laundry.living", 3), ("bedroom.laundry", "laundry.bedroom", 3),
-    ("bedroom.master_bath", "master_bath.bedroom", 2),
+    ("bedroom.master_bath", "master_bath.bedroom", 2), ("bedroom.closet", "closet.bedroom", 2),
 ]
 SPAWNS = ["living.hall", "game.bath"]
