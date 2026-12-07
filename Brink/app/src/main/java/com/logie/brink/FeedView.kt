@@ -6,6 +6,9 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.RadialGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -25,11 +28,12 @@ import com.logie.brink.engine.Simulation
 import com.logie.brink.engine.Vec2
 import com.logie.brink.engine.World
 import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import java.util.Random
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * The security monitor. Each feed is composited the way pre-rendered adventure games do it:
@@ -44,9 +48,15 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private val sim = Simulation(world, sprites.models).apply { repeat(ZOMBIES) { spawnAnywhere() } }
     private val rnd = Random()
 
-    private class Feed(val cam: Camera, val plate: Bitmap) {
+    /**
+     * One camera. Its plate is the evening shot; the other times of day are graded copies
+     * (tools/grade_plates.py) next to it. Only the plate on screen is kept in memory.
+     */
+    private inner class Feed(val cam: Camera) {
+        var plate: Bitmap? = null
+        var plateTod: TimeOfDay? = null
         /** Paints plate pixels; used to redraw cut-outs in image coordinates. */
-        val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(plate, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        var platePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val cutouts = cam.occluders.map { pathOf(it.poly) }
         /** Ground that is both walkable and actually visible: walk areas minus obstacles and cut-outs. */
         val groundPath = Path().apply {
@@ -54,12 +64,22 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
             cam.holes.forEach { op(pathOf(it), Path.Op.DIFFERENCE) }
             cutouts.forEach { op(it, Path.Op.DIFFERENCE) }
         }
+
+        fun load(tod: TimeOfDay): Bitmap {
+            plate?.let { if (plateTod == tod) return it }
+            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inScaled = false }
+            val name = cam.image.substringBeforeLast('.') + tod.suffix + (if (tod.suffix.isEmpty()) ".png" else ".webp")
+            val bmp = context.assets.open("feeds/$name").use { BitmapFactory.decodeStream(it, null, opts)!! }
+            plate = bmp; plateTod = tod
+            platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            return bmp
+        }
+
+        fun unload() { plate = null; plateTod = null }
     }
 
-    private val feeds = world.cameras.map { cam ->
-        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inScaled = false }
-        Feed(cam, context.assets.open("feeds/${cam.image}").use { BitmapFactory.decodeStream(it, null, opts)!! })
-    }
+    private val feeds = world.cameras.map { Feed(it) }
+    private var tod = TimeOfDay.EVENING
 
     private var current = 2            // start on the porch feed
     private var showLayers = false
@@ -70,8 +90,13 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private val feedRect = RectF()
     /** Touch area of the "Back" label in the bottom-left; takes priority over the edge tap. */
     private val backRect = RectF()
-    private val toView = Matrix()
-    private val toImage = Matrix()
+    private val timeRect = RectF()
+    /** The composited frame, drawn into at plate resolution and then bent through the lens mesh. */
+    private var scene: Bitmap? = null
+    private var sceneCanvas: Canvas? = null
+    private val meshVerts = FloatArray((MESH_COLS + 1) * (MESH_ROWS + 1) * 2)
+    private val meshPaint = Paint().apply { isFilterBitmap = true }
+    private val vignette = Paint()
     private var downAt = 0L
     private var downX = 0f
     private var downY = 0f
@@ -80,7 +105,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private val frameSrc = Rect()
     private val frameDst = RectF()
 
-    private val pixelPaint = Paint().apply { isFilterBitmap = false }
+    private val plainPaint = Paint()
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
     private val hud = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE8E6F0.toInt(); typeface = Typeface.MONOSPACE }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -95,6 +120,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     }
     private val noisePaint = Paint().apply { isFilterBitmap = false }
     private val clock = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+    private val clockTime = Calendar.getInstance()
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         // The plates are 4:3; fill the screen and letterbox whatever is left over.
@@ -104,6 +130,39 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         feedRect.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
         val u = feedRect.height() / 28f
         backRect.set(0f, feedRect.bottom - u * 3f, feedRect.left + u * 6f, h.toFloat())
+        timeRect.set(feedRect.right - u * 9f, feedRect.top + u * 2.2f, feedRect.right, feedRect.top + u * 4.4f)
+        for (j in 0..MESH_ROWS) for (i in 0..MESH_COLS) {
+            val o = lens(2f * i / MESH_COLS - 1f, 2f * j / MESH_ROWS - 1f)
+            val k = (j * (MESH_COLS + 1) + i) * 2
+            meshVerts[k] = feedRect.centerX() + o[0] * feedRect.width() / 2
+            meshVerts[k + 1] = feedRect.centerY() + o[1] * feedRect.height() / 2
+        }
+        val rad = hypot(feedRect.width(), feedRect.height()) / 2
+        vignette.shader = RadialGradient(feedRect.centerX(), feedRect.centerY(), rad,
+            intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    /** Fisheye: maps a point of the flat frame (-1..1 each way) to where the lens puts it. */
+    private fun lens(u: Float, v: Float): FloatArray {
+        val h = (1f - LENS_K * (u * u + v * v)) / (1f - LENS_K)
+        return floatArrayOf(u * h, v * h)
+    }
+
+    /** Inverse of [lens] for a screen point; used to turn a tap into plate pixels. */
+    private fun unlens(x: Float, y: Float): FloatArray {
+        val ou = (x - feedRect.centerX()) / (feedRect.width() / 2)
+        val ov = (y - feedRect.centerY()) / (feedRect.height() / 2)
+        val ro = sqrt(ou * ou + ov * ov)
+        if (ro < 1e-4f) return floatArrayOf(ou, ov)
+        var lo = 0f; var hi = 1.5f           // r * (1 - K r^2) / (1 - K) rises monotonically over this range
+        repeat(24) { val m = (lo + hi) / 2; if (m * (1f - LENS_K * m * m) / (1f - LENS_K) < ro) lo = m else hi = m }
+        val r = (lo + hi) / 2
+        return floatArrayOf(ou / ro * r, ov / ro * r)
+    }
+
+    private fun cycleTime() {
+        tod = TimeOfDay.values()[(tod.ordinal + 1) % TimeOfDay.values().size]
+        staticUntil = SystemClock.uptimeMillis() + 260
     }
 
     private fun switchTo(index: Int) {
@@ -123,14 +182,15 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
                 if (hypot(e.x - downX, e.y - downY) > width * 0.04f) return true
                 val held = e.eventTime - downAt >= 600
                 when {
+                    timeRect.contains(e.x, e.y) && timeRect.contains(downX, downY) -> cycleTime()
                     backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
                     e.x < width * EDGE -> switchTo(current - 1)
                     e.x > width * (1 - EDGE) -> switchTo(current + 1)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && feedRect.contains(e.x, e.y) -> {
-                        val pt = floatArrayOf(e.x, e.y); toImage.mapPoints(pt)
                         val cam = feeds[current].cam
-                        val target = cam.toArea(Vec2(pt[0], pt[1]))
+                        val n = unlens(e.x, e.y)
+                        val target = cam.toArea(Vec2((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height))
                         val p = puppet
                         if (p == null || p.area.id != cam.area) {
                             p?.let { sim.actors.remove(it) }
@@ -153,15 +213,19 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
 
         canvas.drawColor(0xFF0B0A10.toInt())
         val feed = feeds[current]; val cam = feed.cam
-        toView.setRectToRect(RectF(0f, 0f, cam.width.toFloat(), cam.height.toFloat()), feedRect, Matrix.ScaleToFit.FILL)
-        toView.invert(toImage)
+        feeds.forEach { if (it !== feed) it.unload() }
+        val plate = feed.load(tod)
+        val sc = scene?.takeIf { it.width == cam.width && it.height == cam.height }
+            ?: Bitmap.createBitmap(cam.width, cam.height, Bitmap.Config.ARGB_8888).also { scene = it; sceneCanvas = Canvas(it) }
+        val g = sceneCanvas!!                       // from here on: image pixel coordinates
+        g.drawBitmap(plate, 0f, 0f, plainPaint)
+        for (s in sim.visibleIn(cam)) drawActor(g, feed, s)
+        if (showLayers) drawLayers(g, feed)
 
         canvas.save()
         canvas.clipRect(feedRect)
-        canvas.concat(toView)                       // from here on: image pixel coordinates
-        canvas.drawBitmap(feed.plate, 0f, 0f, pixelPaint)
-        for (s in sim.visibleIn(cam)) drawActor(canvas, feed, s)
-        if (showLayers) drawLayers(canvas, feed)
+        canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
+        canvas.drawRect(feedRect, vignette)
         canvas.restore()
 
         drawMonitorEffects(canvas, now)
@@ -169,6 +233,9 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         drawCameraStrip(canvas, now)
         postInvalidateOnAnimation()
     }
+
+    private val spritePaints = TimeOfDay.values().map { Paint().apply { isFilterBitmap = false; colorFilter = it.filter } }
+    private fun spritePaint() = spritePaints[tod.ordinal]
 
     private fun drawActor(canvas: Canvas, feed: Feed, s: Sighting) {
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
@@ -188,7 +255,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         sprites.frame(s.heading, a.state == ActorState.WALKING, a.phase, frameSrc)
         frameDst.set(0f, 0f, sprites.frameW.toFloat(), sprites.frameH.toFloat())
         canvas.save(); canvas.concat(spriteMatrix)
-        canvas.drawBitmap(sprites.atlas(a.model.id, set), frameSrc, frameDst, pixelPaint)
+        canvas.drawBitmap(sprites.atlas(a.model.id, set), frameSrc, frameDst, spritePaint())
         canvas.restore()
 
         // Repaint whatever scenery this actor is standing behind.
@@ -236,10 +303,12 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         val u = feedRect.height() / 28f
         hud.textSize = u; hud.textAlign = Paint.Align.LEFT; hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
         canvas.drawText("CAM %02d  %s".format(current + 1, cam.name), feedRect.left + u, feedRect.top + u * 1.6f, hud)
-        canvas.drawText(clock.format(Date()), feedRect.left + u, feedRect.top + u * 2.9f, hud)
+        clockTime.timeInMillis = System.currentTimeMillis(); clockTime.set(Calendar.HOUR_OF_DAY, tod.hour)
+        canvas.drawText(clock.format(clockTime.time), feedRect.left + u, feedRect.top + u * 2.9f, hud)
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         hud.textAlign = Paint.Align.RIGHT
         canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
+        canvas.drawText("${tod.label} >", feedRect.right - u, feedRect.top + u * 3.3f, hud)
         if (now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
         if (sim.motionIn(cam)) canvas.drawText("MOTION", feedRect.right - u, feedRect.bottom - u * 0.8f, hud)
         hud.clearShadowLayer()
@@ -268,6 +337,10 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private companion object {
         /** Fraction of the screen width at each side that switches cameras. */
         const val EDGE = 0.10f
+        /** Fisheye strength: how far the corners are pulled in relative to the edge midpoints. */
+        const val LENS_K = 0.10f
+        const val MESH_COLS = 24
+        const val MESH_ROWS = 18
         const val ZOMBIES = 8
         /** Longest stretch of away time simulated on return, seconds. */
         const val MAX_CATCH_UP = 180f
@@ -278,4 +351,22 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
             close()
         }
     }
+}
+
+/** Time of day of the camera plates. Evening is the original shot; the rest are baked variants. */
+enum class TimeOfDay(val label: String, val suffix: String, val hour: Int, sat: Float, scale: FloatArray, offset: FloatArray) {
+    MORNING("MORNING", "_morning", 7, 0.95f, floatArrayOf(1.12f, 1.05f, 0.97f), floatArrayOf(12f, 6f, 4f)),
+    DAY("DAY", "_day", 13, 1.12f, floatArrayOf(1.20f, 1.18f, 1.00f), floatArrayOf(6f, 6f, 0f)),
+    EVENING("EVENING", "", 19, 1f, floatArrayOf(1f, 1f, 1f), floatArrayOf(0f, 0f, 0f)),
+    NIGHT("NIGHT", "_night", 1, 0.45f, floatArrayOf(0.40f, 0.50f, 0.80f), floatArrayOf(-2f, 0f, 14f));
+
+    /** Tints actors to match the plate's lighting; null leaves them as drawn. */
+    val filter: ColorMatrixColorFilter? = if (suffix.isEmpty()) null else ColorMatrixColorFilter(ColorMatrix().apply {
+        setSaturation(sat)
+        postConcat(ColorMatrix(floatArrayOf(
+            scale[0], 0f, 0f, 0f, offset[0],
+            0f, scale[1], 0f, 0f, offset[1],
+            0f, 0f, scale[2], 0f, offset[2],
+            0f, 0f, 0f, 1f, 0f)))
+    })
 }

@@ -53,6 +53,20 @@ to the backyard.
 | CAM 05 Front yard | lawn, walkway, driveway, sidewalk, street | near wall, garage bump-out, hedge, bag, utility box, hydrant |
 | CAM 06 Backyard | lawn and patio inside the fence | house wall, bins, grill, table, lounger |
 
+## Lens and time of day
+
+Every feed is composited flat at plate resolution and then drawn through a 24x18 mesh that
+bends it into a mild fisheye (`LENS_K` in `FeedView`); a tap on the ground is mapped back
+through the inverse before it reaches the walk logic, so the layer overlay and walk-to
+still line up. The corners fall off slightly and a vignette hides the gap.
+
+The plates are the **evening** shots. `tools/grade_plates.py` bakes **morning**, **day** and
+**night** copies (`camNN_*_morning|day|night.webp`) by replacing the sky with a gradient that
+keeps the plate's clouds, then grading the rest. Night adds stars and keeps lit windows and
+the lantern glowing. Zombies are tinted at runtime with a matching colour matrix
+(`TimeOfDay`). Tap the time label under REC to cycle morning, day, evening and night; the HUD
+clock follows the chosen time.
+
 ## Base menu
 
 The app opens in the base (`BaseView`): the current room's name and one row per room that
