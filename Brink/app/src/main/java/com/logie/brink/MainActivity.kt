@@ -33,6 +33,7 @@ class MainActivity : Activity() {
             addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         show(baseLayer)
+        Updater.check(this)
     }
 
     private fun show(v: View) {

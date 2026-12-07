@@ -24,18 +24,21 @@ jobs:
       - name: Engine tests
         run: ./gradlew :engine:test
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug -PbuildNumber=${{ github.run_number }}
       - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk brink.apk
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk brink.apk
+          echo "${{ github.run_number }}" > version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: brink-apk
           path: Brink/brink.apk
       # Rolling pre-release that always holds the newest build, for a direct download link.
+      # version.txt is the build number the installed app compares itself with to offer an update.
       - name: Publish to the brink-latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete brink-latest --cleanup-tag --yes || true
-          gh release create brink-latest brink.apk --target "$GITHUB_SHA" --prerelease \
+          gh release create brink-latest brink.apk version.txt --target "$GITHUB_SHA" --prerelease \
             --title "Brink (latest build)" --notes "Built from ${GITHUB_SHA} on ${GITHUB_REF_NAME}."

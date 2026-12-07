@@ -186,6 +186,13 @@ push that touches `Brink/`. The APK is attached to the run as the `brink-apk` ar
 published to the rolling `brink-latest` pre-release. Builds are signed with
 `app/debug.keystore`, so each one installs over the last.
 
+The app updates itself from that release (`Updater.kt`). Each CI build takes the workflow run
+number as its `versionCode` and publishes it as `version.txt` next to the APK. On launch the app
+reads `version.txt`; when it is higher than the installed build it downloads `brink.apk` in the
+background and hands it to the system package installer, which shows the standard "Do you want to
+update this app?" dialog. The first time, Android also asks to allow installs from Brink. The check
+runs once per app start and does nothing when offline.
+
 ## Layout
 
 ```

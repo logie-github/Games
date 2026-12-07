@@ -13,8 +13,10 @@ android {
         applicationId = "com.logie.brink"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        // CI passes its run number, so every published build is newer than the last (see Updater.kt).
+        val build = (project.findProperty("buildNumber") as String?)?.toInt() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
     }
     // A fixed debug key kept in the repo, so every CI build installs over the previous one.
     signingConfigs {
