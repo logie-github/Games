@@ -1,6 +1,8 @@
 package com.logie.brink
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -12,6 +14,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.MotionEvent
 import android.view.View
+import com.logie.brink.engine.AreaMap
 import com.logie.brink.engine.Condition
 import com.logie.brink.engine.Game
 import com.logie.brink.engine.ItemType
@@ -32,6 +35,11 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
     private var combining = false      // waiting for the second item
     private var message = ""
     private var openFile = -1
+    private var areaView = true        // MAP tab: neighbourhood (true) or house rooms (false)
+    private val areaBitmap: Bitmap? = try {
+        context.assets.open(AreaMap.IMAGE).use { BitmapFactory.decodeStream(it) }
+    } catch (e: java.io.IOException) { null }
+    private val pixel = Paint().apply { isFilterBitmap = false }
 
     private val m = android.graphics.Matrix()
     private val inv = android.graphics.Matrix()
@@ -78,13 +86,15 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         }
     }
 
+    private fun mapModeRect(i: Int) = RectF(rWide.right - 520f + i * 250f, rWide.top + 22f, rWide.right - 290f + i * 250f, rWide.top + 82f)
+
     private fun fileRect(i: Int) = RectF(rWide.left + 24f, rWide.top + 24f + i * 92f, rWide.left + 430f, rWide.top + 100f + i * 92f)
 
     // Schematic floor plan: room id -> centre on the design grid.
     private val plan = mapOf(
         "kitchen" to (330f to 470f), "game" to (330f to 690f), "living" to (640f to 580f),
         "office" to (520f to 880f), "spare" to (760f to 960f), "bathroom" to (790f to 780f),
-        "laundry" to (900f to 440f), "bedroom" to (1090f to 600f), "master_bath" to (1250f to 440f),
+        "laundry" to (900f to 485f), "bedroom" to (1090f to 600f), "master_bath" to (1250f to 485f),
         "closet" to (1250f to 780f),
     )
 
@@ -115,6 +125,7 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         when (tab) {
             Tab.ITEM -> tapItems(x, y)
             Tab.FILE -> for (i in game.files.indices) if (fileRect(i).contains(x, y)) openFile = i
+            Tab.MAP -> for (i in 0..1) if (mapModeRect(i).contains(x, y)) areaView = i == 0
             else -> {}
         }
     }
@@ -288,6 +299,36 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
 
     private fun drawMap(c: Canvas) {
         panel(c, rWide, 0xFF0D0C14.toInt())
+        bold.textSize = 28f; bold.textAlign = Paint.Align.CENTER
+        for (i in 0..1) {
+            val r = mapModeRect(i); val on = (i == 0) == areaView
+            fill.color = if (on) PANEL_HI else SCREEN; c.drawRect(r, fill)
+            bold.color = if (on) FG else DIM; c.drawText(if (i == 0) "AREA" else "HOUSE", r.centerX(), r.centerY() + 10f, bold)
+        }
+        if (areaView) drawArea(c) else drawHouse(c)
+    }
+
+    /** The neighbourhood from above, with the base lot outlined. */
+    private fun drawArea(c: Canvas) {
+        bold.textSize = 26f; bold.color = DIM; bold.textAlign = Paint.Align.LEFT
+        c.drawText("NEIGHBOURHOOD", rWide.left + 40f, rWide.top + 62f, bold)
+        val bmp = areaBitmap ?: return
+        val box = RectF(rWide.left + 30f, rWide.top + 96f, rWide.right - 30f, rWide.bottom - 30f)
+        val k = min(box.width() / AreaMap.WIDTH, box.height() / AreaMap.HEIGHT)
+        val x0 = box.centerX() - AreaMap.WIDTH * k / 2; val y0 = box.top
+        c.drawBitmap(bmp, null, RectF(x0, y0, x0 + AreaMap.WIDTH * k, y0 + AreaMap.HEIGHT * k), pixel)
+        path.reset()
+        AreaMap.baseLot.forEachIndexed { i, p -> if (i == 0) path.moveTo(x0 + p.x * k, y0 + p.y * k) else path.lineTo(x0 + p.x * k, y0 + p.y * k) }
+        path.close()
+        val blink = SystemClock.uptimeMillis() / 500 % 2 == 0L
+        fill.color = if (blink) 0x5535E04A else 0x2235E04A; c.drawPath(path, fill)
+        line.color = 0xFF35E04A.toInt(); line.strokeWidth = 4f; c.drawPath(path, line)
+        val top = AreaMap.baseLot.minByOrNull { it.y }!!
+        bold.textSize = 26f; bold.color = 0xFF35E04A.toInt(); bold.textAlign = Paint.Align.CENTER
+        c.drawText("BASE", x0 + top.x * k, y0 + top.y * k - 12f, bold)
+    }
+
+    private fun drawHouse(c: Canvas) {
         val here = game.walk.room
         line.color = DIM; line.strokeWidth = 5f
         for (r in game.house.rooms) for (d in r.doors) if (r.id < d.id) {

@@ -78,6 +78,17 @@ class Inventory(val capacity: Int = 8) {
 
 class GameFile(val title: String, val text: String)
 
+/** The overhead picture of the neighbourhood and where the base sits on it (image pixels). */
+object AreaMap {
+    const val IMAGE = "map/neighborhood.jpg"
+    const val WIDTH = 1113
+    const val HEIGHT = 834
+    val baseLot: Polygon = listOf(
+        Vec2(544f, 366f), Vec2(570f, 354f), Vec2(612f, 370f), Vec2(608f, 447f),
+        Vec2(617f, 553f), Vec2(553f, 555f), Vec2(536f, 527f), Vec2(548f, 465f),
+    )
+}
+
 /** Everything the player carries between screens. */
 class Game {
     val house = House()

@@ -85,7 +85,9 @@ hurt), the equipped item, an 8-slot inventory, a message box and four tabs.
 - **ITEM** — tap a slot to select it; USE, EQUIP / UNEQUIP, COMBINE and CHECK appear beside
   the grid. COMBINE then takes a second slot (flashlight + batteries, bandage + antiseptic).
   Tapping the equip panel puts the equipped item away.
-- **MAP** — schematic of the rooms and doorways with the current room highlighted.
+- **MAP** — AREA: the overhead neighbourhood picture (`assets/map/neighborhood.jpg`) with the
+  base lot outlined (`AreaMap` in `Game.kt`); HOUSE: schematic of the rooms and doorways
+  with the current room highlighted.
 - **FILE** — notes that can be read.
 - **EXIT** — back to the base.
 
