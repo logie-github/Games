@@ -1,0 +1,39 @@
+package com.logie.brink.engine
+
+import kotlin.random.Random
+
+/** A painted view of one kind of room, used when a house is explored. [file] is under assets/house_rooms. */
+class RoomArt(val id: String, val label: String, val kind: RoomKind) {
+    val file get() = "house_rooms/$id.webp"
+}
+
+/** The art for rooms in generated houses. Each kind of room can have several looks; a house shows each look at most
+ *  once per kind (until it has more rooms of the kind than looks) and keeps it until the next new game. */
+object RoomArtCatalog {
+    val all = listOf(
+        RoomArt("kids_bunk", "Bunk beds", RoomKind.KIDS),
+        RoomArt("kids_iron_bed", "Iron bed and wardrobe", RoomKind.KIDS),
+        RoomArt("kids_basement", "Basement bedroom", RoomKind.KIDS),
+        RoomArt("kids_attic", "Attic bedroom", RoomKind.KIDS),
+        RoomArt("kids_bay_window", "Bay window bedroom", RoomKind.KIDS),
+        RoomArt("kids_toddler", "Toddler room", RoomKind.KIDS),
+    )
+
+    fun of(kind: RoomKind) = all.filter { it.kind == kind }
+    fun byId(id: String) = all.firstOrNull { it.id == id }
+
+    /** Room id to art for every room of [plan] that has art, decided by [seed] alone so a house looks the same each visit. */
+    fun assign(plan: Plan, seed: Long): Map<Int, RoomArt> {
+        val out = HashMap<Int, RoomArt>()
+        val rnd = Random(seed * 31 + 17)
+        for (kind in plan.rooms.map { it.kind }.distinct()) {
+            val looks = of(kind); if (looks.isEmpty()) continue
+            var bag = looks.shuffled(rnd)
+            for (r in plan.rooms.filter { it.kind == kind }) {
+                if (bag.isEmpty()) bag = looks.shuffled(rnd)
+                out[r.id] = bag.first(); bag = bag.drop(1)
+            }
+        }
+        return out
+    }
+}
