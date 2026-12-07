@@ -3,7 +3,7 @@ package com.logie.brink.engine
 import java.util.Random
 import kotlin.math.abs
 
-enum class ActorState { IDLE, WALKING, TRANSIT, GONE }
+enum class ActorState { IDLE, WALKING, SEATED, TRANSIT, GONE }
 
 /** A baked character: atlas id and the length of one walk cycle. */
 class ActorModel(val id: String, val walkSeconds: Float)
@@ -23,11 +23,14 @@ class Actor(val id: Int, val model: ActorModel, var area: Area, var pos: Vec2) {
     var phase = 0f
     /** Autonomous actors pick their own goals; others only move when told. */
     var autonomous = true
+    /** The seat being walked to or occupied, and the baked pose that goes with it while seated. */
+    var seat: Seat? = null
+    val pose get() = if (state == ActorState.SEATED) seat?.pose else null
     internal var nextArea: Area? = null
     internal var nextExit: String? = null
 
     /** Present on the ground (as opposed to between areas or off the property). */
-    val visible get() = state == ActorState.IDLE || state == ActorState.WALKING
+    val visible get() = state == ActorState.IDLE || state == ActorState.WALKING || state == ActorState.SEATED
 }
 
 /**
@@ -80,14 +83,14 @@ class Simulation(
         val out = ArrayList<Sighting>()
         for (a in actors) {
             if (!a.visible || a.area.id != cam.area) continue
-            val v = cam.view(a.pos) ?: continue
+            val v = cam.view(a.pos, anywhere = a.state == ActorState.SEATED) ?: continue
             out.add(Sighting(a, v, cam.heading(a.pos, a.facing)))
         }
         out.sortBy { it.view.foot.y }
         return out
     }
 
-    fun motionIn(cam: Camera) = actors.any { it.visible && it.area.id == cam.area && cam.view(it.pos) != null }
+    fun motionIn(cam: Camera) = actors.any { it.state != ActorState.SEATED && it.visible && it.area.id == cam.area && cam.view(it.pos) != null }
 
     fun walkTo(a: Actor, target: Vec2, exit: String? = null): Boolean {
         val p = a.area.nav.path(a.pos, target) ?: return false
@@ -99,6 +102,7 @@ class Simulation(
         for (a in actors) when (a.state) {
             ActorState.IDLE -> { a.timer -= dt; if (a.timer <= 0f && a.autonomous) chooseGoal(a) }
             ActorState.WALKING -> walk(a, dt)
+            ActorState.SEATED -> { a.timer -= dt; if (a.timer <= 0f) standUp(a) }
             ActorState.TRANSIT -> {
                 a.timer -= dt
                 if (a.timer <= 0f) {
@@ -124,6 +128,7 @@ class Simulation(
      */
     private fun chooseGoal(a: Actor) {
         val body = bodyUnits(a.area, a.pos)
+        if (rnd.nextFloat() < 0.3f && goSit(a)) return
         if (rnd.nextFloat() < 0.25f) {
             val exits = a.area.exits.entries.toList()
             val e = exits[rnd.nextInt(exits.size)]
@@ -139,6 +144,24 @@ class Simulation(
         if (!walkTo(a, best!!)) a.timer = 0.5f
     }
 
+    private fun taken(area: Area, seat: Seat) =
+        actors.any { o -> o.seat != null && o.area === area && (o.seat!!.id == seat.id || o.seat!!.id in seat.excl || seat.id in o.seat!!.excl) }
+
+    /** Heads for a free seat in this room, if there is one the actor can reach. */
+    private fun goSit(a: Actor): Boolean {
+        val free = a.area.seats.filter { !taken(a.area, it) }
+        if (free.isEmpty()) return false
+        val s = free[rnd.nextInt(free.size)]
+        a.seat = s                       // claim it now so nobody else heads for it
+        if (!walkTo(a, s.foot)) { a.seat = null; return false }
+        return true
+    }
+
+    private fun standUp(a: Actor) {
+        a.pos = a.area.nav.snap(a.seat!!.foot); a.seat = null
+        a.state = ActorState.IDLE; a.timer = 0.5f + rnd.nextFloat() * 2f
+    }
+
     private fun walk(a: Actor, dt: Float) {
         var budget = speed / Camera.BODY_M * bodyUnits(a.area, a.pos) * dt
         a.phase = (a.phase + dt / a.model.walkSeconds) % 1f
@@ -149,6 +172,12 @@ class Simulation(
             else { a.pos = a.pos + d * (budget / len); budget = 0f }
         }
         if (a.path.isNotEmpty()) return
+        val seat = a.seat
+        if (seat != null) {              // arrived beside the furniture: sit down on it
+            a.pos = seat.foot; a.facing = seat.facing
+            a.state = ActorState.SEATED; a.timer = if (seat.pose == "lie") 25f + rnd.nextFloat() * 50f else 15f + rnd.nextFloat() * 45f
+            return
+        }
         val exit = a.targetExit; a.targetExit = null
         val link = exit?.let { world.linkFrom(a.area.id, it) }
         when {

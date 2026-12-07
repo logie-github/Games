@@ -25,7 +25,7 @@ POSE_SPECS = {
     "sit":   dict(thigh=1.5, knee=1.5, upper=-0.3, fore=-1.15),                      # upright chair, hands on lap
     "couch": dict(thigh=1.4, knee=1.25, upper=-0.15, fore=-0.8, lean=-0.3, drop=2.0), # low seat, leaning back
     "desk":  dict(thigh=1.5, knee=1.5, upper=-0.55, fore=-1.35, lean=0.12),          # office chair, forearms forward
-    "lie":   dict(thigh=0.0, knee=0.12, upper=-0.12, fore=-0.1, lie=True),
+    "lie":   dict(thigh=0.0, knee=0.12, upper=-0.12, fore=-0.1, lie=True, lift=14.0),   # lying on a couch cushion
 }
 POSES = list(POSE_SPECS)   # columns of <id>_pose_<pitch>.png
 
@@ -141,7 +141,7 @@ class Rig:
             T = T - [0, self.joints["hip"] - self.joints["knee"] + POSE_SPECS[mode].get("drop", 0.0), 0]   # pelvis drops to seat height; origin stays under the pelvis
         elif mode in POSE_SPECS:
             T = T @ rot_x(-math.pi / 2).T                                  # on the back, head toward -Z (screen-up at heading 0)
-            T = T - [0, T[..., 1].min() - 3.0, 0] - [0, 0, T[..., 2].mean()]
+            T = T - [0, T[..., 1].min() - POSE_SPECS[mode].get("lift", 3.0), 0] - [0, 0, T[..., 2].mean()]
         T = T * (1.75 / HEIGHT)
         # Y-up facing +Z  ->  Z-up facing +Y, the way the zombie models face (heading 0 shows the front)
         T = np.stack([-T[..., 0], T[..., 2], T[..., 1]], axis=-1)

@@ -75,9 +75,17 @@ class Occluder(val id: String, val poly: Polygon, val alwaysFront: Boolean, val 
 class Area(
     val id: String, val metric: Boolean, val cell: Float, val x0: Float, val y0: Float,
     val cols: Int, val rows: Int, open: BooleanArray, val exits: Map<String, Vec2>,
+    val seats: List<Seat> = emptyList(),
 ) {
     val nav = NavGrid(cell, x0, y0, cols, rows, open)
 }
+
+/**
+ * A place to sit or lie. [foot] is the floor point under the pelvis (it is usually not walkable: the
+ * furniture is in the way, so actors approach from the nearest floor); [pose] names a baked pose;
+ * [excl] lists seats that cannot be used while this one is.
+ */
+class Seat(val id: String, val foot: Vec2, val facing: Vec2, val pose: String, val excl: List<String>)
 
 /** Where an actor appears in one feed. */
 class View(val foot: Vec2, val head: Vec2, val sprites: String)
@@ -144,9 +152,9 @@ class Camera(
     }
 
     /** How an actor standing at area position [p] appears in this feed, or null when out of view. */
-    fun view(p: Vec2): View? {
+    fun view(p: Vec2, anywhere: Boolean = false): View? {
         val foot = toImage(p) ?: return null
-        if (!sees(foot)) return null
+        if (!anywhere && !sees(foot)) return null
         val pr = proj ?: return View(foot, head(foot), sprites)
         val e = eye!!
         val w = pr[8] * p.x + pr[9] * p.y + pr[10] * BODY_M + pr[11]
@@ -254,7 +262,11 @@ class World(val cameras: List<Camera>, val areas: List<Area>, val links: List<Li
                 val open = BooleanArray(cols * rows); var i = 0; var v = false
                 for (n in a["runs"] as List<Any?>) { val k = (n as Double).toInt(); if (v) open.fill(true, i, i + k); i += k; v = !v }
                 Area(a["id"] as String, a["metric"] as Boolean, f(a["cell"]), f(a["x0"]), f(a["y0"]), cols, rows, open,
-                    (a["exits"] as Map<String, Any?>).mapValues { pt(it.value) })
+                    (a["exits"] as Map<String, Any?>).mapValues { pt(it.value) },
+                    (a["seats"] as List<Any?>? ?: emptyList()).map { t ->
+                        t as Map<String, Any?>
+                        Seat(t["id"] as String, pt(t["foot"]), pt(t["facing"]), t["pose"] as String, (t["excl"] as List<Any?>).map { it as String })
+                    })
             }
             val links = (root["links"] as List<Any?>).map { l ->
                 l as Map<String, Any?>

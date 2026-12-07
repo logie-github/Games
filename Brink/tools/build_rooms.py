@@ -7,7 +7,7 @@ import json, os, sys
 import cv2, numpy as np
 from PIL import Image
 from build_scenes import image_mask, rle
-from rooms import ROOMS
+from rooms import ROOMS, LINKS, SPAWNS
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "src", "main", "assets", "rooms")
 
@@ -19,12 +19,14 @@ def build():
                          ground=None, proj=None, eye=None, lean=1.0, horizon=[list(p) for p in r["horizon"]], r=r["r"],
                          nadir=None, sprites=r["sprites"], depthStretch=r["depth_stretch"],
                          walk=[[list(p) for p in poly] for poly in r["walk"]],
-                         holes=[[list(p) for p in poly] for poly in r["holes"]], occluders=[]))
+                         holes=[[list(p) for p in poly] for poly in r["holes"]],
+                         occluders=[dict(id=o["id"], poly=[list(p) for p in o["poly"]], front=o["front"], base=[list(p) for p in o["base"]]) for o in r.get("occluders", [])]))
         m = image_mask(cams[-1])
         areas.append(dict(id=r["id"], metric=False, cell=6, x0=0, y0=0, cols=m.shape[1], rows=m.shape[0], runs=rle(m),
-                          exits={k: list(v) for k, v in r["exits"].items()}))
+                          exits={k: list(v) for k, v in r["exits"].items()},
+                          seats=[dict(id=t["id"], foot=list(t["foot"]), facing=list(t["facing"]), pose=t["pose"], excl=t["excl"]) for t in r["seats"]]))
     with open(os.path.join(OUT, "world.json"), "w") as f:
-        json.dump(dict(cameras=cams, areas=areas, links=[], spawns=[]), f, separators=(",", ":"))
+        json.dump(dict(cameras=cams, areas=areas, links=[dict(a=a, b=b, seconds=s) for a, b, s in LINKS], spawns=SPAWNS), f, separators=(",", ":"))
     return cams
 
 if __name__ == "__main__":

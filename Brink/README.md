@@ -114,7 +114,12 @@ furniture, authored in `tools/rooms.py` and built into `rooms/world.json` by
 is a close-up of the island, so only a strip of floor at its right edge is walkable. Hold in
 the middle of a room to show the walkable floor; tapping it walks a test figure there.
 
-Only humans are inside: each room starts with a random human (Leon, Brad, Jill, Claire, Ben or one of two
+Only humans are inside, and they roam the whole house: doorways in `tools/rooms.py` (`LINKS`) carry a
+person from one room to the next after a short unseen walk, and `SPAWNS` lead to rooms with no view.
+In a room with `seats` they now and then walk to a couch or chair, sit (or lie) for a while using the
+matching pose atlas, then get up (`tools/preview_seats.py OUT.png` composites them for checking). The
+kitchen's aisle behind the island is walkable; the island is an occluder, so people there show above
+the counter only. Each room starts with a random human (Leon, Brad, Jill, Claire, Ben or one of two
 Umbrella-ad / briefcase women) wandering its floor, drawn from
 `assets/humans` (zombies stay outside). `tools/bake_humans.py MODEL_DIR` builds those atlases
 from `leon.obj`: the OBJ has no skeleton, so its groups (head, torso, thighs, shins, feet,

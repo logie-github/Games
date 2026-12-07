@@ -49,7 +49,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private val lensNorm = 1f - lensK * 1.3f
     private val times = TimeOfDay.values().filter { interior || it != TimeOfDay.NIGHTLIGHT }
     private val world = World.parse(context.assets.open("$set/world.json").bufferedReader().use { it.readText() })
-    /** Zombies roam outside; only humans (Leon) are inside. */
+    /** Zombies roam outside; only humans are inside. */
     private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
     private val sim = Simulation(world, sprites.models).apply {
         if (interior) { val r = Random(); world.areas.forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
@@ -273,11 +273,15 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         spriteMatrix.setPolyToPoly(src, 0, dst, 0, 3)
         val halfW = len * 0.2f
 
-        canvas.drawOval(foot.x - halfW * 1.1f, foot.y - halfW * 0.3f, foot.x + halfW * 1.1f, foot.y + halfW * 0.3f, shadowPaint)
-        sprites.frame(s.heading, a.state == ActorState.WALKING, a.phase, frameSrc)
+        val pose = a.pose
+        val posed = pose != null && sprites.poseFrame(s.heading, pose, frameSrc)
+        if (!posed) {
+            canvas.drawOval(foot.x - halfW * 1.1f, foot.y - halfW * 0.3f, foot.x + halfW * 1.1f, foot.y + halfW * 0.3f, shadowPaint)
+            sprites.frame(s.heading, a.state == ActorState.WALKING, a.phase, frameSrc)
+        }
         frameDst.set(0f, 0f, sprites.frameW.toFloat(), sprites.frameH.toFloat())
         canvas.save(); canvas.concat(spriteMatrix)
-        canvas.drawBitmap(sprites.atlas(a.model.id, set), frameSrc, frameDst, spritePaint())
+        canvas.drawBitmap(if (posed) sprites.poseAtlas(a.model.id, set) else sprites.atlas(a.model.id, set), frameSrc, frameDst, spritePaint())
         canvas.restore()
 
         // Repaint whatever scenery this actor is standing behind.

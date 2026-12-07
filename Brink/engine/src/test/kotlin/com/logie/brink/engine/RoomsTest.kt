@@ -45,4 +45,43 @@ class RoomsTest {
             for (p in listOf("low", "mid", "high")) { assertTrue(File(h, "${id}_$p.png").exists(), "$id $p"); assertTrue(File(h, "${id}_pose_$p.png").exists(), "$id pose $p") }
         }
     }
+
+    @Test fun doorwaysJoinTheRooms() {
+        for (l in world.links) {
+            assertTrue(l.exitA in world.area(l.areaA).exits && l.exitB in world.area(l.areaB).exits, "${l.areaA}.${l.exitA} - ${l.areaB}.${l.exitB}")
+        }
+        // every room can be reached from the living room through the links
+        val seen = mutableSetOf("living"); var grew = true
+        while (grew) { grew = false; for (l in world.links) { if (l.areaA in seen && seen.add(l.areaB)) grew = true; if (l.areaB in seen && seen.add(l.areaA)) grew = true } }
+        assertTrue(seen == ids, "reachable: $seen")
+        for (sp in world.spawns) assertTrue(sp.exit in world.area(sp.area).exits)
+    }
+
+    @Test fun peopleSitOnSeatsAndGetBackUp() {
+        val poses = File("../app/src/main/assets/humans/humans.json").readText()
+        val sim = Simulation(world)
+        for (area in world.areas.filter { it.seats.isNotEmpty() }) {
+            for (seat in area.seats) assertTrue("\"${seat.pose}\"" in poses, "${area.id}/${seat.id}: no ${seat.pose} pose")
+            val seat = area.seats.first()
+            // start on the same patch of floor as the seat (some rooms have two)
+            val a = sim.spawnAt(area.id, area.nav.snap(seat.foot), autonomous = false)
+            a.pos = area.nav.randomPoint(Random(5)).let { p -> if (area.nav.path(p, seat.foot) != null) p else a.pos }
+            var sat = false; var stood = false
+            if (sim.walkTo(a, seat.foot)) {
+                a.seat = seat
+                repeat(600) { sim.update(0.2f); if (a.state == ActorState.SEATED) sat = true; if (sat && a.state == ActorState.IDLE) stood = true }
+            }
+            assertTrue(sat && stood, "${area.id}: sat=$sat stood=$stood")
+            assertTrue(area.nav.isOpen(a.pos), "${area.id}: stood up off the floor")
+        }
+    }
+
+    @Test fun wanderersCrossBetweenRoomsAndSit() {
+        val sim = Simulation(world, listOf(ActorModel("m", 1f)), Random(11))
+        world.areas.forEach { sim.spawnAt(it.id, it.nav.randomPoint(Random(4)), autonomous = true) }
+        val visited = mutableSetOf<String>(); var sat = 0
+        repeat(20000) { sim.update(0.25f); sim.actors.forEach { visited.add(it.area.id); if (it.state == ActorState.SEATED) sat++ } }
+        assertTrue(visited.size == ids.size, "visited $visited")
+        assertTrue(sat > 0, "nobody ever sat")
+    }
 }
