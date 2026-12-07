@@ -312,4 +312,4 @@ per pitch and each model's walk-cycle length.
 
 `assets/house_rooms/` holds painted views for rooms in generated houses (for exploring them). `RoomArtCatalog` lists
 the looks per room kind and `assign(plan, seed)` gives each room of a house one, with no repeats inside a house until
-it runs out. Kids' bedrooms have six looks: bunk beds, iron bed and wardrobe, basement, attic, bay window, toddler room.
+it runs out. Kids' bedrooms have twelve looks (bunk beds, attic, basement, toddler room, music stand, skateboard and others).
