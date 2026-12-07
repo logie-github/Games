@@ -34,6 +34,12 @@ object RoomArtCatalog {
         RoomArt("kids_wrecked_puzzle", "Ransacked: puzzle pieces and stuffed seal", RoomKind.KIDS, true),
         RoomArt("kids_wrecked_dollhouse", "Ransacked: dollhouse and flowered bedding", RoomKind.KIDS, true),
         RoomArt("kids_wrecked_space", "Ransacked: space toys and star chart", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_console", "Ransacked: TV, console and blue walls", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_bunk", "Ransacked: bunk bed and spilled bins", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_models", "Ransacked: model planes and workbench", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_skates", "Ransacked: roller skates and rainbow poster", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_shells", "Ransacked: shells, rocks and stripped daybed", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_violin", "Ransacked: violin case and music stand", RoomKind.KIDS, true),
     )
 
     fun of(kind: RoomKind, ransacked: Boolean = false) = all.filter { it.kind == kind && it.ransacked == ransacked }
