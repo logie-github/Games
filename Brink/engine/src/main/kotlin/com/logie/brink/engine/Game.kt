@@ -85,10 +85,8 @@ object AreaMap {
     const val IMAGE = "map/neighborhood.jpg"
     const val WIDTH = 1113
     const val HEIGHT = 834
-    val baseLot: Polygon = listOf(
-        Vec2(544f, 366f), Vec2(570f, 354f), Vec2(612f, 370f), Vec2(608f, 447f),
-        Vec2(617f, 553f), Vec2(553f, 555f), Vec2(536f, 527f), Vec2(548f, 465f),
-    )
+    /** The base's lot: back fence to the pavement, between the side fences. */
+    val baseLot: Polygon = listOf(Vec2(533f, 348f), Vec2(611f, 348f), Vec2(611f, 552f), Vec2(533f, 552f))
 }
 
 /** Everything the player carries between screens. */

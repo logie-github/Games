@@ -107,11 +107,62 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
     /** Called each time the screen is opened. */
     fun reset() { tab = Tab.ITEM; selected = -1; combining = false; message = ""; openFile = -1; invalidate() }
 
+    // ---- area map view: zoom (1 = whole map fits) and the map pixel at the centre of the box ----
+    private var mapZoom = 1f
+    private var mapCx = AreaMap.WIDTH / 2f
+    private var mapCy = AreaMap.HEIGHT / 2f
+    private var mapDrag = false        // this gesture started on the map
+    private var moved = false          // ... and went far enough to count as a pan, not a tap
+    private var lastX = 0f
+    private var lastY = 0f
+    private val mapBox get() = RectF(rWide.left + 30f, rWide.top + 96f, rWide.right - 30f, rWide.bottom - 30f)
+    /** Design units per map pixel at the current zoom. */
+    private fun mapScale(): Float { val b = mapBox; return min(b.width() / AreaMap.WIDTH, b.height() / AreaMap.HEIGHT) * mapZoom }
+
+    /** Keeps the map over the box: no empty margin while it is larger than the box, centred while smaller. */
+    private fun clampMap() {
+        mapZoom = mapZoom.coerceIn(1f, MAP_MAX_ZOOM)
+        val b = mapBox; val k = mapScale()
+        val hw = b.width() / k / 2; val hh = b.height() / k / 2
+        mapCx = if (hw * 2 >= AreaMap.WIDTH) AreaMap.WIDTH / 2f else mapCx.coerceIn(hw, AreaMap.WIDTH - hw)
+        mapCy = if (hh * 2 >= AreaMap.HEIGHT) AreaMap.HEIGHT / 2f else mapCy.coerceIn(hh, AreaMap.HEIGHT - hh)
+    }
+
+    private val pinch = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+            if (!mapDrag) return false
+            // Zoom about the fingers: the map pixel under the focus stays under it.
+            val f = floatArrayOf(d.focusX, d.focusY); inv.mapPoints(f)
+            val b = mapBox; val k0 = mapScale()
+            val px = mapCx + (f[0] - b.centerX()) / k0; val py = mapCy + (f[1] - b.centerY()) / k0
+            mapZoom = (mapZoom * d.scaleFactor).coerceIn(1f, MAP_MAX_ZOOM)
+            val k1 = mapScale()
+            mapCx = px - (f[0] - b.centerX()) / k1; mapCy = py - (f[1] - b.centerY()) / k1
+            clampMap(); moved = true; invalidate()
+            return true
+        }
+    })
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val p = floatArrayOf(e.x, e.y); inv.mapPoints(p)
+        if (mapDrag || e.actionMasked == MotionEvent.ACTION_DOWN) pinch.onTouchEvent(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = p[0]; downY = p[1] }
-            MotionEvent.ACTION_UP -> if (hypot(p[0] - downX, p[1] - downY) < 60f) tap(p[0], p[1])
+            MotionEvent.ACTION_DOWN -> {
+                downX = p[0]; downY = p[1]; lastX = p[0]; lastY = p[1]; moved = false
+                mapDrag = tab == Tab.MAP && areaView && mapBox.contains(p[0], p[1])
+            }
+            MotionEvent.ACTION_MOVE -> if (mapDrag && e.pointerCount == 1 && !pinch.isInProgress) {
+                if (hypot(p[0] - downX, p[1] - downY) > 20f) moved = true
+                if (moved) { val k = mapScale(); mapCx -= (p[0] - lastX) / k; mapCy -= (p[1] - lastY) / k; clampMap(); invalidate() }
+                lastX = p[0]; lastY = p[1]
+            }
+            // A finger lifted from a pinch: carry on panning from the one that is left.
+            MotionEvent.ACTION_POINTER_UP -> {
+                val keep = if (e.actionIndex == 0) 1 else 0
+                val q = floatArrayOf(e.getX(keep), e.getY(keep)); inv.mapPoints(q); lastX = q[0]; lastY = q[1]
+            }
+            MotionEvent.ACTION_UP -> { if (!moved && hypot(p[0] - downX, p[1] - downY) < 60f) tap(p[0], p[1]); mapDrag = false }
+            MotionEvent.ACTION_CANCEL -> mapDrag = false
         }
         return true
     }
@@ -328,24 +379,21 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         if (areaView) drawArea(c) else drawHouse(c)
     }
 
-    /** The neighbourhood from above, with the base lot outlined. */
+    /** The neighbourhood from above (drag to pan, pinch to zoom), with the base lot tinted green. */
     private fun drawArea(c: Canvas) {
         bold.textSize = 26f; bold.color = DIM; bold.textAlign = Paint.Align.LEFT
         c.drawText("NEIGHBOURHOOD", rWide.left + 40f, rWide.top + 62f, bold)
         val bmp = areaBitmap ?: return
-        val box = RectF(rWide.left + 30f, rWide.top + 96f, rWide.right - 30f, rWide.bottom - 30f)
-        val k = min(box.width() / AreaMap.WIDTH, box.height() / AreaMap.HEIGHT)
-        val x0 = box.centerX() - AreaMap.WIDTH * k / 2; val y0 = box.top
+        clampMap()
+        val box = mapBox; val k = mapScale()
+        val x0 = box.centerX() - mapCx * k; val y0 = box.centerY() - mapCy * k
+        c.save(); c.clipRect(box)
         c.drawBitmap(bmp, null, RectF(x0, y0, x0 + AreaMap.WIDTH * k, y0 + AreaMap.HEIGHT * k), pixel)
         path.reset()
         AreaMap.baseLot.forEachIndexed { i, p -> if (i == 0) path.moveTo(x0 + p.x * k, y0 + p.y * k) else path.lineTo(x0 + p.x * k, y0 + p.y * k) }
         path.close()
-        val blink = SystemClock.uptimeMillis() / 500 % 2 == 0L
-        fill.color = if (blink) 0x5535E04A else 0x2235E04A; c.drawPath(path, fill)
-        line.color = 0xFF35E04A.toInt(); line.strokeWidth = 4f; c.drawPath(path, line)
-        val top = AreaMap.baseLot.minByOrNull { it.y }!!
-        bold.textSize = 26f; bold.color = 0xFF35E04A.toInt(); bold.textAlign = Paint.Align.CENTER
-        c.drawText("BASE", x0 + top.x * k, y0 + top.y * k - 12f, bold)
+        fill.color = 0x5535E04A; c.drawPath(path, fill)
+        c.restore()
     }
 
     private fun drawHouse(c: Canvas) {
@@ -368,6 +416,7 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
     }
 
     private companion object {
+        const val MAP_MAX_ZOOM = 8f
         const val BG = 0xFF0B0A10.toInt()
         const val FG = 0xFFE8E6F0.toInt()
         const val DIM = 0xFF8D89A6.toInt()
