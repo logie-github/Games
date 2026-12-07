@@ -3,7 +3,7 @@ package com.logie.brink.engine
 import kotlin.random.Random
 
 /** A painted view of one kind of room, used when a house is explored. [file] is under assets/house_rooms. */
-class RoomArt(val id: String, val label: String, val kind: RoomKind) {
+class RoomArt(val id: String, val label: String, val kind: RoomKind, val ransacked: Boolean = false) {
     val file get() = "house_rooms/$id.webp"
 }
 
@@ -29,21 +29,28 @@ object RoomArtCatalog {
         RoomArt("kids_baseball", "Baseball glove and desk", RoomKind.KIDS),
         RoomArt("kids_cards", "Trading cards on the floor", RoomKind.KIDS),
         RoomArt("kids_crayons", "Crayon desk and diorama", RoomKind.KIDS),
+        RoomArt("kids_wrecked_unicorn", "Ransacked: unicorn poster, drawers out", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_toybox", "Ransacked: toy bin and dinosaur poster", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_puzzle", "Ransacked: puzzle pieces and stuffed seal", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_dollhouse", "Ransacked: dollhouse and flowered bedding", RoomKind.KIDS, true),
+        RoomArt("kids_wrecked_space", "Ransacked: space toys and star chart", RoomKind.KIDS, true),
     )
 
-    fun of(kind: RoomKind) = all.filter { it.kind == kind }
+    fun of(kind: RoomKind, ransacked: Boolean = false) = all.filter { it.kind == kind && it.ransacked == ransacked }
     fun byId(id: String) = all.firstOrNull { it.id == id }
 
-    /** Room id to art for every room of [plan] that has art, decided by [seed] alone so a house looks the same each visit. */
-    fun assign(plan: Plan, seed: Long): Map<Int, RoomArt> {
+    /** Room id to art for every room of [plan] that has art ([ransacked] rooms get the turned-over looks), decided by [seed] alone so a house looks the same each visit. */
+    fun assign(plan: Plan, seed: Long, ransacked: Set<Int> = emptySet()): Map<Int, RoomArt> {
         val out = HashMap<Int, RoomArt>()
         val rnd = Random(seed * 31 + 17)
         for (kind in plan.rooms.map { it.kind }.distinct()) {
-            val looks = of(kind); if (looks.isEmpty()) continue
-            var bag = looks.shuffled(rnd)
-            for (r in plan.rooms.filter { it.kind == kind }) {
-                if (bag.isEmpty()) bag = looks.shuffled(rnd)
-                out[r.id] = bag.first(); bag = bag.drop(1)
+            for (wrecked in listOf(false, true)) {
+                val looks = of(kind, wrecked); if (looks.isEmpty()) continue
+                var bag = looks.shuffled(rnd)
+                for (r in plan.rooms.filter { it.kind == kind && (it.id in ransacked) == wrecked }) {
+                    if (bag.isEmpty()) bag = looks.shuffled(rnd)
+                    out[r.id] = bag.first(); bag = bag.drop(1)
+                }
             }
         }
         return out

@@ -313,3 +313,5 @@ per pitch and each model's walk-cycle length.
 `assets/house_rooms/` holds painted views for rooms in generated houses (for exploring them). `RoomArtCatalog` lists
 the looks per room kind and `assign(plan, seed)` gives each room of a house one, with no repeats inside a house until
 it runs out. Kids' bedrooms have eighteen looks (bunk beds, attic, basement, toddler room, music stand, skateboard and others).
+Five more kids' looks are ransacked (drawers pulled out, toys and clothes on the floor). `assign(plan, seed, ransacked)`
+gives those to the rooms in the `ransacked` set, which is for houses that have been picked over.
