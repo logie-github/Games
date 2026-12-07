@@ -51,6 +51,12 @@ object RoomArtCatalog {
         RoomArt("kids_bloody_aquarium", "Bloody: handprint, aquarium and space rug", RoomKind.KIDS, RoomState.BLOODY),
         RoomArt("kids_bloody_library", "Bloody: dragged trail, twin beds", RoomKind.KIDS, RoomState.BLOODY),
         RoomArt("kids_bloody_firstaid", "Bloody: first aid kit and trail to the closet", RoomKind.KIDS, RoomState.BLOODY),
+        RoomArt("kids_bloody_loft", "Bloody: loft bed and smeared dresser", RoomKind.KIDS, RoomState.BLOODY),
+        RoomArt("kids_bloody_drawings", "Bloody: drawings wall and desk", RoomKind.KIDS, RoomState.BLOODY),
+        RoomArt("kids_bloody_sewing", "Bloody: sewing table and toppled chair", RoomKind.KIDS, RoomState.BLOODY),
+        RoomArt("kids_bloody_toychest", "Bloody: toy chest under the window", RoomKind.KIDS, RoomState.BLOODY),
+        RoomArt("kids_bloody_boardgame", "Bloody: board game between twin beds", RoomKind.KIDS, RoomState.BLOODY),
+        RoomArt("kids_bloody_chair", "Bloody: overturned desk chair", RoomKind.KIDS, RoomState.BLOODY),
         RoomArt("kids_wrecked_violin", "Ransacked: violin case and music stand", RoomKind.KIDS, RoomState.RANSACKED),
     )
 
@@ -75,5 +81,52 @@ object RoomArtCatalog {
             }
         }
         return out
+    }
+}
+
+/** One room of a house being explored: its look and the things in it that can be searched. */
+class VisitRoom(val roomId: Int, val name: String, val art: RoomArt, val fixtures: List<Fixture>)
+
+/** A walk through the rooms of [house] that have art. What state each room is in (most untouched, some turned over,
+ *  a few bloodstained) and which look it wears come from the neighbourhood's seed, so they hold until a new game. */
+class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>) {
+    var index = 0
+        private set
+    val room get() = rooms[index]
+    fun step(by: Int) { index = (index + by + rooms.size) % rooms.size }
+
+    companion object {
+        /** The things to search in each look: assets/house_rooms/dots.json, room art id -> dots. */
+        fun parseDots(json: String): Map<String, List<Fixture>> =
+            (Json.parse(json) as Map<*, *>).entries.associate { (id, list) ->
+                id as String to (list as List<*>).map {
+                    val d = it as Map<*, *>
+                    Fixture(d["id"] as String, d["name"] as String, (d["x"] as Double).toFloat(), (d["y"] as Double).toFloat(), "",
+                        listOf("Search" to "Nothing useful."))
+                }
+            }
+
+        fun states(plan: Plan, seed: Long): Pair<Set<Int>, Set<Int>> {
+            val rnd = Random(seed * 131 + 7); val ransacked = HashSet<Int>(); val bloody = HashSet<Int>()
+            for (r in plan.rooms) { val v = rnd.nextFloat(); if (v < BLOODY) bloody += r.id else if (v < BLOODY + RANSACKED) ransacked += r.id }
+            return ransacked to bloody
+        }
+
+        /** Null when the house has no plan or none of its rooms has art yet. */
+        fun of(n: Neighborhood, house: MapHouse, dots: Map<String, List<Fixture>>): HouseVisit? {
+            val plan = n.plan(house) ?: return null
+            val seed = n.seed * 1_000_003L + house.id
+            val (ransacked, bloody) = states(plan, seed)
+            val art = RoomArtCatalog.assign(plan, seed, ransacked, bloody)
+            val rooms = plan.rooms.filter { it.id in art }
+            val out = rooms.mapIndexed { i, r ->
+                val a = art.getValue(r.id)
+                VisitRoom(r.id, if (rooms.size > 1) "Kid's Bedroom ${i + 1}" else "Kid's Bedroom", a, dots[a.id].orEmpty())
+            }
+            return if (out.isEmpty()) null else HouseVisit(house, out)
+        }
+
+        const val BLOODY = 0.15f
+        const val RANSACKED = 0.3f
     }
 }

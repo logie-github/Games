@@ -77,7 +77,7 @@ def fit(name):
 def camera(fitd, cam_h):
     """K, the world axes, the ground homography (metres -> px) and the 3x4 projection for a camera cam_h metres up.
     Ground coordinates: origin under the lens, x and y along the room's two horizontal directions."""
-    f = fitd["f"]; K = np.array([[f, 0, fitd["width"] / 2], [0, f, fitd["height"] / 2], [0, 0, 1]])
+    f = fitd["f"]; K = np.array([[f, 0, fitd["width"] / 2], [0, f, fitd.get("cy", fitd["height"] / 2)], [0, 0, 1]])   # cy: a shifted lens (house rooms)
     d1, d2, up = axes(fitd["pitch"], fitd["roll"], fitd["yaw"])
     P = K @ np.c_[d1, d2, up, -cam_h * up]
     G = P[:, [0, 1, 3]]

@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.logie.brink.engine.Battle
 import com.logie.brink.engine.Game
+import com.logie.brink.engine.HouseVisit
 import com.logie.brink.engine.Journey
 import com.logie.brink.engine.MapHouse
 import com.logie.brink.engine.ZombieRoster
@@ -64,8 +65,24 @@ class MainActivity : Activity() {
                 val fight = BattleView(this, game, Battle(game.player, game.inventory, enemies)) { result -> busy = walk; show(walk); done(result) }
                 busy = fight; show(fight)
             },
+            onArrive = { enter(house) },
             onFinish = { busy = null; show(baseLayer) })
         busy = walk; show(walk)
+    }
+
+    /** The rooms of other houses, loaded the first time one is entered. */
+    private val houseRooms by lazy { FeedView(this, "house_rooms", background = true) { } }
+    private val houseDots by lazy { HouseVisit.parseDots(assets.open("house_rooms/dots.json").use { it.readBytes().toString(Charsets.UTF_8) }) }
+
+    /** Inside [house]: its rooms that have a view, one at a time, until the player leaves for the base. */
+    private fun enter(house: MapHouse) {
+        val visit = HouseVisit.of(game.neighborhood, house, houseDots)
+        if (visit == null) { busy = null; show(baseLayer); return }
+        val layer = FrameLayout(this)
+        (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
+        layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
+        layer.addView(HouseView(this, visit, onRoomChanged = { houseRooms.select(it) }) { busy = null; show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        busy = layer; show(layer)
     }
 
     private fun show(v: View) {

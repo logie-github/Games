@@ -312,8 +312,17 @@ per pitch and each model's walk-cycle length.
 
 `assets/house_rooms/` holds painted views for rooms in generated houses (for exploring them). `RoomArtCatalog` lists
 the looks per room kind and `assign(plan, seed)` gives each room of a house one, with no repeats inside a house until
-it runs out. Kids' bedrooms have eighteen looks (bunk beds, attic, basement, toddler room, music stand, skateboard and others).
-Five more kids' looks are ransacked (drawers pulled out, toys and clothes on the floor). `assign(plan, seed, ransacked)`
-gives those to the rooms in the `ransacked` set, which is for houses that have been picked over.
-Six more kids' looks are bloodstained (footprints, smears, a dragged trail). They are a third condition next to tidy and
-ransacked, handed to the rooms in the `bloody` set of `assign`; a room in both sets counts as bloody.
+it runs out. Kids' bedrooms have 42 looks: 18 tidy, 12 ransacked (drawers pulled out, toys and clothes on the floor)
+and 12 bloodstained. `assign(plan, seed, ransacked, bloody)` gives the ransacked and bloody looks to the rooms in those
+sets; a room in both counts as bloody.
+
+Every look is walkable and searchable. `tools/house_rooms.py` holds, per plate, the floor polygons, the dots on closets
+and drawers, the spot inside the door and one object of known height (a door, or the back wall). `tools/build_house_rooms.py`
+fits each plate's camera from its straight lines, sets its height from that object and writes `house_rooms/world.json`
+(the same format as the base rooms: cameras, floor grids, a `door` exit each) and `house_rooms/dots.json`
+(`--check DIR` writes contact sheets with the floor, dots and 1.75 m figures drawn in).
+
+Arriving at a house on a trip now goes inside: `HouseVisit.of` lists the house's rooms that have art (each room is
+bloody 15% of the time and ransacked 30%, fixed by the neighbourhood seed), `HouseView` shows one at a time over a
+`FeedView` of the `house_rooms` set, with a dot per closet or drawer (Search is a placeholder), arrows to the other
+rooms and Leave. A tap on the floor walks the player there. Houses with no kids' room go straight back to the base.

@@ -46,7 +46,9 @@ import kotlin.math.sqrt
  */
 class FeedView(context: Context, private val set: String = "feeds", private val background: Boolean = false, private val onBack: () -> Unit) : View(context) {
     /** Room views (assets/rooms) are plain interior shots: no lens, no monitor effects, no infrared. */
-    private val interior = set == "rooms"
+    private val interior = set != "feeds"
+    /** Rooms of a house being explored (assets/house_rooms): empty but for the player, who walks where the floor is tapped. */
+    private val explore = set == "house_rooms"
     private val lensK = if (interior) 0f else LENS_K
     // Normalised at the corners: the bent picture reaches every corner of the screen and bulges past the edges
     // (cropped there), so the lens leaves no black border.
@@ -61,7 +63,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         return ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f)
     }
     private val sim = Simulation(world, sprites.models).apply {
-        if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); 
+        if (explore) speed = 1.1f
+        else if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); 
             // one person per room, in as many rooms as there are people to go round (one model is kept for the test figure)
             world.areas.shuffled(r).take(sprites.models.size - 1).forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
         else {
@@ -197,6 +200,25 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     fun select(id: String) {
         val i = feeds.indexOfFirst { it.cam.id == id }   // -1 for a room with no shot
         if (i != current) { current = i; staticUntil = 0L }
+        if (explore) {
+            // the player comes in at the room's door
+            puppet?.let { sim.actors.remove(it) }
+            puppet = if (i < 0) null else world.area(feeds[i].cam.area).exits["door"]?.let { sim.spawnAt(feeds[i].cam.area, it, autonomous = false) }
+        }
+    }
+
+    /** Sends the figure the player steers to the ground under a screen point, putting one there if there is none. */
+    private fun steer(x: Float, y: Float, floorOnly: Boolean) {
+        val cam = feeds[current].cam
+        val n = unlens(x, y)
+        val px = Vec2((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height)
+        if (floorOnly && !cam.sees(px, 60f)) return
+        val target = world.area(cam.area).nav.snap(cam.toArea(px))
+        val p = puppet
+        if (p == null || p.area.id != cam.area) {
+            p?.let { sim.actors.remove(it) }
+            puppet = sim.spawnAt(cam.area, target, autonomous = false)
+        } else sim.walkTo(p, target)
     }
 
     // ---- static: the picture breaks up for STATIC_MS with a burst of radio noise of the same length ----
@@ -236,21 +258,13 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                     !background && backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
                     !background && e.x < width * EDGE -> switchTo(current - 1)
                     !background && e.x > width * (1 - EDGE) -> switchTo(current + 1)
+                    explore -> if (current >= 0 && feedRect.contains(e.x, e.y)) steer(e.x, e.y, floorOnly = true)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && todRects.any { it.contains(e.x, e.y) } -> {
                         val t = times[todRects.indexOfFirst { it.contains(e.x, e.y) }]
                         if (t != tod) { tod = t; burst() }
                     }
-                    showLayers && current >= 0 && feedRect.contains(e.x, e.y) -> {
-                        val cam = feeds[current].cam
-                        val n = unlens(e.x, e.y)
-                        val target = cam.toArea(Vec2((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height))
-                        val p = puppet
-                        if (p == null || p.area.id != cam.area) {
-                            p?.let { sim.actors.remove(it) }
-                            puppet = sim.spawnAt(cam.area, target, autonomous = false)
-                        } else sim.walkTo(p, target)
-                    }
+                    showLayers && current >= 0 && feedRect.contains(e.x, e.y) -> steer(e.x, e.y, floorOnly = false)
                 }
             }
         }

@@ -30,7 +30,7 @@ import kotlin.math.min
  */
 class ExpeditionView(context: Context, private val game: Game, private val journey: Journey,
                      private val onFight: (List<Enemy>, (BattleState) -> Unit) -> Unit,
-                     private val onFinish: () -> Unit) : View(context) {
+                     private val onArrive: () -> Unit, private val onFinish: () -> Unit) : View(context) {
     private enum class Phase { WALKING, MEETING, ARRIVED, FELL }
     private var phase = Phase.WALKING
     private var legStart = SystemClock.uptimeMillis()
@@ -80,7 +80,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked != MotionEvent.ACTION_UP) return true
         when (phase) {
-            Phase.ARRIVED -> finish { game.finishTrip(); onFinish() }
+            Phase.ARRIVED -> finish { game.finishTrip(); onArrive() }
             Phase.FELL -> finish { game.collapse(); onFinish() }
             else -> {}
         }
@@ -110,7 +110,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
             canvas.drawText(if (phase == Phase.ARRIVED) "You made it to House ${journey.trip.house.number}." else "You collapse. Someone drags you back to the base.",
                 width / 2f, height * 0.5f, text)
             text.textSize = u * 0.8f; text.color = 0xFF9A96B0.toInt()
-            canvas.drawText(if (phase == Phase.ARRIVED) "Getting inside comes later. Tap to go back to the base." else "Tap to continue.", width / 2f, height * 0.5f + u * 1.6f, text)
+            canvas.drawText(if (phase == Phase.ARRIVED) "Tap to go inside." else "Tap to continue.", width / 2f, height * 0.5f + u * 1.6f, text)
         }
         postInvalidateOnAnimation()
     }

@@ -49,4 +49,38 @@ class RoomArtTest {
         }
         assertEquals(RoomArtCatalog.all.filter { it.bloody }.map { it.id }.toSet(), seen)
     }
+
+    @Test fun everyLookCanBeWalkedAndSearched() {
+        val world = World.parse(File("../app/src/main/assets/house_rooms/world.json").readText())
+        val dots = HouseVisit.parseDots(File("../app/src/main/assets/house_rooms/dots.json").readText())
+        var total = 0
+        for (a in RoomArtCatalog.all) {
+            val cam = world.cameras.first { it.id == a.id }
+            val area = world.area(cam.area)
+            val door = area.exits.getValue("door")
+            assertTrue(area.nav.isOpen(door), "${a.id} door")
+            assertTrue(cam.sees(cam.toImage(door)!!, 12f), "${a.id} door on the floor shown")
+            // someone can cross the room from the door
+            val far = area.nav.randomPoint(java.util.Random(a.id.hashCode().toLong()))
+            assertTrue(area.nav.path(door, far) != null, "${a.id} path")
+            for (f in dots.getValue(a.id)) { assertTrue(f.x in 0.02f..0.98f && f.y in 0.02f..0.98f, "${a.id} ${f.id}"); total++ }
+            assertEquals(dots.getValue(a.id).size, dots.getValue(a.id).map { it.id }.toSet().size)
+        }
+        assertTrue(total >= 50)
+    }
+
+    @Test fun housesWithKidsRoomsCanBeVisited() {
+        val dots = HouseVisit.parseDots(File("../app/src/main/assets/house_rooms/dots.json").readText())
+        val n = Neighborhood.parse(File("../app/src/main/assets/map/houses.json").readText(), null, 42L)
+        var visits = 0; val states = HashSet<RoomState>()
+        for (h in n.houses) {
+            val v = HouseVisit.of(n, h, dots) ?: continue
+            visits++
+            assertEquals(v.rooms.map { it.art.id }, HouseVisit.of(n, h, dots)!!.rooms.map { it.art.id })
+            v.rooms.forEach { states += it.art.condition }
+            val first = v.room; repeat(v.rooms.size) { v.step(1) }; assertTrue(first === v.room)
+        }
+        assertTrue(visits > 3)
+        assertEquals(RoomState.values().toSet(), states)
+    }
 }
