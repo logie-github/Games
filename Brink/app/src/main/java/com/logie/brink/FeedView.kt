@@ -466,7 +466,7 @@ enum class TimeOfDay(val label: String, val suffix: String, val hour: Int, sat: 
      *  dark blue rather than infrared. */
     val indoorFilter: ColorMatrixColorFilter =
         if (suffix == "_night") matrix(0.4f, floatArrayOf(0.26f, 0.33f, 0.46f), floatArrayOf(0f, 0f, 4f))
-        else matrix(sat * 0.5f, floatArrayOf(scale[0] * 0.86f, scale[1] * 0.9f, scale[2] * 0.82f), offset)
+        else matrix(sat * 0.75f, floatArrayOf(scale[0] * 0.93f, scale[1] * 0.95f, scale[2] * 0.91f), offset)
 }
 
 private fun matrix(sat: Float, scale: FloatArray, offset: FloatArray) = ColorMatrixColorFilter(ColorMatrix().apply {

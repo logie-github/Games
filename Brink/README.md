@@ -167,7 +167,7 @@ Limb vertices just below a joint are blended between the parent part's motion an
 `_day` (lamps off, bright windows), `_night` (lights off, dark windows) and `_nightlight` (night
 with the room's light on, warm glow around each source). Windows are re-lit inside the exact
 four-corner blind outlines in `rooms.py`, skipping whatever stands in front of them. Every plate
-then gets the gritty grade: drained colour, green-grey shadows, stains, vignette and film grain. The debug buttons in the layer overlay list all five for rooms; `NIGHT + LIGHT` is
+then gets a light gritty grade: slightly drained colour, a faint green-grey cast, faint stains, a mild vignette and film grain. The debug buttons in the layer overlay list all five for rooms; `NIGHT + LIGHT` is
 the extra one. Actors are tinted to match.
 
 ## Status screen

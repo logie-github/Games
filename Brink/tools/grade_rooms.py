@@ -95,23 +95,23 @@ def grit(img, seed, dark=False, clean=None):
     put across times of day. dark = an already dark plate: skip the extra tonal crush."""
     rng = np.random.default_rng(seed); h, w = img.shape[:2]; f = np.clip(img, 0, 255).astype(np.float32) / 255.0
     l = lum(f)[..., None]
-    f = l + (f - l) * 0.45                                        # drain the warm colour
-    sh = np.array([0.005, 0.045, 0.030], np.float32); hi = np.array([0.010, 0.005, -0.085], np.float32)
+    f = l + (f - l) * 0.72                                        # drain some of the warm colour
+    sh = np.array([0.003, 0.022, 0.015], np.float32); hi = np.array([0.005, 0.003, -0.040], np.float32)
     f = np.clip(f + sh * (1 - l) ** 2 + hi * l ** 2, 0, 1)        # green-grey shadows, sickly pale highlights
     if not dark:
-        f = np.clip((f - 0.035) / 0.9, 0, 1) ** 1.05
-        f = f * f * (3 - 2 * f) * 0.55 + f * 0.45
+        f = np.clip((f - 0.018) / 0.95, 0, 1) ** 1.02
+        f = f * f * (3 - 2 * f) * 0.3 + f * 0.7
     dirt = fbm(rng, h, w); streak = cv2.GaussianBlur(fbm(rng, h, w, 4, 14), (0, 0), 3)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     rad = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2) / 1.414
-    grime = (np.clip((dirt - 0.45) * 2.2, 0, 1) * 0.34 + np.clip((streak - 0.55) * 3, 0, 1) * 0.18) * (0.55 + 0.45 * yy / h)
+    grime = (np.clip((dirt - 0.45) * 2.2, 0, 1) * 0.17 + np.clip((streak - 0.55) * 3, 0, 1) * 0.09) * (0.55 + 0.45 * yy / h)
     if clean is not None: grime = grime * (1 - 0.85 * clean)      # no dirt painted over a glowing pane
     f *= (1 - grime)[..., None]
-    vig = (0.35 if dark else 0.5) * np.clip(rad, 0, 1) ** 2.2
+    vig = (0.15 if dark else 0.22) * np.clip(rad, 0, 1) ** 2.2    # light: the app lays its own vignette over the room
     if clean is not None: vig = vig * (1 - 0.75 * clean)          # a daylit pane in a corner stays bright
     f *= (1 - vig)[..., None]
     g = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 0.8)
-    l2 = f.mean(axis=2); f += (g * 0.045 * (0.35 + 1.3 * l2 * (1 - l2) * 4))[..., None]
+    l2 = f.mean(axis=2); f += (g * 0.03 * (0.35 + 1.3 * l2 * (1 - l2) * 4))[..., None]
     return np.clip(f, 0, 1) * 255.0
 
 def bake(room):
