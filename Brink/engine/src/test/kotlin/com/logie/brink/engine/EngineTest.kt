@@ -66,6 +66,17 @@ class EngineTest {
         assertNotNull(world.camera("cam03").view(world.area("front").exits.getValue("porch")))
     }
 
+    @Test fun someoneSteppingOutUnderTheLensStaysInThePicture() {
+        // Feet just below the bottom edge of a feed, straight under walkable ground: the body is still in frame.
+        for (cam in world.cameras) {
+            val poly = cam.walk.maxByOrNull { p -> p.maxOf { it.y } } ?: continue
+            val low = poly.maxByOrNull { it.y }!!
+            if (low.y < cam.height - 20f) continue                      // this plate's ground stops short of the edge
+            val p = cam.toArea(Vec2(low.x, cam.height + 40f)) ?: continue
+            assertNotNull(cam.view(p), cam.id)
+        }
+    }
+
     @Test fun leftOfDrivewayLeadsToBottomOfSideYard() {
         val west = world.camera("cam04").toImage(world.area("front").exits.getValue("west"))!!
         assertTrue(west.x < 60f, "west exit at the left edge of the driveway feed: $west")

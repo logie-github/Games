@@ -163,8 +163,7 @@ class Camera(
     /** How an actor standing at area position [p] appears in this feed, or null when out of view. */
     fun view(p: Vec2, anywhere: Boolean = false): View? {
         val foot = toImage(p) ?: return null
-        if (!anywhere && !sees(foot)) return null
-        val pr = proj ?: return View(foot, head(foot), sprites)
+        val pr = proj ?: return View(foot, head(foot), sprites).takeIf { anywhere || shows(foot, it.head) }
         val e = eye!!
         val w = pr[8] * p.x + pr[9] * p.y + pr[10] * BODY_M + pr[11]
         if (w <= 1e-6f) return null
@@ -178,7 +177,24 @@ class Camera(
         // Pick the baked lens pitch closest to the angle this actor is really seen from.
         val elev = Math.toDegrees(atan2((e[2] - BODY_M / 2).toDouble(), hypot(p.x - e[0], p.y - e[1]).toDouble()))
         val set = pitches.minByOrNull { abs(it.second - elev) }!!.first
-        return View(foot, head, set)
+        return View(foot, head, set).takeIf { anywhere || shows(foot, head) }
+    }
+
+    /**
+     * True when someone with feet at [foot] and head at [head] belongs in this picture: their feet are on ground
+     * the plate shows, or their feet have left the frame (close under the lens, or past a side) while the body
+     * is still in it and the ground at the frame edge where they went out is walkable.
+     */
+    private fun shows(foot: Vec2, head: Vec2): Boolean {
+        if (sees(foot)) return true
+        val w = width.toFloat(); val h = height.toFloat()
+        if (foot.x in 0f..w && foot.y in 0f..h) return false                    // on the plate, but not on its ground
+        if (head.y > h || maxOf(foot.x, head.x) < 0f || minOf(foot.x, head.x) > w) return false   // nothing left in frame
+        val edge = Vec2(foot.x.coerceIn(0f, w), foot.y.coerceIn(0f, h))
+        // more than a body length out (or, right under the lens where bodies project huge, most of a frame): gone
+        if (foot.dist(edge) > minOf(head.dist(foot), h * 0.75f)) return false
+        if (holes.any { it.encloses(edge) }) return false
+        return walk.any { it.encloses(edge) || it.edgeDistance(edge) <= EDGE_TOL }
     }
 
     /** Sprite heading 0..7 for screen motion [d]: 0 walks toward the lens, 2 frame-right, 4 away. */
@@ -211,6 +227,8 @@ class Camera(
 
     companion object {
         /** Actor height in metres, for calibrated lenses. */
+        /** How near the frame edge walkable ground must come for someone who has stepped out of frame there to stay drawn. */
+        const val EDGE_TOL = 60f
         const val BODY_M = 1.75f
         val PITCHES = listOf("low" to 6.0, "mid" to 28.0, "high" to 55.0)
 

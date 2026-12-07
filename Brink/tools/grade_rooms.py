@@ -107,7 +107,9 @@ def grit(img, seed, dark=False, clean=None):
     grime = (np.clip((dirt - 0.45) * 2.2, 0, 1) * 0.34 + np.clip((streak - 0.55) * 3, 0, 1) * 0.18) * (0.55 + 0.45 * yy / h)
     if clean is not None: grime = grime * (1 - 0.85 * clean)      # no dirt painted over a glowing pane
     f *= (1 - grime)[..., None]
-    f *= (1 - (0.35 if dark else 0.5) * np.clip(rad, 0, 1) ** 2.2)[..., None]
+    vig = (0.35 if dark else 0.5) * np.clip(rad, 0, 1) ** 2.2
+    if clean is not None: vig = vig * (1 - 0.75 * clean)          # a daylit pane in a corner stays bright
+    f *= (1 - vig)[..., None]
     g = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 0.8)
     l2 = f.mean(axis=2); f += (g * 0.045 * (0.35 + 1.3 * l2 * (1 - l2) * 4))[..., None]
     return np.clip(f, 0, 1) * 255.0
@@ -116,6 +118,9 @@ def bake(room):
     src = SRC / f"{room['id']}.webp"
     a = np.array(Image.open(src).convert("RGB")); f = a.astype(float)
     lm = lamp_mask(a.shape, room["lamps"]); wm = window_mask(a, room["windows"])
+    # a small shade standing in front of a pane (the workshop floor lamp) is a lamp, not window
+    small = lamp_mask(a.shape, [l for l in room["lamps"] if l[2] <= 45])
+    wm = wm * (1 - np.clip(small * 1.5, 0, 1))
     off = lamps_off(f, lm)
     out = {}
     for name, (sc, of, wc, wg) in DAYS.items():

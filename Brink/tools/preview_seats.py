@@ -60,6 +60,6 @@ for cam, area in zip(w["cameras"], w["areas"]):
         plate, foot = draw(plate, cam, p, np.array(f, float), pose)
         plate = occlude(plate, orig, cam, foot, cover)
     tiles.append(plate.convert("RGB").resize((724, 543)))
-sheet = Image.new("RGB", (724 * 2, 543 * 3))
+sheet = Image.new("RGB", (724 * 2, 543 * ((len(tiles) + 1) // 2)))
 for i, t in enumerate(tiles): sheet.paste(t, ((i % 2) * 724, (i // 2) * 543))
 sheet.save(sys.argv[1])

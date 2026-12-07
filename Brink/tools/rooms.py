@@ -4,7 +4,7 @@ Each room's camera comes from tools/camera_fit.py (room_cameras.json): focal len
 so the floor is a metric plane and people are projected with true perspective. Coordinates here are pixels
 in the 1448x1086 plate unless a key ends in _m (ground metres: origin under the lens, axes along the room).
   walk, holes   floor an actor's feet may stand on, and furniture cut out of it.
-  walk_m        the same in ground metres, for floor the plate hides (behind the kitchen island).
+  walk_m        the same in ground metres, for floor the plate hides.
   occluders     scenery repainted over people behind it: poly, and base (people whose feet are above this
                 polyline on the plate are behind it).
   windows       the four corners of each window's blinds (inside the frame); the baker re-lights exactly this
@@ -21,14 +21,14 @@ in the 1448x1086 plate unless a key ends in _m (ground metres: origin under the 
 
 ROOMS = [
  dict(id="kitchen", name="KITCHEN",
-  # The plate is a close-up of the island. The floor people use is the aisle between the island and the
-  # sink cabinets, which the island hides, so it is given on the ground (up to the right edge of the plate).
-  walk=[], walk_m=[[(2.25, 0.35), (3.05, 0.35), (3.05, 1.6), (2.25, 1.6)]], holes=[],
-  # the island: repainted over anyone whose line of sight crosses it (left of the line through its near corner)
-  occluders=[dict(id="island", poly=[(620, 505), (1000, 586), (1407, 675), (1200, 1086), (0, 1086), (0, 520)], front=False,
-                  base=[(1200, 2287), (1500, -47)])],
-  windows=[[(1279, 0), (1448, 0), (1448, 246), (1260, 243)]], lamps=[], lights=[(724, 0, 1100)],
-  exits=dict(), exits_m=dict(living=(2.65, 0.4)), seats=[]),
+  # floor between the island (bottom left), the range and the open dishwasher
+  walk=[[(490, 830), (620, 765), (725, 712), (1040, 780), (975, 905), (1230, 1010), (1300, 1086), (560, 1086), (582, 915)]],
+  holes=[],
+  # the island and what is on it hide anyone in the gap between it and the range
+  occluders=[dict(id="island", poly=[(0, 550), (100, 560), (210, 650), (300, 700), (410, 800), (420, 870), (580, 905), (555, 1086), (0, 1086)],
+                  front=False, base=[(380, 780), (575, 1000), (576, -1)])],
+  windows=[[(962, 0), (1205, 0), (1205, 330), (962, 330)]], lamps=[], lights=[(724, 0, 1100)],
+  exits=dict(living=(800, 1040)), seats=[]),
  dict(id="living", name="LIVING ROOM",
   walk=[
    # dining floor and the gap between the sofa and the coffee table, down to the rug
@@ -40,10 +40,11 @@ ROOMS = [
   occluders=[dict(id="dining", poly=[(740, 562), (770, 548), (830, 540), (890, 548), (940, 542), (965, 560), (1000, 552), (1002, 640), (992, 692), (940, 697), (860, 697), (760, 692), (743, 640)], front=False, base=[(735, 696), (1005, 696)])],
   windows=[[(791, 425), (971, 425), (971, 571), (791, 571)], [(1015, 412), (1108, 412), (1108, 575), (1015, 575)]],
   lamps=[(275, 420, 60, 35), (433, 372, 30, 30), (875, 385, 48, 36)], lights=[(275, 420, 420), (433, 372, 300), (875, 385, 400)],
-  exits=dict(hall=(820, 1040), kitchen=(900, 715), office=(700, 690), workshop=(1050, 650), game=(1300, 1010)),
+  exits=dict(hall=(820, 1040), kitchen=(900, 715), office=(700, 690), workshop=(1050, 650), game=(1300, 1010),
+             bathroom=(650, 675), bedroom=(815, 900), laundry=(815, 980)),
   seats=[dict(id="sofa_left", at=(400, 865), height=0.45, facing=(1, 0.6), pose="couch", excl=["sofa_lie"]),
          dict(id="sofa_right", at=(560, 800), height=0.45, facing=(1, 0.6), pose="couch", excl=["sofa_lie"]),
-         dict(id="sofa_lie", at=(480, 835), height=0.45, facing=(-1, 0.42), pose="lie", excl=["sofa_left", "sofa_right"])]),
+         dict(id="sofa_lie", at=(480, 835), height=0.45, facing=(-1, 0.45), pose="lie", excl=["sofa_left", "sofa_right"])]),
  dict(id="office", name="OFFICE",
   walk=[
    # floor beside the desk, past the computer tower
@@ -80,7 +81,38 @@ ROOMS = [
              dict(id="clutter", poly=[(1040, 740), (1060, 600), (1130, 585), (1170, 620), (1175, 780), (1250, 800), (1250, 650), (1330, 590), (1448, 580), (1448, 1086), (1040, 1086), (1040, 840)], front=True, base=[(1040, 1086), (1448, 1086)])],
   windows=[[(116, 202), (343, 225), (366, 572), (161, 629)]], lamps=[(605, 45, 70, 50), (127, 312, 42, 28)], lights=[(605, 50, 900)],
   exits=dict(living=(800, 1020), office=(900, 720)),
-  seats=[dict(id="desk_chair", at=(540, 765), height=0.48, facing=(0.8, -0.6), pose="desk", excl=[], cover=["chair_back"])]),
+  seats=[dict(id="desk_chair", at=(520, 742), height=0.48, facing=(0.8, -0.6), pose="desk", excl=[], cover=["chair_back"])]),
+ dict(id="bathroom", name="BATHROOM",
+  walk=[[(790, 1000), (850, 945), (930, 880), (1050, 915), (1130, 940), (1195, 1086), (730, 1086)]],
+  holes=[],
+  # the door frame the camera looks through
+  occluders=[dict(id="frame_r", poly=[(1448, 0), (1335, 0), (1195, 1086), (1448, 1086)], front=True, base=[(1195, 1086), (1448, 1086)]),
+             dict(id="frame_l", poly=[(0, 0), (75, 0), (215, 1086), (0, 1086)], front=True, base=[(0, 1086), (215, 1086)])],
+  windows=[], lamps=[(262, 45, 50, 45), (375, 72, 45, 42), (477, 100, 42, 40)], lights=[(262, 45, 500), (375, 72, 500), (477, 100, 500)],
+  exits=dict(living=(950, 1060)), seats=[]),
+ dict(id="laundry", name="LAUNDRY",
+  walk=[[(290, 850), (550, 812), (770, 792), (800, 860), (870, 905), (960, 992), (1040, 1002), (1040, 1086), (290, 1086)]],
+  holes=[],
+  # the door on the left and the clothes rail on the right stand between the camera and the room
+  occluders=[dict(id="door", poly=[(0, 0), (155, 0), (235, 560), (290, 880), (290, 1086), (0, 1086)], front=True, base=[(0, 1086), (290, 1086)]),
+             dict(id="rail", poly=[(1005, 800), (1060, 430), (1180, 380), (1250, 295), (1448, 300), (1448, 1086), (1040, 1086), (1050, 1000)], front=True, base=[(1005, 1086), (1448, 1086)])],
+  windows=[], lamps=[(1242, 62, 90, 45)], lights=[(1242, 70, 900)],
+  exits=dict(living=(600, 1060), bedroom=(450, 1000)), seats=[]),
+ dict(id="bedroom", name="BEDROOM",
+  walk=[[(40, 810), (235, 745), (265, 700), (480, 668), (470, 770), (740, 1086), (0, 1086), (0, 830)]],
+  holes=[],
+  # the bedroom window, and the master bath's seen through its doorway
+  windows=[[(810, 262), (908, 250), (908, 525), (810, 525)], [(88, 262), (190, 255), (190, 380), (88, 385)]],
+  lamps=[(828, 480, 40, 30), (1395, 555, 75, 55)], lights=[(828, 480, 350), (1395, 555, 450)],
+  exits=dict(living=(300, 1060), laundry=(60, 1040), master_bath=(120, 790)),
+  seats=[dict(id="bed", at=(900, 760), height=0.6, facing=(-0.83, 0.55), pose="lie", excl=[])]),
+ dict(id="master_bath", name="MASTER BATH",
+  walk=[[(600, 800), (960, 805), (1000, 885), (1085, 905), (1085, 1086), (290, 1086), (360, 990)]],
+  holes=[],
+  # the shower door in the left foreground
+  occluders=[dict(id="shower", poly=[(0, 0), (235, 0), (275, 980), (290, 1086), (0, 1086)], front=True, base=[(0, 1086), (290, 1086)])],
+  windows=[[(695, 215), (930, 215), (930, 465), (695, 465)]], lamps=[(400, 35, 40, 15), (1235, 30, 40, 15)], lights=[(400, 35, 500), (1235, 30, 500)],
+  exits=dict(bedroom=(700, 1060)), seats=[]),
 ]
 
 # Doorways between rooms ("room.exit", "room.exit", seconds of unseen walking) and ways out of the view.
@@ -88,5 +120,8 @@ LINKS = [
     ("living.kitchen", "kitchen.living", 3), ("living.office", "office.living", 3),
     ("living.workshop", "workshop.living", 3), ("living.game", "game.living", 3),
     ("office.workshop", "workshop.office", 3),
+    ("living.bathroom", "bathroom.living", 3), ("living.bedroom", "bedroom.living", 3),
+    ("living.laundry", "laundry.living", 3), ("bedroom.laundry", "laundry.bedroom", 3),
+    ("bedroom.master_bath", "master_bath.bedroom", 2),
 ]
 SPAWNS = ["living.hall", "game.bath"]

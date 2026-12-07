@@ -46,13 +46,17 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** Room views (assets/rooms) are plain interior shots: no lens, no monitor effects, no infrared. */
     private val interior = set == "rooms"
     private val lensK = if (interior) 0f else LENS_K
-    private val lensNorm = 1f - lensK * 1.3f
+    // Normalised at the corners: the bent picture reaches every corner of the screen and bulges past the edges
+    // (cropped there), so the lens leaves no black border.
+    private val lensNorm = 1f - lensK * 2f
     private val times = TimeOfDay.values().filter { interior || it != TimeOfDay.NIGHTLIGHT }
     private val world = World.parse(context.assets.open("$set/world.json").bufferedReader().use { it.readText() })
     /** Zombies roam outside; only humans are inside. */
     private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
     private val sim = Simulation(world, sprites.models).apply {
-        if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); world.areas.forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
+        if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); 
+            // one person per room, in as many rooms as there are people to go round (one model is kept for the test figure)
+            world.areas.shuffled(r).take(sprites.models.size - 1).forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
         else repeat(ZOMBIES) { spawnAnywhere() }
     }
     private val rnd = Random()

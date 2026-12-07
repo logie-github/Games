@@ -58,7 +58,9 @@ to the backyard.
 Every feed is composited flat at plate resolution and then drawn through a 24x18 mesh that
 bends it into a fisheye (`LENS_K` in `FeedView`); a tap on the ground is mapped back
 through the inverse before it reaches the walk logic, so the layer overlay and walk-to
-still line up. The corners fall off slightly and a vignette hides the gap.
+still line up. The mesh is scaled so the picture's corners land on the screen's corners (`lensNorm`), which fills the frame
+with no black border; the middle of each edge is cropped by about a sixth. A person whose feet have left
+the frame under the lens is still drawn while their body is in shot (`Camera.shows` in `Scene.kt`).
 
 The plates are the **evening** shots. `tools/grade_plates.py` bakes **morning**, **day** and
 **night** copies (`camNN_*_morning|day|night.webp`) by replacing the sky with a gradient that
@@ -107,8 +109,9 @@ closed (up to 3 minutes of catch-up).
 
 ## Room views
 
-Five rooms have a shot of their own (`assets/rooms/<id>.webp`): Kitchen, Living Room, Office
-(the computer room), Game Room and Workshop (formerly Spare). In the base menu those rooms
+Nine rooms have a shot of their own (`assets/rooms/<id>.webp`): Kitchen, Living Room, Office
+(the computer room), Game Room, Workshop (formerly Spare), Bathroom (the half bath), Laundry, Bedroom
+and Master Bath. In the base menu those rooms
 are shown by the same `FeedView` pointed at `assets/rooms`: no lens, no monitor effects, no
 infrared.
 
@@ -134,13 +137,13 @@ are in metres, people are drawn at true size for where they stand, sprite headin
 ground, and the sprite pitch (6, 17 or 28 degrees) follows the real viewing angle. Seats are given as
 the cushion pixel plus a seat height. The
 kitchen's aisle behind the island is walkable; the island is an occluder, so people there show above
-the counter only. Each room starts with a random human (Leon, Brad, Jill, Claire, Ben or one of two
-Umbrella-ad / briefcase women) wandering its floor, drawn from
+the counter only. Each room starts with a different human (Leon, Brad, Jill, Claire, Ben or the
+briefcase woman) wandering its floor, drawn from
 `assets/humans` (zombies stay outside). `tools/bake_humans.py MODEL_DIR` builds those atlases
 from `leon.obj`: the OBJ has no skeleton, so its groups (head, torso, thighs, shins, feet,
 upper arms, forearms) are mapped to roles and swung about hip, knee, shoulder and elbow joints
 to make an 8-frame walk, then rendered with the same software renderer and atlas layout as the
-zombies. The six other characters are baked with
+zombies. The five other characters are baked with
 `tools/bake_humans.py EXTRACT_ROOT --model ID` (`MODELS` table): their OBJs have other axis
 conventions, so triangles are assigned to limbs by where they sit on the body (head, arms by
 lateral offset, thigh/shin by height) before the same joint swing is applied.

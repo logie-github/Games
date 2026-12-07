@@ -12,7 +12,7 @@ import os, sys, math, json
 import numpy as np, cv2
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLATES = os.path.join(ROOT, "app", "src", "main", "assets", "rooms")
+PLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "room_plates")   # the clean renders, not the graded plates
 FITS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "room_cameras.json")
 
 
@@ -51,7 +51,7 @@ def score(segs, wt, c, p, tol=1.5):
 
 
 def fit(name):
-    img = cv2.imread(os.path.join(PLATES, name + "_day.webp")); h, w = img.shape[:2]
+    img = cv2.imread(os.path.join(PLATES, name + ".webp")); h, w = img.shape[:2]
     segs = segments(img); wt = np.hypot(segs[:, 2] - segs[:, 0], segs[:, 3] - segs[:, 1]); c = (w / 2, h / 2)
     best, bs = None, -1
     for f in np.geomspace(600, 2600, 16):

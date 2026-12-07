@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "app", "src", "main", "assets", "humans")
 HEIGHT = 60.3        # model units, soles to crown
 WALK_SECONDS = 1.1
+SKIRT_BLEND = 4.0    # model units either side of the centre line over which a skirt blends between the two legs
 SKIN_BAND = 5.0      # model units below a joint over which a limb blends from its parent's motion to its own
 # Static poses: joint angles in radians (thigh/knee/upper-arm/forearm), torso lean about the hip, and extra
 # seat drop in model units. Each scene picks the preset that fits its furniture; add a preset per new seat type.
@@ -131,28 +132,39 @@ class Rig:
         for k, part in self.parts.items():
             role = self.role[k]; chain = self.transform(role, self.side[k], ph, walking)
             limb = role.startswith(("thigh", "shin", "foot", "upper", "fore")) and bool(chain)
+            a_side = next((self.side[q] for q, r in self.role.items() if r == "thigh_a"), 1.0)
+            skirt = getattr(self, "skirt", False)
+
+            def run(p, ch):
+                for R, c in ch:
+                    c = np.array(c); p = (p - c) @ R.T + c
+                return p
+
+            def on_leg(p, leg):
+                """Where a vertex goes with a thigh: skinned to the pelvis at the hip, the thigh's own motion below."""
+                w = min(max((HIP_Y + SKIN_BAND * 0.25 - p[1]) / SKIN_BAND, 0.0), 1.0); w = w * w * (3 - 2 * w)
+                return p * (1 - w) + run(p, self.transform(leg, p[0], ph, walking)) * w
+
+            def hem(p):
+                """Cloth below the hip: follows the thigh on its side; a skirt spans both, blending across the middle."""
+                mine = "thigh_a" if (p[0] > 0) == (a_side > 0) else "thigh_b"
+                if not skirt: return on_leg(p, mine)
+                other = "thigh_b" if mine == "thigh_a" else "thigh_a"
+                t = min(0.5 + abs(p[0]) / (2 * SKIRT_BLEND), 1.0)
+                return on_leg(p, mine) * t + on_leg(p, other) * (1 - t)
+
             for tri in part["tris"]:
-                P0 = np.array([self.V[i] for i, _ in tri]); P = P0
-                for R, c in chain:
-                    c = np.array(c); P = (P - c) @ R.T + c
+                P0 = np.array([self.V[i] for i, _ in tri]); P = run(P0, chain)
                 if role == "torso" and (P0[:, 1] < HIP_Y).any():
-                    # Hems and crotch pieces that hang below the hip go with the thigh on their side.
-                    a_side = next((self.side[q] for q, r in self.role.items() if r == "thigh_a"), 1.0)
+                    P = P.copy()
                     for v in range(3):
-                        if P0[v, 1] >= HIP_Y: continue
-                        leg = "thigh_a" if (P0[v, 0] > 0) == (a_side > 0) else "thigh_b"
-                        lc = self.transform(leg, P0[v, 0], ph, walking)
-                        q = P0[v]
-                        for R, c in lc:
-                            c = np.array(c); q = (q - c) @ R.T + c
-                        w = min(max((HIP_Y + SKIN_BAND * 0.25 - P0[v, 1]) / SKIN_BAND, 0.0), 1.0); w = w * w * (3 - 2 * w)
-                        P = P.copy(); P[v] = P[v] * (1 - w) + q * w
-                if limb:
+                        if P0[v, 1] < HIP_Y: P[v] = hem(P0[v])
+                elif skirt and role.startswith("thigh"):
+                    P = np.array([hem(P0[v]) for v in range(3)])
+                elif limb:
                     # Skin the joint: vertices at and just below it follow the parent part, easing into this
                     # part's own rotation over a short band, so bent limbs stay attached instead of opening up.
-                    Q = P0
-                    for R, c in chain[1:]:
-                        c = np.array(c); Q = (Q - c) @ R.T + c
+                    Q = run(P0, chain[1:])
                     w = np.clip((chain[0][1][1] + SKIN_BAND * 0.25 - P0[:, 1]) / SKIN_BAND, 0.0, 1.0)
                     w = (w * w * (3 - 2 * w))[:, None]
                     P = Q * (1 - w) + P * w
@@ -182,8 +194,6 @@ MODELS = {
                  force={"part_00": "torso", "part_01": "head"}, drop={"part_15"}),
     "jill": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Playable_Characters_-_Jill_Valentine_S.T.A.R.S._Uniform/Jill (STARS)/pl03", obj="pl03_emdui", kind="re3",
                  force={"part_00": "torso", "part_01": "head"}, drop={f"part_{i}" for i in range(15, 21)}),
-    "ad_woman": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Non-Playable_Characters_-_Umbrella_Ad_Woman/Umbrella Ad Woman", obj="em5a_emdui", kind="re3",
-                     force={"part_00": "torso", "part_01": "head"}, drop=set()),
     "briefcase_woman": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Non-Playable_Characters_-_Briefcase_Woman/Woman", obj="em61_emdui", kind="re3",
                             force={"part_00": "torso", "part_01": "head"}, drop=set()),
     "ben": dict(path="PlayStation_-_Resident_Evil_2_-_Non-Playable_Characters_-_Ben_Bertolucci/PS1-ResidentEvil2-BenBertolucci", obj="PS1-ResidentEvil2-BenBertolucci", kind="yup",
@@ -225,11 +235,23 @@ class GenericRig(Rig):
         V = (V - [(lo[0] + hi[0]) / 2, lo[1], 0.0]) * sc
         self.V, self.VT = V, np.array(VT)
         arm_lat = spec.get("arm_lat", 0.10) * HEIGHT; hip, knee, elbow = self.joints["hip"], self.joints["knee"], self.joints["elbow"]
-        parts = {}
+        parts = {}; VTa = np.array(VT); texcache = {}
+
+        def cloth(tx, t):
+            """True when the triangle is skirt fabric (bluish in its texture) rather than skin."""
+            if tx not in texcache: texcache[tx] = np.asarray(Image.open(os.path.join(folder, tx)).convert("RGB"))[::-1]
+            im = texcache[tx]; uv = VTa[[j for _, j in t]].mean(0) % 1.0
+            r, g, b = im[min(int(uv[1] * im.shape[0]), im.shape[0] - 1), min(int(uv[0] * im.shape[1]), im.shape[1] - 1)].astype(int)
+            return b > r + 15
+
         for pn, tx, t in tris:
             if pn in spec["drop"]: continue
             c = np.mean([V[i] for i, _ in t], axis=0); x, y = c[0], c[1]
             role = spec["force"].get(pn)
+            # a skirt's hem hangs from the thighs even where it reaches below the knee
+            # (and its flare at the hips is not an arm, however far out it reaches)
+            if role is None and spec.get("skirt") and y < 0.66 * HEIGHT and cloth(tx, t):
+                role = "thigh" + ("_a" if x > 0 else "_b") if y < hip else "torso"
             if role is None:
                 if y > 0.86 * HEIGHT: role = "head"
                 elif 0.36 * HEIGHT < y < 0.86 * HEIGHT and abs(x) > arm_lat: role = ("upper" if y > elbow else "fore") + ("_b" if x > 0 else "_a")
@@ -247,6 +269,7 @@ class GenericRig(Rig):
             if v["tex"] not in self.tex:
                 self.tex[v["tex"]] = np.asarray(Image.open(os.path.join(folder, v["file"])).convert("RGBA"))[::-1]
         if spec.get("flip_z"): self.V = self.V * [1, 1, -1]
+        self.skirt = spec.get("skirt", False)
 
 
 def frame(rig, ph, walking, heading, pitch, mode="walk"):
