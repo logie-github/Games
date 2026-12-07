@@ -175,7 +175,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         irPaint.shader = RadialGradient(feedRect.centerX(), feedRect.centerY(), rad * 0.8f,
             intArrayOf(0x38FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
         vignette.shader = RadialGradient(feedRect.centerX(), feedRect.centerY(), rad,
-            intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(0x00000000, 0x00000000, if (interior) 0x5C000000 else 0x99000000.toInt()), floatArrayOf(0f, if (interior) 0.6f else 0.55f, 1f), Shader.TileMode.CLAMP)   // rooms get a gentler one than the cameras
     }
 
     /** Fisheye: maps a point of the flat frame (-1..1 each way) to where the lens puts it. */
@@ -297,8 +297,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
         if (!interior) {
             if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
-            canvas.drawRect(feedRect, vignette)
         }
+        canvas.drawRect(feedRect, vignette)
         canvas.restore()
 
         if (!interior) drawMonitorEffects(canvas, now)
