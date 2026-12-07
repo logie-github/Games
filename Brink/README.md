@@ -11,6 +11,9 @@ Same approach as the pre-rendered-background games of the late 1990s:
 2. **Walkable area** — polygons (minus holes) on each plate where feet may stand.
 3. **Actors** — baked sprites, drawn far-to-near, projected from their position on the
    ground into the lens (see below).
+   Cut-out outlines start as rough hand polygons in `tools/scenes.py`; the build slides
+   straight edges onto the nearest colour boundary and re-segments irregular objects
+   (hedges, vehicles, furniture, the pillar cap) by colour with GrabCut.
 4. **Foreground** — each occluder is a cut-out of the plate plus a ground-contact line
    (`base`). After an actor is drawn, every occluder whose base lies nearer the lens than
    the actor's feet is repainted over it from the plate itself. Occluders marked `front`
@@ -54,8 +57,8 @@ to the backyard.
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
   bottom show which camera is up and blink red where something is moving.
-- Press and hold in the middle: toggle the layer overlay (green walkable, magenta/blue
-  cut-outs, yellow base lines, red horizon). While it is on, tapping the ground walks a
+- Press and hold in the middle: toggle the layer overlay (green = visible walkable ground,
+  magenta/blue cut-outs, yellow base lines, red horizon). While it is on, tapping the ground walks a
   test zombie there.
 
 The feed is 4:3 and fills the screen, letterboxing on other aspect ratios.

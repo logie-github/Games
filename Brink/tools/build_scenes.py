@@ -13,27 +13,96 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "app", "src", "main", "assets", "feeds")
 ART = ASSETS   # the plates live with the app assets
 
-def refine(img, poly):
-    """Snap a rough outline to the object's real edge with GrabCut."""
-    h, w = img.shape[:2]
-    m = np.zeros((h, w), np.uint8); cv2.fillPoly(m, [np.int32(poly)], 1)
-    k = np.ones((3, 3), np.uint8)
-    sure_fg = cv2.erode(m, k, iterations=7)
-    maybe = cv2.dilate(m, k, iterations=5)
+def grabcut_mask(img, m, band=7):
+    """Object mask from a rough mask: pixels well inside stay object, pixels well outside
+    stay background, and GrabCut decides the band in between from colour."""
+    h, w = img.shape[:2]; k = np.ones((3, 3), np.uint8)
+    sure_fg = cv2.erode(m, k, iterations=band); maybe = cv2.dilate(m, k, iterations=band)
     mask = np.full((h, w), cv2.GC_BGD, np.uint8)
     mask[maybe > 0] = cv2.GC_PR_BGD; mask[m > 0] = cv2.GC_PR_FGD; mask[sure_fg > 0] = cv2.GC_FGD
-    x, y, bw, bh = cv2.boundingRect(np.int32(poly)); pad = 40
-    x0, y0, x1, y1 = max(0, x-pad), max(0, y-pad), min(w, x+bw+pad), min(h, y+bh+pad)
+    ys, xs = np.nonzero(maybe); pad = 40
+    x0, y0, x1, y1 = max(0, xs.min()-pad), max(0, ys.min()-pad), min(w, xs.max()+pad), min(h, ys.max()+pad)
     sub, subm = img[y0:y1, x0:x1].copy(), mask[y0:y1, x0:x1].copy()
-    cv2.grabCut(sub, subm, None, np.zeros((1, 65)), np.zeros((1, 65)), 6, cv2.GC_INIT_WITH_MASK)
-    out = ((subm == cv2.GC_FGD) | (subm == cv2.GC_PR_FGD)).astype(np.uint8)
-    out = cv2.morphologyEx(out, cv2.MORPH_CLOSE, k, iterations=2)
+    if not ((subm == cv2.GC_FGD).any() or (subm == cv2.GC_PR_FGD).any()): return m
+    cv2.grabCut(sub, subm, None, np.zeros((1, 65)), np.zeros((1, 65)), 8, cv2.GC_INIT_WITH_MASK)
+    out = np.zeros((h, w), np.uint8)
+    out[y0:y1, x0:x1] = ((subm == cv2.GC_FGD) | (subm == cv2.GC_PR_FGD)).astype(np.uint8)
+    return out
+
+def outline(img, o, done={}):
+    """Final cut-out polygon of an occluder.
+    Straight hand-drawn edges are first slid onto the nearest colour boundary (snap);
+    `refine=True` then re-segments the whole outline by colour, and
+    `refine=[(x0,y0,x1,y1), ...]` does so only inside those boxes."""
+    h, w = img.shape[:2]
+    poly = o["poly"]
+    s = o.get("snap", 14)
+    if s and o.get("refine") is not True: poly = snap(img, poly, s)
+    r = o.get("refine"); minus = [done[i] for i in o.get("minus", [])]
+    if not r and not minus: return poly
+    m = np.zeros((h, w), np.uint8); cv2.fillPoly(m, [np.int32(np.round(poly))], 1)
+    out = m
+    if r:
+        g = grabcut_mask(img, m, o.get("band", 7))
+        if r is True: out = g
+        else:
+            out = m.copy()
+            for x0, y0, x1, y1 in r: out[y0:y1, x0:x1] = g[y0:y1, x0:x1]
+    k = np.ones((3, 3), np.uint8)
+    out = cv2.morphologyEx(cv2.morphologyEx(out, cv2.MORPH_CLOSE, k, iterations=2), cv2.MORPH_OPEN, k)
+    for other in minus:
+        om = np.zeros((h, w), np.uint8); cv2.fillPoly(om, [np.int32(np.round(other))], 1); out[om > 0] = 0
     cs, _ = cv2.findContours(out, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cs: return poly
     c = max(cs, key=cv2.contourArea)
     if cv2.contourArea(c) < 0.4 * cv2.contourArea(np.int32(poly)): return poly
-    c = cv2.approxPolyDP(c, 1.3, True).reshape(-1, 2)
-    return [(int(px + x0), int(py + y0)) for px, py in c]
+    c = cv2.approxPolyDP(c, 0.8, True).reshape(-1, 2)
+    return [(int(px), int(py)) for px, py in c]
+
+def snap(img, poly, search=14, closed=True):
+    """Slide each straight edge of a hand-drawn outline sideways onto the strongest colour
+    boundary within `search` px, then rebuild the corners where the moved edges meet."""
+    h, w = img.shape[:2]
+    lab = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2LAB), (0, 0), 1.0).astype(np.float32)
+    P = np.array(poly, np.float32); n = len(P)
+    def on_border(q): return q[0] <= 1 or q[1] <= 1 or q[0] >= w - 2 or q[1] >= h - 2
+    def sample(pts):
+        x = np.clip(pts[:, 0], 0, w - 1).astype(int); y = np.clip(pts[:, 1], 0, h - 1).astype(int)
+        return lab[y, x]
+    lines = []
+    for i in range(n if closed else n - 1):
+        a, b = P[i], P[(i + 1) % n]; d = b - a; L = float(np.hypot(*d))
+        if L < 1e-3: lines.append((a, d, 0.0)); continue
+        nrm = np.array([-d[1], d[0]]) / L; best = 0.0
+        if L >= 10 and not (on_border(a) and on_border(b)):
+            t = np.linspace(0.12, 0.88, max(6, int(L / 2)))[:, None]; pts = a + d * t
+            scores = []
+            for k in range(-search, search + 1):
+                q = pts + nrm * k
+                diff = np.linalg.norm(sample(q + nrm * 2) - sample(q - nrm * 2), axis=1)
+                scores.append(np.median(diff) - 0.25 * abs(k))
+            k = int(np.argmax(scores)) - search
+            if scores[k + search] > scores[search] + 2.0: best = float(k)
+        lines.append((a + nrm * best, d, best))
+    out = []
+    for i in range(n):
+        if not closed and i in (0, n - 1):
+            a, d, k = lines[0] if i == 0 else lines[-1]
+            out.append(tuple(a) if i == 0 else tuple(a + d)); continue
+        (a1, d1, k1), (a2, d2, k2) = lines[i - 1], lines[i]
+        q = P[i]
+        if on_border(q) and k1 == 0 and k2 == 0: out.append(tuple(q)); continue
+        den = d1[0] * d2[1] - d1[1] * d2[0]
+        if abs(den) > 0.2 * np.hypot(*d1) * np.hypot(*d2) and np.hypot(*d1) > 0 and np.hypot(*d2) > 0:
+            t = ((a2[0] - a1[0]) * d2[1] - (a2[1] - a1[1]) * d2[0]) / den; r = a1 + d1 * t
+        else:
+            r = (a1 + d1 + a2) / 2
+        if np.hypot(*(r - q)) > 2.0 * search: r = q
+        if on_border(q):   # stay on the frame edge it was drawn on
+            if q[0] <= 1 or q[0] >= w - 2: r = np.array([q[0], r[1]])
+            if q[1] <= 1 or q[1] >= h - 2: r = np.array([r[0], q[1]])
+        out.append((float(np.clip(r[0], 0, w)), float(np.clip(r[1], 0, h))))
+    return [(round(float(x), 1), round(float(y), 1)) for x, y in out]
 
 def inside(polys, x, y):
     return any(cv2.pointPolygonTest(np.float32(p), (float(x), float(y)), False) >= 0 for p in polys)
@@ -88,9 +157,9 @@ def build():
     cams = []
     for c in CAMERAS:
         img = cv2.imread(os.path.join(ART, c["image"])); h, w = img.shape[:2]
-        occ = []
+        occ = []; done = {}
         for o in c["occluders"]:
-            poly = refine(img, o["poly"]) if o.get("refine") else o["poly"]
+            poly = outline(img, o, done); done[o["id"]] = poly
             occ.append(dict(id=o["id"], poly=[list(p) for p in poly],
                             front=o["base"] == "front",
                             base=[] if o["base"] == "front" else [list(p) for p in o["base"]]))
@@ -103,7 +172,7 @@ def build():
                          horizon=horizon, r=c["r"],
                          nadir=list(c["nadir"]) if c.get("nadir") else None,
                          sprites=c["sprites"], depthStretch=c["depth_stretch"],
-                         walk=[[list(p) for p in poly] for poly in c["walk"]],
+                         walk=[[list(p) for p in (snap(img, poly, c["snap_walk"]) if c.get("snap_walk") else poly)] for poly in c["walk"]],
                          holes=[[list(p) for p in poly] for poly in c.get("holes", [])],
                          occluders=occ))
     areas = []

@@ -48,8 +48,12 @@ class FeedView(context: Context) : View(context) {
         /** Paints plate pixels; used to redraw cut-outs in image coordinates. */
         val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(plate, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
         val cutouts = cam.occluders.map { pathOf(it.poly) }
-        val walkPath = Path().apply { cam.walk.forEach { addPath(pathOf(it)) } }
-        val holePath = Path().apply { cam.holes.forEach { addPath(pathOf(it)) } }
+        /** Ground that is both walkable and actually visible: walk areas minus obstacles and cut-outs. */
+        val groundPath = Path().apply {
+            cam.walk.forEach { op(pathOf(it), Path.Op.UNION) }
+            cam.holes.forEach { op(pathOf(it), Path.Op.DIFFERENCE) }
+            cutouts.forEach { op(it, Path.Op.DIFFERENCE) }
+        }
     }
 
     private val feeds = world.cameras.map { cam ->
@@ -193,9 +197,8 @@ class FeedView(context: Context) : View(context) {
     }
 
     private fun drawLayers(canvas: Canvas, feed: Feed) {
-        fill.color = 0x4040E060; canvas.drawPath(feed.walkPath, fill)
-        fill.color = 0x70202020; canvas.drawPath(feed.holePath, fill)
-        stroke.strokeWidth = 3f
+        fill.color = 0x4040E060; canvas.drawPath(feed.groundPath, fill)
+        stroke.strokeWidth = 2f
         feed.cam.occluders.forEachIndexed { i, o ->
             stroke.color = if (o.alwaysFront) 0xFF30A0FF.toInt() else 0xFFFF40E0.toInt()
             canvas.drawPath(feed.cutouts[i], stroke)
