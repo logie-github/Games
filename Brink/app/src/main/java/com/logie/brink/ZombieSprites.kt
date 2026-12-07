@@ -11,7 +11,7 @@ import com.logie.brink.engine.Json
  * Pre-rendered zombie atlases (tools/bake_zombies.py). One PNG per model and lens pitch:
  * 8 heading rows x (8 walk frames + 1 standing frame). Atlases decode on first use.
  */
-class ZombieSprites(private val assets: AssetManager) {
+class ZombieSprites(private val assets: AssetManager, private val dir: String = "zombies", index: String = "zombies.json") {
     val frameW: Int
     val frameH: Int
     /** Pixel inside a frame where the feet touch the ground. */
@@ -26,7 +26,7 @@ class ZombieSprites(private val assets: AssetManager) {
 
     init {
         @Suppress("UNCHECKED_CAST")
-        val m = Json.parse(assets.open("zombies/zombies.json").bufferedReader().use { it.readText() }) as Map<String, Any?>
+        val m = Json.parse(assets.open("$dir/$index").bufferedReader().use { it.readText() }) as Map<String, Any?>
         val f = m["frame"] as List<*>; val a = m["anchor"] as List<*>
         frameW = (f[0] as Double).toInt(); frameH = (f[1] as Double).toInt()
         anchorX = (a[0] as Double).toFloat(); anchorY = (a[1] as Double).toFloat()
@@ -39,7 +39,7 @@ class ZombieSprites(private val assets: AssetManager) {
 
     fun atlas(model: String, pitch: String): Bitmap = cache.getOrPut("${model}_$pitch") {
         val opts = BitmapFactory.Options().apply { inScaled = false }
-        assets.open("zombies/${model}_$pitch.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
+        assets.open("$dir/${model}_$pitch.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
     }
 
     fun frame(heading: Int, walking: Boolean, phase: Float, out: Rect) {

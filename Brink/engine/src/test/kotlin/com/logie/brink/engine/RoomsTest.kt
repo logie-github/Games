@@ -36,4 +36,10 @@ class RoomsTest {
             assertTrue(a.nav.isOpen(actor.pos), "${c.id}: actor left the floor")
         }
     }
+
+    @Test fun humanSpritesExistForEveryPitch() {
+        val h = File("../app/src/main/assets/humans")
+        assertTrue(File(h, "humans.json").readText().contains("\"leon\""))
+        for (p in listOf("low", "mid", "high")) assertTrue(File(h, "leon_$p.png").exists(), p)
+    }
 }

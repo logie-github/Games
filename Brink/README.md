@@ -103,7 +103,14 @@ Each room is an area of its own (plate pixels) with walkable floor polygons and 
 furniture, authored in `tools/rooms.py` and built into `rooms/world.json` by
 `tools/build_rooms.py` (`--check OUT.png` draws the floor over the plates). The kitchen shot
 is a close-up of the island, so only a strip of floor at its right edge is walkable. Hold in
-the middle of a room to show the walkable floor; tapping it walks a test zombie there.
+the middle of a room to show the walkable floor; tapping it walks a test figure there.
+
+Only humans are inside: each room starts with Leon wandering its floor, drawn from
+`assets/humans` (zombies stay outside). `tools/bake_humans.py MODEL_DIR` builds those atlases
+from `leon.obj`: the OBJ has no skeleton, so its groups (head, torso, thighs, shins, feet,
+upper arms, forearms) are mapped to roles and swung about hip, knee, shoulder and elbow joints
+to make an 8-frame walk, then rendered with the same software renderer and atlas layout as the
+zombies.
 
 `tools/grade_rooms.py` bakes the other times of day from the evening plate (lamps on, dusk
 in the windows): `_morning` and `_day` (lamps off, bright windows), `_night` (lights off,
@@ -157,6 +164,7 @@ tools/render_models.py  contact sheet of models
 tools/rooms.py          hand-authored room data (walk polygons, windows, lamps)
 tools/build_rooms.py    -> app/src/main/assets/rooms/world.json
 tools/grade_rooms.py    -> rooms/<id>_morning|day|night|nightlight.webp
+tools/bake_humans.py    -> app/src/main/assets/humans/*.png (rigid-part walk for the Leon OBJ)
 tools/bake_zombies.py   -> app/src/main/assets/zombies/*.png sprite atlases
 tools/preview_feeds.py  composites zombies into the plates with the app's exact rules
 engine/                 pure-Kotlin scene, nav grid, simulation (unit-tested on the JVM)

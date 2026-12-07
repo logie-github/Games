@@ -49,8 +49,12 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private val lensNorm = 1f - lensK * 1.3f
     private val times = TimeOfDay.values().filter { interior || it != TimeOfDay.NIGHTLIGHT }
     private val world = World.parse(context.assets.open("$set/world.json").bufferedReader().use { it.readText() })
-    private val sprites = ZombieSprites(context.assets)
-    private val sim = Simulation(world, sprites.models).apply { repeat(if (interior) 0 else ZOMBIES) { spawnAnywhere() } }
+    /** Zombies roam outside; only humans (Leon) are inside. */
+    private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
+    private val sim = Simulation(world, sprites.models).apply {
+        if (interior) { val r = Random(); world.areas.forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
+        else repeat(ZOMBIES) { spawnAnywhere() }
+    }
     private val rnd = Random()
 
     /**
