@@ -28,6 +28,7 @@ import kotlin.math.min
 class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit,
                private val onRoomChanged: (roomId: String) -> Unit = {}) : View(context) {
     private val walk = game.walk
+    private val updates = UpdateOverlay(this, context)
 
     private class Item(val label: String, val side: Side, val rect: RectF, val action: () -> Unit)
     private val items = ArrayList<Item>()
@@ -146,9 +147,11 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         }
     }
 
-    override fun onDetachedFromWindow() { steps?.release(); steps = null; super.onDetachedFromWindow() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); updates.attach() }
+    override fun onDetachedFromWindow() { steps?.release(); steps = null; updates.detach(); super.onDetachedFromWindow() }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!fading && updates.onTouch(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (fading) return true
@@ -262,6 +265,8 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             message?.let { text.color = FG; text.textSize = u * 0.75f; canvas.drawText(it, sheet.centerX(), closeRect.bottom + u * 1.15f, text) }
             text.textAlign = Paint.Align.LEFT
         }
+
+        updates.draw(canvas, width, height, u, menuRect)
 
         val black = fadeLevel()
         if (black > 0f) { fill.color = Color.argb((black * 255).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill) }

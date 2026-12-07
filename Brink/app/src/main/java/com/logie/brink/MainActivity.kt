@@ -7,8 +7,13 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import com.logie.brink.engine.Battle
 import com.logie.brink.engine.Game
+import com.logie.brink.engine.Journey
+import com.logie.brink.engine.MapHouse
+import com.logie.brink.engine.ZombieRoster
 import android.view.WindowManager
+import java.util.Calendar
 
 class MainActivity : Activity() {
     private lateinit var feed: FeedView
@@ -30,7 +35,7 @@ class MainActivity : Activity() {
         game.neighborhood = com.logie.brink.engine.Neighborhood.parse(asset("map/houses.json"), asset("map/nav.json"), seed)
         feed = FeedView(this) { show(baseLayer) }
         rooms = FeedView(this, "rooms", background = true) { }
-        status = StatusView(this, game) { show(baseLayer) }
+        status = StatusView(this, game, onGo = { startExpedition(it) }) { show(baseLayer) }
         base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) },
             onRoomChanged = { rooms.select(it) })
         baseLayer = FrameLayout(this).apply {
@@ -41,6 +46,28 @@ class MainActivity : Activity() {
         Updater.check(this)
     }
 
+    /** Set while a walk or a fight is on, so Back does not drop out of it. */
+    private var busy: View? = null
+
+    /** Walks the planned trip to [house]: the journey is rolled from the zombies about right now, and every meeting is a battle. */
+    private fun startExpedition(house: MapHouse) {
+        val trip = game.trip?.takeIf { it.house === house } ?: return
+        val models = ZombieSprites(assets).models
+        val roster = ZombieRoster(models.map { it.id })
+        val epoch = roster.epochAt(System.currentTimeMillis())
+        val now = Calendar.getInstance()
+        val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
+            now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60f, game.neighborhood.zombiesIn(house, epoch))
+        lateinit var walk: ExpeditionView
+        walk = ExpeditionView(this, game, journey,
+            onFight = { enemies, done ->
+                val fight = BattleView(this, game, Battle(game.player, game.inventory, enemies)) { result -> busy = walk; show(walk); done(result) }
+                busy = fight; show(fight)
+            },
+            onFinish = { busy = null; show(baseLayer) })
+        busy = walk; show(walk)
+    }
+
     private fun show(v: View) {
         (v.parent as? ViewGroup)?.removeView(v)
         setContentView(v)
@@ -49,6 +76,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
+        if (busy?.isShown == true) return
         if (feed.isShown || status.isShown) show(baseLayer) else super.onBackPressed()
     }
 

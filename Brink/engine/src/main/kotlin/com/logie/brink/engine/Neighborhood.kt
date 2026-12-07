@@ -135,6 +135,14 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
         return plans.getOrPut(house.id) { HousePlanner.generate(Random(seed * 1_000_003L + house.id), house.footW, house.footD) }
     }
 
+    /** How many zombies are in [house] during rotation period [epoch]: most are empty, some hold a few, and who is
+     *  where changes every period. */
+    fun zombiesIn(house: MapHouse, epoch: Long): Int {
+        if (house.base) return 0
+        val r = Random(seed * 31 + house.id * 1_000_003L + epoch * 7919L).nextFloat()
+        return when { r < 0.45f -> 0; r < 0.75f -> 1; r < 0.93f -> 2; else -> 3 }
+    }
+
     fun reroll(newSeed: Long) { seed = newSeed; plans.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */

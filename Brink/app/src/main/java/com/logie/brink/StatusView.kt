@@ -34,7 +34,7 @@ import kotlin.math.sin
  * The status screen: who you are and how you are doing, what you hold, what is equipped,
  * and tabs for files and the house map. Laid out on a 1440x1080 design grid scaled to fit.
  */
-class StatusView(context: Context, private val game: Game, private val onExit: () -> Unit) : View(context) {
+class StatusView(context: Context, private val game: Game, private val onGo: (MapHouse) -> Unit = {}, private val onExit: () -> Unit) : View(context) {
     private enum class Tab { FILE, MAP, ITEM, EXIT }
     private var tab = Tab.ITEM
     private var selected = -1          // inventory slot
@@ -107,13 +107,20 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         else RectF(b.right - 16f - cardW, b.top + 16f, b.right - 16f, b.bottom - 16f)
     }
     private fun tripButton(card: RectF) = RectF(card.left + 34f, card.bottom - 104f, card.right - 34f, card.bottom - 34f)
+    /** Once a trip is planned its button splits in two: GO and CANCEL. */
+    private fun goButton(card: RectF) = RectF(card.left + 34f, card.bottom - 104f, card.centerX() - 8f, card.bottom - 34f)
+    private fun cancelButton(card: RectF) = RectF(card.centerX() + 8f, card.bottom - 104f, card.right - 34f, card.bottom - 34f)
 
     private fun tapMap(x: Float, y: Float) {
         val card = cardRect(); val h = selHouse
         if (card != null && h != null && card.contains(x, y)) {
-            if (!h.base && tripButton(card).contains(x, y)) {
-                if (game.trip?.house === h) { game.cancelTrip(); message = "" }
-                else if (!game.planTrip(h)) message = "There is no way there."
+            if (!h.base) {
+                if (game.trip?.house === h) {
+                    if (goButton(card).contains(x, y)) onGo(h)
+                    else if (cancelButton(card).contains(x, y)) { game.cancelTrip(); message = "" }
+                } else if (tripButton(card).contains(x, y)) {
+                    if (!game.planTrip(h)) message = "There is no way there."
+                }
             }
             return
         }
@@ -510,11 +517,20 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
             c.drawText("Where you are staying.", area.centerX(), area.centerY(), text)
         }
         if (!h.base) {
-            val r = tripButton(card); val planned = game.trip?.house === h; val ok = trip != null
-            fill.color = if (planned) 0xFF4A2A1C.toInt() else if (ok) PANEL_HI else SCREEN; c.drawRect(r, fill)
-            line.color = if (ok) ROUTE else FAINT; line.strokeWidth = 3f; c.drawRect(r, line)
-            bold.textAlign = Paint.Align.CENTER; bold.color = if (ok) FG else FAINT; bold.textSize = 30f
-            c.drawText(if (planned) "CANCEL TRIP" else "PLAN TRIP", r.centerX(), r.centerY() + 11f, bold)
+            val planned = game.trip?.house === h; val ok = trip != null
+            bold.textAlign = Paint.Align.CENTER; bold.textSize = 30f
+            if (planned) {
+                val g = goButton(card); val x = cancelButton(card)
+                fill.color = 0xFF4A2A1C.toInt(); c.drawRect(g, fill); line.color = ROUTE; line.strokeWidth = 3f; c.drawRect(g, line)
+                bold.color = FG; c.drawText("GO", g.centerX(), g.centerY() + 11f, bold)
+                fill.color = SCREEN; c.drawRect(x, fill); line.color = FAINT; c.drawRect(x, line)
+                bold.color = DIM; c.drawText("CANCEL", x.centerX(), x.centerY() + 11f, bold)
+            } else {
+                val r = tripButton(card)
+                fill.color = if (ok) PANEL_HI else SCREEN; c.drawRect(r, fill)
+                line.color = if (ok) ROUTE else FAINT; line.strokeWidth = 3f; c.drawRect(r, line)
+                bold.color = if (ok) FG else FAINT; c.drawText("PLAN TRIP", r.centerX(), r.centerY() + 11f, bold)
+            }
         }
         if (message.isNotEmpty()) { text.textAlign = Paint.Align.CENTER; text.color = 0xFFE07070.toInt(); text.textSize = 22f; c.drawText(message, card.centerX(), card.bottom - 12f, text) }
     }

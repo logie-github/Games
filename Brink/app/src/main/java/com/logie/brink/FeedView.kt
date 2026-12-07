@@ -26,6 +26,8 @@ import com.logie.brink.engine.Camera
 import com.logie.brink.engine.Polygon
 import com.logie.brink.engine.Simulation
 import com.logie.brink.engine.Vec2
+import com.logie.brink.engine.ZombieRoster
+import com.logie.brink.engine.ZombieTide
 import com.logie.brink.engine.World
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -53,12 +55,25 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private val world = World.parse(context.assets.open("$set/world.json").bufferedReader().use { it.readText() })
     /** Zombies roam outside; only humans are inside. */
     private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
+    private val roster = ZombieRoster(sprites.models.map { it.id })
+    private fun tideTarget(): Int {
+        val c = Calendar.getInstance()
+        return ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f)
+    }
     private val sim = Simulation(world, sprites.models).apply {
         if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); 
             // one person per room, in as many rooms as there are people to go round (one model is kept for the test figure)
             world.areas.shuffled(r).take(sprites.models.size - 1).forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
-        else repeat(ZOMBIES) { spawnAnywhere() }
+        else {
+            // The zombies come and go: the faces are the roster of the moment, the crowd swells at night, and each one
+            // leaves for good after a while to be replaced by somebody else.
+            modelFilter = { it.id in roster.activeAt(System.currentTimeMillis()) }
+            target = tideTarget()
+            repeat(target) { spawnAnywhere().lifespan = 15f + kotlin.random.Random.nextFloat() * 110f }
+        }
     }
+    private var tideTimer = 0f
+    private var lastTide = 0L
     private val rnd = Random()
 
     /**
@@ -248,6 +263,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         // (capped), in steps small enough for the walkers.
         var behind = if (lastFrame == 0L) 0f else min(MAX_CATCH_UP, (now - lastFrame) / 1000f)
         lastFrame = now
+        if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
         while (behind > 0f) { val dt = min(0.1f, behind); sim.update(dt); behind -= dt }
 
         canvas.drawColor(0xFF0B0A10.toInt())

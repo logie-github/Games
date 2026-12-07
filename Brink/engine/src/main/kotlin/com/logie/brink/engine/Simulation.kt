@@ -11,7 +11,7 @@ class ActorModel(val id: String, val walkSeconds: Float)
 /** An actor as one feed shows it. */
 class Sighting(val actor: Actor, val view: View, val heading: Int)
 
-class Actor(val id: Int, val model: ActorModel, var area: Area, var pos: Vec2) {
+class Actor(val id: Int, var model: ActorModel, var area: Area, var pos: Vec2) {
     var state = ActorState.IDLE
     var timer = 1f
     var path: ArrayDeque<Vec2> = ArrayDeque()
@@ -23,6 +23,9 @@ class Actor(val id: Int, val model: ActorModel, var area: Area, var pos: Vec2) {
     var phase = 0f
     /** Autonomous actors pick their own goals; others only move when told. */
     var autonomous = true
+    /** Seconds left before the actor heads for the edge of the property for good (when the simulation churns). */
+    var lifespan = Float.MAX_VALUE
+    var leaving = false
     /** The seat being walked to or occupied, and the baked pose that goes with it while seated. */
     var seat: Seat? = null
     val pose get() = if (state == ActorState.SEATED) seat?.pose else null
@@ -52,9 +55,18 @@ class Simulation(
     /** People are individuals: when set, a new actor takes a model nobody present is using (while any is left). */
     var uniqueModels = false
 
+    /** When set, only models it accepts are picked (while any does): the roster of the moment. */
+    var modelFilter: ((ActorModel) -> Boolean)? = null
+
+    /** When above zero, about this many actors are present: they arrive from the spawn exits, stay a while and
+     *  leave for good, and newcomers are different people. Zero leaves the actors alone. */
+    var target = 0
+    private var arrival = 0f
+
     private fun pickModel(): ActorModel {
-        val free = if (uniqueModels) models.filter { m -> actors.none { it.model === m } } else emptyList()
-        val from = free.ifEmpty { models }
+        val pool = modelFilter?.let { f -> models.filter(f).ifEmpty { models } } ?: models
+        val free = if (uniqueModels) pool.filter { m -> actors.none { it.model === m } } else emptyList()
+        val from = free.ifEmpty { pool }
         return from[rnd.nextInt(from.size)]
     }
 
@@ -106,6 +118,7 @@ class Simulation(
     }
 
     fun update(dt: Float) {
+        if (target > 0) churn(dt)
         for (a in actors) when (a.state) {
             ActorState.IDLE -> { a.timer -= dt; if (a.timer <= 0f && a.autonomous) chooseGoal(a) }
             ActorState.WALKING -> walk(a, dt)
@@ -120,7 +133,8 @@ class Simulation(
             }
             ActorState.GONE -> {
                 a.timer -= dt
-                if (a.timer <= 0f) {
+                if (a.timer <= 0f && !a.leaving) {
+                    if (target > 0) a.model = pickModel()          // somebody else walks in
                     val s = world.spawns[rnd.nextInt(world.spawns.size)]
                     a.area = world.area(s.area); a.pos = a.area.nav.snap(a.area.exits.getValue(s.exit))
                     a.state = ActorState.IDLE; a.timer = 0.3f
@@ -134,6 +148,7 @@ class Simulation(
      * now and then commit to an exit and move on.
      */
     private fun chooseGoal(a: Actor) {
+        if (a.leaving && leave(a)) return
         val body = bodyUnits(a.area, a.pos)
         if (rnd.nextFloat() < 0.3f && goSit(a)) return
         if (rnd.nextFloat() < 0.25f) {
@@ -149,6 +164,31 @@ class Simulation(
             if (best == null || abs(p.dist(a.pos) - reach) < abs(best!!.dist(a.pos) - reach)) best = p
         }
         if (!walkTo(a, best!!)) a.timer = 0.5f
+    }
+
+    /** Arrivals and departures: keeps about [target] actors present, each for its lifespan. */
+    private fun churn(dt: Float) {
+        for (a in actors) if (!a.leaving) {
+            a.lifespan -= dt
+            if (a.lifespan <= 0f) { a.leaving = true; if (a.state == ActorState.IDLE) a.timer = 0f }
+        }
+        actors.removeAll { it.leaving && it.state == ActorState.GONE }
+        val present = actors.count { !it.leaving }
+        arrival -= dt
+        if (arrival <= 0f) {
+            arrival = 2f + rnd.nextFloat() * 5f
+            if (present < target) spawnProwler().lifespan = 45f + rnd.nextFloat() * 120f
+            else if (present > target + 1) actors.filter { !it.leaving }.minByOrNull { it.lifespan }?.lifespan = 0f
+        }
+    }
+
+    /** Heads for a way off the property (or at least out of this area). False when there is nowhere to go. */
+    private fun leave(a: Actor): Boolean {
+        val off = world.spawns.filter { it.area == a.area.id }
+        if (off.isNotEmpty()) { val s = off[rnd.nextInt(off.size)]; if (walkTo(a, a.area.exits.getValue(s.exit), s.exit)) return true }
+        val linked = a.area.exits.entries.filter { world.linkFrom(a.area.id, it.key) != null }
+        if (linked.isNotEmpty()) { val e = linked[rnd.nextInt(linked.size)]; if (walkTo(a, e.value, e.key)) return true }
+        return false
     }
 
     private fun taken(area: Area, seat: Seat) =

@@ -1,0 +1,428 @@
+package com.logie.brink
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import com.logie.brink.engine.Battle
+import com.logie.brink.engine.BattleEvent
+import com.logie.brink.engine.BattleState
+import com.logie.brink.engine.Game
+import com.logie.brink.engine.Player
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * A turn-based fight in the manner of the old console role-playing games: the zombies stand on the left, the player on
+ * the right, windows along the bottom for the zombies, the commands and the player's health, and a line of text on top
+ * for whatever just happened. The engine ([Battle]) settles each turn at once and hands back the events; this view
+ * plays them back one at a time, with the attacker stepping forward, the target flashing and the damage floating up.
+ * The scenery is painted in code for now.
+ */
+class BattleView(context: Context, private val game: Game, private val battle: Battle, private val onDone: (BattleState) -> Unit) : View(context) {
+    private val zombies = ZombieSprites(context.assets)
+    private val humans = ZombieSprites(context.assets, "humans", "humans.json")
+    private val playerModel = "leon"
+
+    private enum class Menu { COMMAND, TARGET, ITEM, NONE }
+    private var menu = Menu.NONE
+    private var cmd = 0
+    private var target = 0
+
+    private val queue = ArrayDeque<BattleEvent>()
+    private var event: BattleEvent? = null
+    private var eventStart = 0L
+    private var lastDraw = 0L
+    private var ended = false
+    private var endedAt = 0L
+
+    // what the bars show, easing towards the numbers the events carry
+    private var shownPlayer = game.player.health.toFloat()
+    private var goalPlayer = shownPlayer
+    private val shownEnemy = FloatArray(battle.enemies.size) { battle.enemies[it].maxHp.toFloat() }
+    private val goalEnemy = FloatArray(battle.enemies.size) { shownEnemy[it] }
+    private val fadeStart = LongArray(battle.enemies.size)       // when each zombie started to fall; 0 while standing
+    private var message = ""
+
+    private class Popup(val text: String, val enemy: Int, val start: Long, val color: Int)
+    private val popups = ArrayList<Popup>()
+
+    private val windowRects = Array(3) { RectF() }               // zombies, commands, player
+    private val rowRects = ArrayList<RectF>()
+    private val enemyRects = Array(battle.enemies.size) { RectF() }
+    private val nameRects = Array(battle.enemies.size) { RectF() }
+    private var u = 1f
+    private var fieldH = 1f
+    private var backdrop: Bitmap? = null
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; color = Color.WHITE }
+    private val sprite = Paint().apply { isFilterBitmap = false }
+    private val flashWhite = Paint().apply { isFilterBitmap = false; colorFilter = PorterDuffColorFilter(0xCCFFFFFF.toInt(), PorterDuff.Mode.SRC_ATOP) }
+    private val flashRed = Paint().apply { isFilterBitmap = false; colorFilter = PorterDuffColorFilter(0x99FF2020.toInt(), PorterDuff.Mode.SRC_ATOP) }
+    private val src = Rect()
+    private val dst = RectF()
+    private val path = Path()
+
+    init { enqueue(battle.start()) }
+
+    private fun enqueue(events: List<BattleEvent>) { queue.addAll(events); menu = Menu.NONE }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        u = min(w, h) / 22f
+        val band = h * 0.30f
+        fieldH = h - band
+        val top = fieldH + u * 0.3f; val bottom = h - u * 0.4f
+        windowRects[0].set(u * 0.4f, top, w * 0.37f, bottom)
+        windowRects[1].set(w * 0.37f + u * 0.3f, top, w * 0.62f, bottom)
+        windowRects[2].set(w * 0.62f + u * 0.3f, top, w - u * 0.4f, bottom)
+        backdrop = paintBackdrop(w, fieldH.toInt())
+    }
+
+    // ---------------------------------------------------------------- scenery
+
+    /** A dusk street: sky, a row of dark houses on the horizon, a road running away from the player. */
+    private fun paintBackdrop(w: Int, h: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(bmp)
+        val horizon = h * 0.46f
+        fill.shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(0xFF120C28.toInt(), 0xFF3A1F44.toInt(), 0xFFC4623A.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), horizon + 2f, fill)
+        fill.shader = null
+        fill.color = 0xFFF2D9A8.toInt(); c.drawCircle(w * 0.80f, horizon * 0.42f, u * 1.7f, fill)          // a low moon
+        fill.color = 0x22F2D9A8; c.drawCircle(w * 0.80f, horizon * 0.42f, u * 2.8f, fill)
+        // the houses along the far side of the street, as silhouettes
+        val rnd = java.util.Random(11)
+        var x = -u
+        while (x < w) {
+            val bw = u * (3.2f + rnd.nextFloat() * 2.4f); val bh = u * (1.8f + rnd.nextFloat() * 1.6f)
+            fill.color = 0xFF150E1C.toInt(); c.drawRect(x, horizon - bh, x + bw, horizon + 2f, fill)
+            path.reset(); path.moveTo(x - u * 0.3f, horizon - bh); path.lineTo(x + bw / 2, horizon - bh - u * 1.0f); path.lineTo(x + bw + u * 0.3f, horizon - bh); path.close()
+            c.drawPath(path, fill)
+            if (rnd.nextFloat() < 0.35f) { fill.color = 0xFFE0A040.toInt(); c.drawRect(x + bw * 0.3f, horizon - bh * 0.6f, x + bw * 0.3f + u * 0.5f, horizon - bh * 0.6f + u * 0.6f, fill) }
+            x += bw + u * (0.3f + rnd.nextFloat() * 1.2f)
+        }
+        // trees
+        fill.color = 0xFF0E0A14.toInt()
+        for (i in 0 until 7) { val tx = w * (0.05f + 0.15f * i + rnd.nextFloat() * 0.05f); c.drawCircle(tx, horizon - u * 1.2f, u * (1.0f + rnd.nextFloat() * 0.7f), fill); c.drawRect(tx - u * 0.12f, horizon - u * 1.2f, tx + u * 0.12f, horizon + 2f, fill) }
+        // the ground: grass either side, a road in the middle running to the horizon
+        fill.shader = LinearGradient(0f, horizon, 0f, h.toFloat(), 0xFF2A2A1C.toInt(), 0xFF141008.toInt(), Shader.TileMode.CLAMP)
+        c.drawRect(0f, horizon, w.toFloat(), h.toFloat(), fill); fill.shader = null
+        path.reset(); path.moveTo(w * 0.42f, horizon); path.lineTo(w * 0.58f, horizon); path.lineTo(w * 1.12f, h.toFloat()); path.lineTo(-w * 0.12f, h.toFloat()); path.close()
+        fill.shader = LinearGradient(0f, horizon, 0f, h.toFloat(), 0xFF3C3A48.toInt(), 0xFF1C1A24.toInt(), Shader.TileMode.CLAMP)
+        c.drawPath(path, fill); fill.shader = null
+        stroke.color = 0xFFC9B26A.toInt(); stroke.strokeWidth = u * 0.12f
+        for (i in 0 until 6) {                                  // dashes of the centre line, longer as they come closer
+            val t0 = i / 6f; val t1 = t0 + 0.09f
+            fun y(t: Float) = horizon + (h - horizon) * t * t
+            c.drawLine(w * 0.5f, y(t0), w * 0.5f, y(t1.coerceAtMost(1f)), stroke.also { it.strokeWidth = u * (0.05f + 0.25f * t0) })
+        }
+        // fog on the horizon
+        fill.shader = LinearGradient(0f, horizon - u * 1.5f, 0f, horizon + u * 2.5f, intArrayOf(0x00C4A0B0, 0x55B8A0B0, 0x00C4A0B0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, horizon - u * 1.5f, w.toFloat(), horizon + u * 2.5f, fill); fill.shader = null
+        return bmp
+    }
+
+    // ---------------------------------------------------------------- positions
+
+    /** Where zombie [i] stands: its feet, as pixels. */
+    private fun enemyFoot(i: Int): Pair<Float, Float> {
+        val n = battle.enemies.size
+        val (fx, fy) = if (n == 1) 0.27f to 0.80f else FORMATION[i % FORMATION.size]
+        return width * fx to fieldH * fy
+    }
+    private val playerFoot get() = width * 0.76f to fieldH * 0.80f
+    private fun scaleAt(footY: Float) = fieldH * 0.0025f * (0.78f + 0.5f * footY / fieldH)    // screen pixels per sprite pixel
+
+    private fun label(i: Int): String {
+        val e = battle.enemies[i]
+        val same = battle.enemies.indices.filter { battle.enemies[it].name == e.name }
+        return if (same.size > 1) e.name + " " + ('A' + same.indexOf(i)) else e.name
+    }
+
+    // ---------------------------------------------------------------- playback
+
+    private fun nextEvent(now: Long) {
+        val e = queue.removeFirstOrNull() ?: run { event = null; return }
+        event = e; eventStart = now; message = e.text
+        goalPlayer = e.playerHp.toFloat()
+        for (i in goalEnemy.indices) goalEnemy[i] = e.enemyHp[i].toFloat()
+        when (e.type) {
+            BattleEvent.Type.HIT, BattleEvent.Type.CRIT -> popups.add(Popup(e.amount.toString(), e.target, now, if (e.type == BattleEvent.Type.CRIT) 0xFFFFE060.toInt() else Color.WHITE))
+            BattleEvent.Type.MISS -> popups.add(Popup("MISS", e.target, now, 0xFFB0B0C0.toInt()))
+            BattleEvent.Type.HEAL -> popups.add(Popup("+${e.amount}", -1, now, 0xFF70F090.toInt()))
+            BattleEvent.Type.DOWN -> if (e.target in fadeStart.indices) fadeStart[e.target] = now
+            else -> {}
+        }
+    }
+
+    private fun duration(e: BattleEvent) = when (e.type) {
+        BattleEvent.Type.INTRO -> 1300L
+        BattleEvent.Type.DOWN, BattleEvent.Type.FOUND -> 750L
+        BattleEvent.Type.WON, BattleEvent.Type.LOST -> 1100L
+        else -> 900L
+    }
+
+    // ---------------------------------------------------------------- touch
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_UP) return true
+        val x = e.x; val y = e.y
+        val now = SystemClock.uptimeMillis()
+        when {
+            event != null || queue.isNotEmpty() -> {                      // a tap speeds the story along
+                event?.let { eventStart = min(eventStart, now - duration(it) + 120L) }
+            }
+            ended -> if (now - endedAt > 500L) onDone(battle.state)
+            else -> tap(x, y)
+        }
+        invalidate()
+        return true
+    }
+
+    private fun tap(x: Float, y: Float) {
+        when (menu) {
+            Menu.COMMAND -> {
+                val i = rowRects.indexOfFirst { it.contains(x, y) }
+                if (i < 0) return
+                cmd = i
+                when (i) {
+                    0 -> { target = battle.living.first(); menu = Menu.TARGET }
+                    1 -> enqueue(battle.defend())
+                    2 -> if (battle.usableItems.isNotEmpty()) menu = Menu.ITEM
+                    3 -> enqueue(battle.run())
+                }
+            }
+            Menu.TARGET -> {
+                val hit = battle.living.firstOrNull { enemyRects[it].contains(x, y) } ?: battle.living.firstOrNull { nameRects[it].contains(x, y) }
+                if (hit != null) { if (hit == target) { enqueue(battle.attack(hit)); menu = Menu.NONE } else target = hit }
+                else if (windowRects[1].contains(x, y)) menu = Menu.COMMAND
+            }
+            Menu.ITEM -> {
+                val items = battle.usableItems
+                val i = rowRects.indexOfFirst { it.contains(x, y) }
+                if (i in items.indices) enqueue(battle.useItem(items[i])) else if (i == items.size) menu = Menu.COMMAND
+            }
+            Menu.NONE -> {}
+        }
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    override fun onDraw(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        val dt = if (lastDraw == 0L) 0f else min(0.1f, (now - lastDraw) / 1000f); lastDraw = now
+        // advance the story
+        val ev = event
+        if (ev == null || now - eventStart >= duration(ev)) {
+            nextEvent(now)
+            if (event == null && !ended) {
+                if (battle.state == BattleState.COMMAND) { if (menu == Menu.NONE) { menu = Menu.COMMAND; cmd = 0 } }
+                else { ended = true; endedAt = now }
+            }
+        }
+        val k = 1f - Math.exp((-10f * dt).toDouble()).toFloat()
+        shownPlayer += (goalPlayer - shownPlayer) * k
+        for (i in shownEnemy.indices) shownEnemy[i] += (goalEnemy[i] - shownEnemy[i]) * k
+        popups.removeAll { now - it.start > 900L }
+
+        canvas.drawColor(0xFF000000.toInt())
+        backdrop?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        drawCombatants(canvas, now)
+        drawPopups(canvas, now)
+        drawMessage(canvas)
+        drawWindows(canvas)
+        if (ended) drawResult(canvas, now)
+        postInvalidateOnAnimation()
+    }
+
+    /** 0 to 1 and back over [ms], starting at [eventStart]. */
+    private fun bump(now: Long, ms: Long): Float {
+        val t = (now - eventStart).toFloat() / ms
+        return if (t < 0f || t > 1f) 0f else sin(t * Math.PI.toFloat())
+    }
+
+    private fun drawCombatants(c: Canvas, now: Long) {
+        val ev = event
+        // the zombies, farther ones first
+        val order = battle.enemies.indices.sortedBy { enemyFoot(it).second }
+        for (i in order) {
+            var alpha = 1f
+            if (fadeStart[i] != 0L) alpha = 1f - ((now - fadeStart[i]) / 600f)
+            else if (!battle.enemies[i].alive && ev == null) alpha = 0f
+            if (alpha <= 0f) { enemyRects[i].setEmpty(); continue }
+            var (fx, fy) = enemyFoot(i)
+            val sc = scaleAt(fy)
+            var paint = sprite
+            if (ev != null) {
+                if (ev.actor == i) fx += bump(now, 500L) * u * 5f                       // steps up to bite
+                if (ev.target == i && (ev.type == BattleEvent.Type.HIT || ev.type == BattleEvent.Type.CRIT) && now - eventStart in 120L..420L) paint = flashWhite
+            }
+            sprite.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt(); flashWhite.alpha = sprite.alpha
+            drawSprite(c, zombies, battle.enemies[i].modelId, 2, fx, fy, sc, paint)
+            enemyRects[i].set(fx - 76f * sc, fy - 170f * sc, fx + 76f * sc, fy + 22f * sc)
+            sprite.alpha = 255; flashWhite.alpha = 255
+        }
+        // the player
+        var (px, py) = playerFoot
+        val sc = scaleAt(py) * 1.08f
+        var paint = sprite
+        if (ev != null) {
+            if (ev.actor == -1 && (ev.type == BattleEvent.Type.HIT || ev.type == BattleEvent.Type.CRIT || ev.type == BattleEvent.Type.MISS)) px -= bump(now, 500L) * u * 6f
+            if (ev.target == -1 && (ev.type == BattleEvent.Type.HIT) && now - eventStart in 120L..480L) { px += sin((now - eventStart) * 0.09f) * u * 0.4f; paint = flashRed }
+        }
+        if (battle.state == BattleState.LOST) { paint = flashRed }
+        fill.color = 0x55000000; c.drawOval(px - 40f * sc, py - 6f * sc, px + 40f * sc, py + 8f * sc, fill)
+        drawSprite(c, humans, playerModel, 6, px, py, sc, paint)
+        if (battle.guarding) { stroke.color = 0x88A0D0FF.toInt(); stroke.strokeWidth = u * 0.12f; c.drawArc(px - 62f * sc, py - 150f * sc, px + 62f * sc, py + 10f * sc, 110f, 140f, false, stroke) }
+    }
+
+    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint) {
+        set.frame(heading, false, 0f, src)
+        val left = footX - set.anchorX * sc; val top = footY - set.anchorY * sc
+        dst.set(left, top, left + set.frameW * sc, top + set.frameH * sc)
+        c.drawBitmap(set.atlas(model, "mid"), src, dst, paint)
+    }
+
+    private fun drawPopups(c: Canvas, now: Long) {
+        text.textAlign = Paint.Align.CENTER; text.textSize = u * 1.3f; text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        for (p in popups) {
+            val t = (now - p.start) / 900f
+            val (x, y) = if (p.enemy >= 0) enemyFoot(p.enemy).let { it.first to it.second - fieldH * 0.26f } else playerFoot.let { it.first to it.second - fieldH * 0.28f }
+            text.color = 0xFF000000.toInt(); c.drawText(p.text, x + 2f, y - t * u * 2.2f + 2f, text)
+            text.color = p.color; text.alpha = (255 * (1f - t * t)).toInt(); c.drawText(p.text, x, y - t * u * 2.2f, text); text.alpha = 255
+        }
+        text.typeface = Typeface.MONOSPACE
+    }
+
+    private fun drawMessage(c: Canvas) {
+        if (message.isEmpty() || (event == null && menu != Menu.NONE)) return
+        val r = RectF(width * 0.12f, u * 0.5f, width * 0.88f, u * 2.6f)
+        window(c, r)
+        text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.95f; text.color = Color.WHITE
+        c.drawText(message, r.centerX(), r.centerY() + u * 0.33f, text)
+    }
+
+    /** The classic blue window: a gradient from bright to dark blue inside a pale border. */
+    private fun window(c: Canvas, r: RectF) {
+        fill.shader = LinearGradient(0f, r.top, 0f, r.bottom, 0xFF2830B8.toInt(), 0xFF080C50.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, u * 0.45f, u * 0.45f, fill); fill.shader = null
+        stroke.strokeWidth = u * 0.18f; stroke.color = 0xFFE8ECFF.toInt(); c.drawRoundRect(r, u * 0.45f, u * 0.45f, stroke)
+        stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF6068C8.toInt()
+        c.drawRoundRect(RectF(r.left + u * 0.2f, r.top + u * 0.2f, r.right - u * 0.2f, r.bottom - u * 0.2f), u * 0.3f, u * 0.3f, stroke)
+    }
+
+    private fun drawWindows(c: Canvas) {
+        text.textSize = u * 0.9f
+        val pad = u * 0.7f
+        // --- the zombies
+        val wz = windowRects[0]; window(c, wz)
+        val rowH = (wz.height() - pad) / 4f
+        rowRects.clear()
+        text.textAlign = Paint.Align.LEFT
+        val alive = battle.living
+        // while choosing a target the rows are the zombies, otherwise they are only a list
+        for (i in battle.enemies.indices) {
+            if (!battle.enemies[i].alive) { nameRects[i].setEmpty(); continue }
+            val row = alive.indexOf(i)
+            val y = wz.top + pad * 0.6f + row * rowH
+            nameRects[i].set(wz.left, y, wz.right, y + rowH)
+            text.color = if (menu == Menu.TARGET && target == i) 0xFFFFE060.toInt() else Color.WHITE
+            c.drawText((if (menu == Menu.TARGET && target == i) "► " else "  ") + label(i), wz.left + pad, y + rowH * 0.7f, text)
+        }
+        // --- the commands
+        val wc = windowRects[1]; window(c, wc)
+        if (event == null && !ended) {
+            when (menu) {
+                Menu.COMMAND -> {
+                    val names = listOf("Attack", "Defend", "Item", "Run")
+                    val h = (wc.height() - pad) / 4f
+                    for ((i, n) in names.withIndex()) {
+                        val r = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + i * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (i + 1) * h)
+                        rowRects.add(r)
+                        val disabled = i == 2 && battle.usableItems.isEmpty()
+                        text.color = if (disabled) 0xFF8088B8.toInt() else if (i == cmd) 0xFFFFE060.toInt() else Color.WHITE
+                        c.drawText((if (i == cmd) "► " else "  ") + n, wc.left + pad, r.centerY() + u * 0.3f, text)
+                    }
+                }
+                Menu.TARGET -> {
+                    text.color = 0xFFC8D0FF.toInt(); text.textSize = u * 0.75f
+                    c.drawText("Tap a target,", wc.left + pad, wc.top + pad * 1.6f, text)
+                    c.drawText("again to strike", wc.left + pad, wc.top + pad * 2.6f, text)
+                    c.drawText("(here: back)", wc.left + pad, wc.top + pad * 3.8f, text)
+                    text.textSize = u * 0.9f
+                }
+                Menu.ITEM -> {
+                    val items = battle.usableItems
+                    val h = (wc.height() - pad) / 4f
+                    for ((i, slot) in items.withIndex().take(3)) {
+                        val r = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + i * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (i + 1) * h)
+                        rowRects.add(r)
+                        text.color = Color.WHITE; text.textSize = u * 0.8f
+                        c.drawText(game.inventory.slots[slot]?.name ?: "", wc.left + pad, r.centerY() + u * 0.28f, text)
+                    }
+                    val back = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + items.size.coerceAtMost(3) * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (items.size.coerceAtMost(3) + 1) * h)
+                    rowRects.add(back); text.color = 0xFFC8D0FF.toInt(); text.textSize = u * 0.8f
+                    c.drawText("Back", wc.left + pad, back.centerY() + u * 0.28f, text); text.textSize = u * 0.9f
+                }
+                Menu.NONE -> {}
+            }
+        }
+        // --- the player
+        val wp = windowRects[2]; window(c, wp)
+        text.color = Color.WHITE; text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.95f
+        c.drawText(game.player.name, wp.left + pad, wp.top + pad * 1.5f, text)
+        text.textSize = u * 0.8f; text.color = 0xFFC8D0FF.toInt()
+        c.drawText("HP", wp.left + pad, wp.top + pad * 2.9f, text)
+        text.textAlign = Paint.Align.RIGHT; text.color = Color.WHITE
+        val hp = shownPlayer.toInt().coerceIn(0, Player.MAX_HEALTH)
+        c.drawText("$hp / ${Player.MAX_HEALTH}", wp.right - pad, wp.top + pad * 2.9f, text)
+        val bar = RectF(wp.left + pad, wp.top + pad * 3.4f, wp.right - pad, wp.top + pad * 3.4f + u * 0.5f)
+        fill.color = 0xFF10143C.toInt(); c.drawRect(bar, fill)
+        val frac = (shownPlayer / Player.MAX_HEALTH).coerceIn(0f, 1f)
+        fill.color = if (frac > 0.5f) 0xFF60E070.toInt() else if (frac > 0.25f) 0xFFE8C040.toInt() else 0xFFE05050.toInt()
+        c.drawRect(bar.left, bar.top, bar.left + bar.width() * frac, bar.bottom, fill)
+        text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF9CE0FF.toInt()
+        if (battle.guarding) c.drawText("Bracing", wp.left + pad, bar.bottom + u * 1.1f, text)
+
+        // a pointer over the chosen zombie
+        if (menu == Menu.TARGET && event == null) {
+            val r = enemyRects[target]
+            path.reset(); path.moveTo(r.centerX(), r.top - u * 0.1f); path.lineTo(r.centerX() - u * 0.6f, r.top - u * 1.1f); path.lineTo(r.centerX() + u * 0.6f, r.top - u * 1.1f); path.close()
+            fill.color = 0xFFFFE060.toInt(); c.drawPath(path, fill)
+        }
+    }
+
+    private fun drawResult(c: Canvas, now: Long) {
+        val t = ((now - endedAt) / 500f).coerceIn(0f, 1f)
+        fill.color = ((0x88 * t).toInt() shl 24); c.drawRect(0f, 0f, width.toFloat(), fieldH, fill)
+        val (title, color) = when (battle.state) {
+            BattleState.WON -> "VICTORY" to 0xFFFFE060.toInt()
+            BattleState.LOST -> "YOU FELL" to 0xFFE05050.toInt()
+            else -> "ESCAPED" to 0xFFA0D0FF.toInt()
+        }
+        text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); text.textAlign = Paint.Align.CENTER; text.textSize = u * 3.2f
+        text.color = 0xFF000000.toInt(); c.drawText(title, width / 2f + 3f, fieldH * 0.45f + 3f, text)
+        text.color = color; text.alpha = (255 * t).toInt(); c.drawText(title, width / 2f, fieldH * 0.45f, text); text.alpha = 255
+        text.typeface = Typeface.MONOSPACE; text.textSize = u * 0.9f; text.color = Color.WHITE
+        if (now - endedAt > 600L && (now / 500) % 2 == 0L) c.drawText("tap to continue", width / 2f, fieldH * 0.45f + u * 2.2f, text)
+    }
+
+    private companion object {
+        /** Where up to four zombies stand, as fractions of the field: x across, y down to their feet. */
+        val FORMATION = listOf(0.30f to 0.68f, 0.17f to 0.78f, 0.31f to 0.88f, 0.14f to 0.94f)
+    }
+}

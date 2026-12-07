@@ -16,6 +16,8 @@ jobs:
         working-directory: Brink
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 12
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,6 +31,8 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk brink.apk
           echo "${{ github.run_number }}" > version.txt
+          # what's new, for the in-game update panel: the latest commit subjects that touched the game
+          git log -6 --pretty=%s -- . | grep -v '^Merge' > notes.txt || true
       - uses: actions/upload-artifact@v4
         with:
           name: brink-apk
@@ -40,5 +44,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete brink-latest --cleanup-tag --yes || true
-          gh release create brink-latest brink.apk version.txt --target "$GITHUB_SHA" --prerelease \
+          gh release create brink-latest brink.apk version.txt notes.txt --target "$GITHUB_SHA" --prerelease \
             --title "Brink (latest build)" --notes "Built from ${GITHUB_SHA} on ${GITHUB_REF_NAME}."

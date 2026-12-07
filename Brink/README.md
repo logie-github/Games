@@ -203,6 +203,33 @@ house opens its card: number, bedrooms and baths, the plan, the walking distance
 draws the route from the base's front door over the map's own roads, paths and lawns (`MapNav` is an A* search over
 the cost grid; roofs and trees block). The map is 0.2 m to the pixel and the walk is 1.4 m/s.
 
+### Zombies and fights
+
+The zombies on the exterior cameras come and go: the crowd's size follows the time of day and a slow swell
+(`ZombieTide`: busier after dark), each zombie leaves the property after a while and newcomers arrive from the
+spawn exits (`Simulation.target`). Which faces appear is the roster of the moment (`ZombieRoster`): of the 30 baked
+models 10 are active, and every two minutes three of them leave and three others come in. Encounters draw from the
+same roster, so the zombies you see on the cameras are the ones you can meet. A model's kind decides its fight
+stats (`Zombies.kindOf`: the quick walkers are Runners, one in six of the rest Brutes, the others Walkers).
+Which houses hold zombies is rerolled every roster period (`Neighborhood.zombiesIn`).
+
+GO on a planned trip (STATUS > MAP > a house) walks it (`ExpeditionView`): the route is cut into stretches of
+about 60 m, each with a chance of zombies at its end that rises at night (`Journey.plan`), and at the door the
+zombies inside the house wait. A meeting opens the battle screen (`BattleView`), a turn-based fight in the old
+console style: zombies on the left, the player on the right, blue windows for the zombie list, the commands (Attack,
+Defend, Item, Run) and the player's health, and a scenery painted in code for now. `Battle` in the engine settles
+each turn, quickest first, and returns events with everybody's health so the screen can replay them. A weapon
+(the knife, `ItemType.power`) hits harder than bare hands, healing items work in the fight, a victory may drop an
+item, running can fail, and a fall ends the trip and drags the player back to the base at 25 health.
+
+### Updates
+
+Pill and panel on the base screen (`UpdateOverlay`): when the release holds a newer build the base screen shows an UPDATE
+AVAILABLE pill under the STATUS button and opens a panel once per launch with what is new (the latest commit subjects,
+`notes.txt` in the release). Download shows its progress; Install hands the APK to the system installer, whose
+dialog asks for the final confirmation. Failures and a declined install are reported in the panel. The release is
+looked at on launch and again when the base screen returns after 15 minutes.
+
 State (rooms, health, inventory, files) lives in `engine/.../Game.kt`.
 
 ## Controls

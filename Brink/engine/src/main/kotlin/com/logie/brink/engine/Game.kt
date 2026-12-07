@@ -4,12 +4,14 @@ enum class ItemKind { WEAPON, HEAL, TOOL, KEY, PART, AMMO, MISC }
 
 class ItemType(val id: String, val name: String, val description: String, val kind: ItemKind, val heal: Int = 0,
                /** Asset name under assets/items/ (without .png); null draws a vector icon. */
-               val sprite: String? = null) {
+               val sprite: String? = null,
+               /** Damage of a weapon in a fight (bare hands do 3). */
+               val power: Int = 0) {
     val equippable get() = kind == ItemKind.WEAPON || kind == ItemKind.TOOL
 }
 
 object Items {
-    val knife = ItemType("knife", "Knife", "A sturdy knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife")
+    val knife = ItemType("knife", "Knife", "A sturdy knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife", power = 10)
     val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. The batteries are dead.", ItemKind.PART, sprite = "blue_flashlight")
     val batteries = ItemType("batteries", "Batteries", "Two fresh AA batteries.", ItemKind.PART)
     val litFlashlight = ItemType("flashlight_lit", "Flashlight (working)", "A flashlight with fresh batteries. Equip it to light the way.", ItemKind.TOOL, sprite = "blue_flashlight")
@@ -101,6 +103,10 @@ class Game {
     /** Plans a walk from the base to [house]; false if there is no way there. */
     fun planTrip(house: MapHouse): Boolean { trip = neighborhood.tripTo(house); return trip != null }
     fun cancelTrip() { trip = null }
+    /** The walk ended at the house's door. */
+    fun finishTrip() { trip = null }
+    /** Knocked out on the road: dragged back to the base, hurt, with the trip called off. */
+    fun collapse() { trip = null; player.health = COLLAPSE_HEALTH }
     /** Starts over: every house on the map is generated afresh. */
     fun newGame(seed: Long = kotlin.random.Random.nextLong()) { neighborhood.reroll(seed); trip = null }
     val walk = Walkthrough(house)
@@ -114,6 +120,8 @@ class Game {
         GameFile("House Rules", "The living room connects to almost everything. The bedroom is the only way to the master bath and the closet.\n\nKeep the doors shut. Check the cameras before going anywhere near a window."),
         GameFile("Supplies", "A bandage alone treats a minor wound. Cleaned with antiseptic first, it does far more.\n\nThe flashlight is useless without batteries."),
     )
+
+    companion object { const val COLLAPSE_HEALTH = 25 }
 
     /** Uses the item in [slot] on the player. Returns the line to show. */
     fun use(slot: Int): String {

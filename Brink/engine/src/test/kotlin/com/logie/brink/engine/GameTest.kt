@@ -43,4 +43,14 @@ class ItemCatalogTest {
         val dir = java.io.File("../app/src/main/assets/items")
         for (i in ItemCatalog.all + listOf(Items.knife, Items.flashlight, Items.litFlashlight, Items.antiseptic, Items.firstAid, Items.painkillers, Items.houseKey)) kotlin.test.assertTrue(java.io.File(dir, "${i.sprite}.png").exists(), i.id)
     }
+
+    @Test fun aFallOnTheRoadEndsTheTripAndLeavesYouHurt() {
+        val g = Game()
+        val house = MapHouse(2, 100f, 100f, 60f, 60f, Vec2(0f, 1f), false)
+        g.neighborhood = Neighborhood(listOf(MapHouse(1, 10f, 10f, 60f, 60f, Vec2(0f, 1f), true), house), null, 1L)
+        g.player.health = 90
+        g.collapse()
+        assertEquals(Game.COLLAPSE_HEALTH, g.player.health)
+        assertTrue(g.trip == null)
+    }
 }
