@@ -62,10 +62,12 @@ still line up. The corners fall off slightly and a vignette hides the gap.
 
 The plates are the **evening** shots. `tools/grade_plates.py` bakes **morning**, **day** and
 **night** copies (`camNN_*_morning|day|night.webp`) by replacing the sky with a gradient that
-keeps the plate's clouds, then grading the rest. Night adds stars and keeps lit windows and
-the lantern glowing. Zombies are tinted at runtime with a matching colour matrix
-(`TimeOfDay`). Tap the time label under REC to cycle morning, day, evening and night; the HUD
-clock follows the chosen time.
+keeps the plate's clouds, then grading the rest. Night is an infrared camera image:
+monochrome with a faint green cast, a near-black sky and lit windows blown out to white.
+At runtime night adds an IR lamp hot spot, heavier grain and an `IR` tag in the HUD, and
+zombies are drawn grey to match (`TimeOfDay`). The app starts on evening. To pick the time
+for debugging, hold in the middle of a feed to open the layer overlay, then tap MORNING,
+DAY, EVENING or NIGHT at the bottom. The HUD clock follows the chosen time.
 
 ## Base menu
 

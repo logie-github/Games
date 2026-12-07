@@ -90,7 +90,9 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private val feedRect = RectF()
     /** Touch area of the "Back" label in the bottom-left; takes priority over the edge tap. */
     private val backRect = RectF()
-    private val timeRect = RectF()
+    /** Debug time-of-day buttons, shown with the layer overlay. */
+    private val todRects = TimeOfDay.values().map { RectF() }
+    private val irPaint = Paint()
     /** The composited frame, drawn into at plate resolution and then bent through the lens mesh. */
     private var scene: Bitmap? = null
     private var sceneCanvas: Canvas? = null
@@ -130,7 +132,8 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         feedRect.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
         val u = feedRect.height() / 28f
         backRect.set(0f, feedRect.bottom - u * 3f, feedRect.left + u * 6f, h.toFloat())
-        timeRect.set(feedRect.right - u * 9f, feedRect.top + u * 2.2f, feedRect.right, feedRect.top + u * 4.4f)
+        val bw = u * 5.4f; val gapB = u * 0.4f; val bx = feedRect.centerX() - (bw * todRects.size + gapB * (todRects.size - 1)) / 2
+        todRects.forEachIndexed { i, r -> r.set(bx + i * (bw + gapB), feedRect.bottom - u * 4.2f, bx + i * (bw + gapB) + bw, feedRect.bottom - u * 2.4f) }
         for (j in 0..MESH_ROWS) for (i in 0..MESH_COLS) {
             val o = lens(2f * i / MESH_COLS - 1f, 2f * j / MESH_ROWS - 1f)
             val k = (j * (MESH_COLS + 1) + i) * 2
@@ -138,6 +141,8 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
             meshVerts[k + 1] = feedRect.centerY() + o[1] * feedRect.height() / 2
         }
         val rad = hypot(feedRect.width(), feedRect.height()) / 2
+        irPaint.shader = RadialGradient(feedRect.centerX(), feedRect.centerY(), rad * 0.8f,
+            intArrayOf(0x38FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
         vignette.shader = RadialGradient(feedRect.centerX(), feedRect.centerY(), rad,
             intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
     }
@@ -160,11 +165,6 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         return floatArrayOf(ou / ro * r, ov / ro * r)
     }
 
-    private fun cycleTime() {
-        tod = TimeOfDay.values()[(tod.ordinal + 1) % TimeOfDay.values().size]
-        staticUntil = SystemClock.uptimeMillis() + 260
-    }
-
     private fun switchTo(index: Int) {
         current = (index + feeds.size) % feeds.size
         staticUntil = SystemClock.uptimeMillis() + 260
@@ -182,11 +182,14 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
                 if (hypot(e.x - downX, e.y - downY) > width * 0.04f) return true
                 val held = e.eventTime - downAt >= 600
                 when {
-                    timeRect.contains(e.x, e.y) && timeRect.contains(downX, downY) -> cycleTime()
                     backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
                     e.x < width * EDGE -> switchTo(current - 1)
                     e.x > width * (1 - EDGE) -> switchTo(current + 1)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
+                    showLayers && todRects.any { it.contains(e.x, e.y) } -> {
+                        val t = TimeOfDay.values()[todRects.indexOfFirst { it.contains(e.x, e.y) }]
+                        if (t != tod) { tod = t; staticUntil = SystemClock.uptimeMillis() + 260 }
+                    }
                     showLayers && feedRect.contains(e.x, e.y) -> {
                         val cam = feeds[current].cam
                         val n = unlens(e.x, e.y)
@@ -225,12 +228,14 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         canvas.save()
         canvas.clipRect(feedRect)
         canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
+        if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
         canvas.drawRect(feedRect, vignette)
         canvas.restore()
 
         drawMonitorEffects(canvas, now)
         drawHud(canvas, cam, now)
         drawCameraStrip(canvas, now)
+        if (showLayers) drawTimeButtons(canvas)
         postInvalidateOnAnimation()
     }
 
@@ -291,7 +296,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         canvas.drawRect(feedRect, scanPaint)
         // Faint rolling grain, and a burst of static right after switching feeds.
         val burst = now < staticUntil
-        noisePaint.alpha = if (burst) 235 else 14
+        noisePaint.alpha = if (burst) 235 else if (tod == TimeOfDay.NIGHT) 40 else 14
         val m = Matrix().apply {
             setRectToRect(RectF(0f, 0f, noise.width.toFloat(), noise.height.toFloat()), feedRect, Matrix.ScaleToFit.FILL)
             preTranslate(-rnd.nextInt(40).toFloat(), -rnd.nextInt(30).toFloat()); preScale(1.3f, 1.3f)
@@ -308,10 +313,23 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         hud.textAlign = Paint.Align.RIGHT
         canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
-        canvas.drawText("${tod.label} >", feedRect.right - u, feedRect.top + u * 3.3f, hud)
+        canvas.drawText(if (tod == TimeOfDay.NIGHT) "IR  ${tod.label}" else tod.label, feedRect.right - u, feedRect.top + u * 3.3f, hud)
         if (now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
         if (sim.motionIn(cam)) canvas.drawText("MOTION", feedRect.right - u, feedRect.bottom - u * 0.8f, hud)
         hud.clearShadowLayer()
+    }
+
+    private fun drawTimeButtons(canvas: Canvas) {
+        val u = feedRect.height() / 28f
+        hud.textSize = u * 0.8f; hud.textAlign = Paint.Align.CENTER
+        todRects.forEachIndexed { i, r ->
+            val on = TimeOfDay.values()[i] == tod
+            fill.color = if (on) 0xCCE8E6F0.toInt() else 0x99141226.toInt(); canvas.drawRoundRect(r, u * 0.3f, u * 0.3f, fill)
+            stroke.color = 0xFFE8E6F0.toInt(); stroke.strokeWidth = u * 0.08f; canvas.drawRoundRect(r, u * 0.3f, u * 0.3f, stroke)
+            hud.color = if (on) 0xFF14122A.toInt() else 0xFFE8E6F0.toInt()
+            canvas.drawText(TimeOfDay.values()[i].label, r.centerX(), r.centerY() + u * 0.28f, hud)
+        }
+        hud.color = 0xFFE8E6F0.toInt()
     }
 
     /** Edge chevrons for previous / next, and one lamp per camera that blinks on motion. */
@@ -358,7 +376,7 @@ enum class TimeOfDay(val label: String, val suffix: String, val hour: Int, sat: 
     MORNING("MORNING", "_morning", 7, 0.95f, floatArrayOf(1.12f, 1.05f, 0.97f), floatArrayOf(12f, 6f, 4f)),
     DAY("DAY", "_day", 13, 1.12f, floatArrayOf(1.20f, 1.18f, 1.00f), floatArrayOf(6f, 6f, 0f)),
     EVENING("EVENING", "", 19, 1f, floatArrayOf(1f, 1f, 1f), floatArrayOf(0f, 0f, 0f)),
-    NIGHT("NIGHT", "_night", 1, 0.45f, floatArrayOf(0.40f, 0.50f, 0.80f), floatArrayOf(-2f, 0f, 14f));
+    NIGHT("NIGHT", "_night", 1, 0f, floatArrayOf(0.95f, 1.10f, 1.00f), floatArrayOf(0f, 0f, 0f));
 
     /** Tints actors to match the plate's lighting; null leaves them as drawn. */
     val filter: ColorMatrixColorFilter? = if (suffix.isEmpty()) null else ColorMatrixColorFilter(ColorMatrix().apply {

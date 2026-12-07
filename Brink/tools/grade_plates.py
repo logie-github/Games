@@ -7,7 +7,9 @@ camNN_*_morning.webp, _day.webp and _night.webp beside them. A colour matrix alo
 the overcast purple sky in every variant, so the sky is found first (bluish pixels connected
 to the top edge, or the large patch seen through the porch opening) and replaced with a
 gradient that keeps the plate's own cloud texture; the rest of the plate is then graded.
-Lit windows and the lantern keep their glow at night. Needs numpy, scipy and Pillow.
+Night is an infrared camera image: monochrome with a faint green cast, foliage and walls
+reflecting brightly, a near-black sky, and lit windows and the lantern blown out to white.
+Needs numpy, scipy and Pillow.
 """
 import sys
 from pathlib import Path
@@ -21,7 +23,7 @@ FEEDS = Path(__file__).resolve().parent.parent / "app/src/main/assets/feeds"
 TOD = {
     "morning": (0.95, (1.12, 1.05, 0.97), (12, 6, 4),   (140, 165, 215), (250, 195, 150), 0.55),
     "day":     (1.12, (1.20, 1.18, 1.00), (6, 6, 0),    (70, 135, 225),  (175, 210, 242), 0.9),
-    "night":   (0.30, (0.30, 0.40, 0.70), (-4, -2, 10), (4, 6, 22),      (20, 26, 52),    0.25),
+    "night":   (0.00, (0.92, 1.05, 0.96), (0, 0, 0),    (6, 8, 7),       (38, 44, 40),    0.30),
 }
 
 def sky_mask(a, porch):
@@ -46,6 +48,9 @@ def grade(a, name, sky, rng):
     sat, sc, off, top, hor, cloud = TOD[name]
     f = a.astype(float)
     l = (0.213 * f[..., 0] + 0.715 * f[..., 1] + 0.072 * f[..., 2])[..., None]
+    if name == "night":   # infrared: green reflects strongly, blue barely
+        l = (0.25 * f[..., 0] + 0.60 * f[..., 1] + 0.15 * f[..., 2])[..., None]
+        l = 255 * (l / 255) ** 0.8
     out = np.clip((l + (f - l) * sat) * np.array(sc) + np.array(off), 0, 255)
     if sky.max() > 0.05:
         ys = np.nonzero(sky > 0.5)[0]; y0, y1 = ys.min(), max(ys.max(), ys.min() + 1)
@@ -54,16 +59,12 @@ def grade(a, name, sky, rng):
         sl = l[..., 0]; core = sky > 0.5
         tex = (sl - np.median(sl[core])) / (sl[core].std() + 1e-6)
         new = np.clip(grad + tex[..., None] * 14 * cloud * (1.6 if name != "night" else 1.0), 0, 255)
-        if name == "night":
-            stars = (rng.random(sl.shape) > 0.9985) & (sky > 0.9)
-            stars = ndi.binary_dilation(stars, iterations=1)
-            new[stars] = [210, 220, 255]
         out = out * (1 - sky[..., None]) + new * sky[..., None]
     if name == "night":
         em = emissive(a) & (sky < 0.2)
         glow = ndi.gaussian_filter(em.astype(float), 6)[..., None] * 0.35
-        out = np.where(em[..., None], f, out)
-        out = np.clip(out + glow * np.array([255, 220, 140]), 0, 255)
+        out = np.where(em[..., None], np.array([250, 255, 250]), out)
+        out = np.clip(out + glow * np.array([230, 255, 230]), 0, 255)
     return Image.fromarray(out.astype(np.uint8))
 
 def main(feeds=FEEDS):
