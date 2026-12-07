@@ -23,6 +23,12 @@ object RoomArtCatalog {
         RoomArt("kids_skate", "Skateboard and plaid bed", RoomKind.KIDS),
         RoomArt("kids_desk", "Single bed and study desk", RoomKind.KIDS),
         RoomArt("kids_iron_frame", "Iron frame bed and laundry basket", RoomKind.KIDS),
+        RoomArt("kids_train", "Wooden train set", RoomKind.KIDS),
+        RoomArt("kids_toddler_bed", "Toddler bed with rail", RoomKind.KIDS),
+        RoomArt("kids_twin_beds", "Twin beds", RoomKind.KIDS),
+        RoomArt("kids_baseball", "Baseball glove and desk", RoomKind.KIDS),
+        RoomArt("kids_cards", "Trading cards on the floor", RoomKind.KIDS),
+        RoomArt("kids_crayons", "Crayon desk and diorama", RoomKind.KIDS),
     )
 
     fun of(kind: RoomKind) = all.filter { it.kind == kind }
