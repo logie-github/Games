@@ -3,9 +3,9 @@ package com.logie.brink.engine
 import kotlin.random.Random
 
 /** How a room looks: untouched, turned over, or bloodstained. */
-/** A painted view of one kind of room, used when a house is explored. [file] is under assets/house_rooms. */
 enum class RoomState { TIDY, RANSACKED, BLOODY }
 
+/** A painted view of one kind of room, used when a house is explored. [file] is under assets/house_rooms. */
 class RoomArt(val id: String, val label: String, val kind: RoomKind, val condition: RoomState = RoomState.TIDY) {
     val ransacked get() = condition == RoomState.RANSACKED
     val bloody get() = condition == RoomState.BLOODY
