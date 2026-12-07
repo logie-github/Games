@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.media.MediaPlayer
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Game
@@ -49,7 +51,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         onRoomChanged(walk.room.id)
         items.clear()
         // An arrow on each screen edge that has a doorway; several on one edge are spread along it.
-        val bw = u * 2.4f; val edge = u * 0.9f; val gap = u * 1.1f
+        val bw = u * 1.5f; val edge = u * 0.9f; val gap = u * 1.6f
         for (side in Side.values()) {
             val exits = walk.room.exits(side)
             val across = side == Side.UP || side == Side.DOWN
@@ -71,11 +73,48 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         invalidate()
     }
 
-    private fun go(r: Room) { if (walk.enter(r)) layout() }
+    private fun go(r: Room) = transition { walk.enter(r) }
+
+    // ---- room change: fade to black, swap the room at full black, fade back in, with footsteps ----
+    private var fadeStart = 0L
+    private var swap: (() -> Boolean)? = null
+    private val fading get() = fadeStart != 0L
+    private var steps: MediaPlayer? = null
+
+    private fun transition(change: () -> Boolean) {
+        if (fading) return
+        swap = change; fadeStart = SystemClock.uptimeMillis(); pressed = null
+        steps?.release()
+        steps = try {
+            MediaPlayer().apply {
+                context.assets.openFd("sfx/walk.mp3").use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                setOnPreparedListener { it.start() }
+                setOnCompletionListener { it.release(); if (steps === it) steps = null }
+                prepareAsync()
+            }
+        } catch (e: Exception) { null }
+        invalidate()
+    }
+
+    /** Black level (0..1) of the fade right now; swaps the room once the screen is fully black. */
+    private fun fadeLevel(): Float {
+        if (!fading) return 0f
+        val t = (SystemClock.uptimeMillis() - fadeStart).toFloat()
+        if (t >= FADE_OUT) swap?.let { swap = null; if (it()) layout() }
+        return when {
+            t < FADE_OUT -> t / FADE_OUT
+            t < FADE_OUT + FADE_HOLD -> 1f
+            t < FADE_OUT + FADE_HOLD + FADE_IN -> 1f - (t - FADE_OUT - FADE_HOLD) / FADE_IN
+            else -> { fadeStart = 0L; 0f }
+        }
+    }
+
+    override fun onDetachedFromWindow() { steps?.release(); steps = null; super.onDetachedFromWindow() }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (fading) return true
                 downX = e.x; downY = e.y
                 pressed = items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
                     ?: backRect.takeIf { walk.canGoBack && it.contains(e.x, e.y) }
@@ -91,7 +130,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                 if (p == null || hypot(e.x - downX, e.y - downY) > u * 1.5f || !p.contains(e.x, e.y)) return true
                 if (p === menuRect) onOpenMenu()
                 else if (p === camRect) onOpenCameras()
-                else if (p === backRect) { if (walk.back()) layout() }
+                else if (p === backRect) transition { walk.back() }
                 else items.firstOrNull { it.rect === p }?.action?.invoke()
             }
         }
@@ -117,7 +156,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             arrow.moveTo(cx - dx * a * 0.6f - dy * a, cy - dy * a * 0.6f - dx * a)
             arrow.lineTo(cx + dx * a * 0.6f, cy + dy * a * 0.6f)
             arrow.lineTo(cx - dx * a * 0.6f + dy * a, cy - dy * a * 0.6f + dx * a)
-            stroke.color = FG; stroke.strokeWidth = u * 0.18f
+            stroke.color = FG; stroke.strokeWidth = u * 0.13f
             canvas.drawPath(arrow, stroke)
             stroke.strokeWidth = u * 0.05f
             // The room it leads to, beside the button on the screen's inner side.
@@ -143,6 +182,10 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         text.color = if (!walk.canGoBack) FAINT else if (pressed === backRect) FG else DIM
         canvas.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
         text.clearShadowLayer()
+
+        val black = fadeLevel()
+        if (black > 0f) { fill.color = Color.argb((black * 255).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill) }
+        if (fading) postInvalidateOnAnimation()
     }
 
     /** A translucent button, so the room shows through. */
@@ -152,6 +195,9 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     }
 
     private companion object {
+        const val FADE_OUT = 220f   // milliseconds
+        const val FADE_HOLD = 120f
+        const val FADE_IN = 300f
         const val BG = 0xFF0B0A10.toInt()
         const val FG = 0xFFE8E6F0.toInt()
         const val DIM = 0xFF9A96B0.toInt()

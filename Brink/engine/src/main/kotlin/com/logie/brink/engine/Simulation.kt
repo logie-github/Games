@@ -49,7 +49,14 @@ class Simulation(
     /** Shambling speed in metres per second. */
     var speed = 0.6f
 
-    private fun pickModel() = models[rnd.nextInt(models.size)]
+    /** People are individuals: when set, a new actor takes a model nobody present is using (while any is left). */
+    var uniqueModels = false
+
+    private fun pickModel(): ActorModel {
+        val free = if (uniqueModels) models.filter { m -> actors.none { it.model === m } } else emptyList()
+        val from = free.ifEmpty { models }
+        return from[rnd.nextInt(from.size)]
+    }
 
     /** Body height in area units at [p]: metres, or plate pixels for single-feed areas. */
     private fun bodyUnits(area: Area, p: Vec2): Float {

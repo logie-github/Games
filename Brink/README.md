@@ -79,7 +79,8 @@ without a shot of their own get a dark background. Over it:
   labelled with the room it leads to (`House.kt` lists each doorway with its side: the game
   room's right arrow and the kitchen's down arrow lead to the living room; the living room has
   the kitchen up, the game room down, workshop / bathroom / office on the left and bedroom /
-  laundry on the right);
+  laundry on the right); changing room fades to black and back in with footsteps
+  (`assets/sfx/walk.mp3`);
 - **< Back** in the bottom-left, returning to the room the player came from;
 - **CAMERAS** in the bottom-right, which opens the security-camera monitor from any room;
 - **STATUS** in the top-right.

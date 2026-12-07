@@ -52,7 +52,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** Zombies roam outside; only humans are inside. */
     private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
     private val sim = Simulation(world, sprites.models).apply {
-        if (interior) { speed = 1.1f; val r = Random(); world.areas.forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
+        if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); world.areas.forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
         else repeat(ZOMBIES) { spawnAnywhere() }
     }
     private val rnd = Random()
