@@ -94,7 +94,7 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
     // Schematic floor plan: room id -> centre on the design grid.
     private val plan = mapOf(
         "kitchen" to (330f to 470f), "game" to (330f to 690f), "living" to (640f to 580f),
-        "office" to (520f to 880f), "spare" to (760f to 960f), "bathroom" to (790f to 780f),
+        "office" to (520f to 880f), "workshop" to (760f to 960f), "bathroom" to (790f to 780f),
         "laundry" to (900f to 485f), "bedroom" to (1090f to 600f), "master_bath" to (1250f to 485f),
         "closet" to (1250f to 780f),
     )

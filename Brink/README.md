@@ -77,13 +77,13 @@ came from. Rooms and doorways live in `engine/.../House.kt`:
 
 | Room | Enters |
 |---|---|
-| Living Room | Office, Spare, Kitchen, Game Room, Bedroom, Bathroom, Laundry |
-| Office | Living Room, Spare, Bathroom (+ Security Cameras) |
-| Spare | Living Room, Office, Bathroom |
-| Kitchen | Living Room |
+| Living Room | Office, Workshop, Kitchen, Game Room, Bedroom, Bathroom, Laundry |
+| Office | Living Room, Workshop, Bathroom (+ Security Cameras) |
+| Workshop | Living Room, Office, Bathroom |
+| Kitchen | Living Room (+ Look Around) |
 | Game Room | Living Room |
 | Bedroom | Living Room, Master Bath, Laundry, Closet |
-| Bathroom | Living Room, Office, Spare |
+| Bathroom | Living Room, Office, Workshop |
 | Master Bath | Bedroom |
 | Laundry | Living Room, Bedroom |
 | Closet | Bedroom |
@@ -91,6 +91,25 @@ came from. Rooms and doorways live in `engine/.../House.kt`:
 The camera monitor is opened from the Office; **Back** in its bottom-left (or the system
 back gesture) returns to the base. The property keeps simulating while the monitor is
 closed (up to 3 minutes of catch-up).
+
+## Room views
+
+Five rooms have a shot of their own (`assets/rooms/<id>.webp`): Kitchen, Living Room, Office
+(the computer room), Game Room and Workshop (formerly Spare). In the base menu those rooms
+get a **Look Around** row, which opens the same `FeedView` pointed at `assets/rooms`: no
+lens, no monitor effects, no infrared. Edges switch rooms, **< Back** returns to the base.
+
+Each room is an area of its own (plate pixels) with walkable floor polygons and holes for
+furniture, authored in `tools/rooms.py` and built into `rooms/world.json` by
+`tools/build_rooms.py` (`--check OUT.png` draws the floor over the plates). The kitchen shot
+is a close-up of the island, so only a strip of floor at its right edge is walkable. Hold in
+the middle of a room to show the walkable floor; tapping it walks a test zombie there.
+
+`tools/grade_rooms.py` bakes the other times of day from the evening plate (lamps on, dusk
+in the windows): `_morning` and `_day` (lamps off, bright windows), `_night` (lights off,
+dark windows) and `_nightlight` (night with the room's light on, warm glow around each
+source). The debug buttons in the layer overlay list all five for rooms; `NIGHT + LIGHT` is
+the extra one. Actors are tinted to match.
 
 ## Status screen
 
@@ -135,6 +154,9 @@ tools/ground.py         shared ground-plane calibration of the front feeds
 tools/build_scenes.py   -> app/src/main/assets/feeds/world.json (+ GrabCut edge snapping)
 tools/mdl.py            ASCII NWN .mdl reader, animation, software renderer
 tools/render_models.py  contact sheet of models
+tools/rooms.py          hand-authored room data (walk polygons, windows, lamps)
+tools/build_rooms.py    -> app/src/main/assets/rooms/world.json
+tools/grade_rooms.py    -> rooms/<id>_morning|day|night|nightlight.webp
 tools/bake_zombies.py   -> app/src/main/assets/zombies/*.png sprite atlases
 tools/preview_feeds.py  composites zombies into the plates with the app's exact rules
 engine/                 pure-Kotlin scene, nav grid, simulation (unit-tested on the JVM)

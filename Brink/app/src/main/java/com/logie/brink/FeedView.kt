@@ -42,10 +42,15 @@ import kotlin.math.sqrt
  *   3. after each actor, every foreground cut-out that actor is standing behind,
  *      repainted from the plate itself through a BitmapShader.
  */
-class FeedView(context: Context, private val onBack: () -> Unit) : View(context) {
-    private val world = World.parse(context.assets.open("feeds/world.json").bufferedReader().use { it.readText() })
+class FeedView(context: Context, private val set: String = "feeds", private val onBack: () -> Unit) : View(context) {
+    /** Room views (assets/rooms) are plain interior shots: no lens, no monitor effects, no infrared. */
+    private val interior = set == "rooms"
+    private val lensK = if (interior) 0f else LENS_K
+    private val lensNorm = 1f - lensK * 1.3f
+    private val times = TimeOfDay.values().filter { interior || it != TimeOfDay.NIGHTLIGHT }
+    private val world = World.parse(context.assets.open("$set/world.json").bufferedReader().use { it.readText() })
     private val sprites = ZombieSprites(context.assets)
-    private val sim = Simulation(world, sprites.models).apply { repeat(ZOMBIES) { spawnAnywhere() } }
+    private val sim = Simulation(world, sprites.models).apply { repeat(if (interior) 0 else ZOMBIES) { spawnAnywhere() } }
     private val rnd = Random()
 
     /**
@@ -68,8 +73,8 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         fun load(tod: TimeOfDay): Bitmap {
             plate?.let { if (plateTod == tod) return it }
             val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inScaled = false }
-            val name = cam.image.substringBeforeLast('.') + tod.suffix + (if (tod.suffix.isEmpty()) ".png" else ".webp")
-            val bmp = context.assets.open("feeds/$name").use { BitmapFactory.decodeStream(it, null, opts)!! }
+            val name = if (tod.suffix.isEmpty()) cam.image else cam.image.substringBeforeLast('.') + tod.suffix + ".webp"
+            val bmp = context.assets.open("$set/$name").use { BitmapFactory.decodeStream(it, null, opts)!! }
             plate = bmp; plateTod = tod
             platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
             return bmp
@@ -81,7 +86,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private val feeds = world.cameras.map { Feed(it) }
     private var tod = TimeOfDay.EVENING
 
-    private var current = 2            // start on the porch feed
+    private var current = if (interior) 0 else 2            // exterior starts on the porch feed
     private var showLayers = false
     private var puppet: Actor? = null  // tap-to-walk test figure, layers mode only
     private var lastFrame = 0L
@@ -91,7 +96,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     /** Touch area of the "Back" label in the bottom-left; takes priority over the edge tap. */
     private val backRect = RectF()
     /** Debug time-of-day buttons, shown with the layer overlay. */
-    private val todRects = TimeOfDay.values().map { RectF() }
+    private val todRects = times.map { RectF() }
     private val irPaint = Paint()
     /** The composited frame, drawn into at plate resolution and then bent through the lens mesh. */
     private var scene: Bitmap? = null
@@ -132,7 +137,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         feedRect.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
         val u = feedRect.height() / 28f
         backRect.set(0f, feedRect.bottom - u * 3f, feedRect.left + u * 6f, h.toFloat())
-        val bw = u * 5.4f; val gapB = u * 0.4f; val bx = feedRect.centerX() - (bw * todRects.size + gapB * (todRects.size - 1)) / 2
+        val bw = u * (if (times.size > 4) 6.4f else 5.4f); val gapB = u * 0.4f; val bx = feedRect.centerX() - (bw * todRects.size + gapB * (todRects.size - 1)) / 2
         todRects.forEachIndexed { i, r -> r.set(bx + i * (bw + gapB), feedRect.bottom - u * 4.2f, bx + i * (bw + gapB) + bw, feedRect.bottom - u * 2.4f) }
         for (j in 0..MESH_ROWS) for (i in 0..MESH_COLS) {
             val o = lens(2f * i / MESH_COLS - 1f, 2f * j / MESH_ROWS - 1f)
@@ -149,7 +154,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
 
     /** Fisheye: maps a point of the flat frame (-1..1 each way) to where the lens puts it. */
     private fun lens(u: Float, v: Float): FloatArray {
-        val h = (1f - LENS_K * (u * u + v * v)) / LENS_NORM
+        val h = (1f - lensK * (u * u + v * v)) / lensNorm
         return floatArrayOf(u * h, v * h)
     }
 
@@ -160,9 +165,15 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         val ro = sqrt(ou * ou + ov * ov)
         if (ro < 1e-4f) return floatArrayOf(ou, ov)
         var lo = 0f; var hi = 1.45f          // r * (1 - K r^2) / (1 - K) rises monotonically over this range
-        repeat(24) { val m = (lo + hi) / 2; if (m * (1f - LENS_K * m * m) / LENS_NORM < ro) lo = m else hi = m }
+        repeat(24) { val m = (lo + hi) / 2; if (m * (1f - lensK * m * m) / lensNorm < ro) lo = m else hi = m }
         val r = (lo + hi) / 2
         return floatArrayOf(ou / ro * r, ov / ro * r)
+    }
+
+    /** Shows the feed with this camera id (a room, in the room views). */
+    fun select(id: String) {
+        val i = feeds.indexOfFirst { it.cam.id == id }
+        if (i >= 0 && i != current) { current = i; staticUntil = 0L }
     }
 
     private fun switchTo(index: Int) {
@@ -187,7 +198,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
                     e.x > width * (1 - EDGE) -> switchTo(current + 1)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && todRects.any { it.contains(e.x, e.y) } -> {
-                        val t = TimeOfDay.values()[todRects.indexOfFirst { it.contains(e.x, e.y) }]
+                        val t = times[todRects.indexOfFirst { it.contains(e.x, e.y) }]
                         if (t != tod) { tod = t; staticUntil = SystemClock.uptimeMillis() + 260 }
                     }
                     showLayers && feedRect.contains(e.x, e.y) -> {
@@ -228,18 +239,20 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         canvas.save()
         canvas.clipRect(feedRect)
         canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
-        if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
-        canvas.drawRect(feedRect, vignette)
+        if (!interior) {
+            if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
+            canvas.drawRect(feedRect, vignette)
+        }
         canvas.restore()
 
-        drawMonitorEffects(canvas, now)
+        if (!interior) drawMonitorEffects(canvas, now)
         drawHud(canvas, cam, now)
         drawCameraStrip(canvas, now)
         if (showLayers) drawTimeButtons(canvas)
         postInvalidateOnAnimation()
     }
 
-    private val spritePaints = TimeOfDay.values().map { Paint().apply { isFilterBitmap = false; colorFilter = it.filter } }
+    private val spritePaints = TimeOfDay.values().map { Paint().apply { isFilterBitmap = false; colorFilter = if (interior) it.indoorFilter else it.filter } }
     private fun spritePaint() = spritePaints[tod.ordinal]
 
     private fun drawActor(canvas: Canvas, feed: Feed, s: Sighting) {
@@ -307,14 +320,14 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
     private fun drawHud(canvas: Canvas, cam: Camera, now: Long) {
         val u = feedRect.height() / 28f
         hud.textSize = u; hud.textAlign = Paint.Align.LEFT; hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
-        canvas.drawText("CAM %02d  %s".format(current + 1, cam.name), feedRect.left + u, feedRect.top + u * 1.6f, hud)
+        canvas.drawText(if (interior) cam.name else "CAM %02d  %s".format(current + 1, cam.name), feedRect.left + u, feedRect.top + u * 1.6f, hud)
         clockTime.timeInMillis = System.currentTimeMillis(); clockTime.set(Calendar.HOUR_OF_DAY, tod.hour)
         canvas.drawText(clock.format(clockTime.time), feedRect.left + u, feedRect.top + u * 2.9f, hud)
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         hud.textAlign = Paint.Align.RIGHT
-        canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
-        canvas.drawText(if (tod == TimeOfDay.NIGHT) "IR  ${tod.label}" else tod.label, feedRect.right - u, feedRect.top + u * 3.3f, hud)
-        if (now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
+        if (!interior) canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
+        canvas.drawText(if (tod == TimeOfDay.NIGHT && !interior) "IR  ${tod.label}" else tod.label, feedRect.right - u, feedRect.top + u * (if (interior) 1.6f else 3.3f), hud)
+        if (!interior && now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
         if (sim.motionIn(cam)) canvas.drawText("MOTION", feedRect.right - u, feedRect.bottom - u * 0.8f, hud)
         hud.clearShadowLayer()
     }
@@ -323,11 +336,11 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         val u = feedRect.height() / 28f
         hud.textSize = u * 0.8f; hud.textAlign = Paint.Align.CENTER
         todRects.forEachIndexed { i, r ->
-            val on = TimeOfDay.values()[i] == tod
+            val on = times[i] == tod
             fill.color = if (on) 0xCCE8E6F0.toInt() else 0x99141226.toInt(); canvas.drawRoundRect(r, u * 0.3f, u * 0.3f, fill)
             stroke.color = 0xFFE8E6F0.toInt(); stroke.strokeWidth = u * 0.08f; canvas.drawRoundRect(r, u * 0.3f, u * 0.3f, stroke)
             hud.color = if (on) 0xFF14122A.toInt() else 0xFFE8E6F0.toInt()
-            canvas.drawText(TimeOfDay.values()[i].label, r.centerX(), r.centerY() + u * 0.28f, hud)
+            canvas.drawText(times[i].label, r.centerX(), r.centerY() + u * 0.28f, hud)
         }
         hud.color = 0xFFE8E6F0.toInt()
     }
@@ -357,8 +370,6 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         const val EDGE = 0.10f
         /** Fisheye strength: how far the corners are pulled in relative to the edge midpoints. */
         const val LENS_K = 0.15f
-        /** Overscan: edge midpoints land slightly outside the frame so the corners lose less. */
-        const val LENS_NORM = 1f - LENS_K * 1.3f
         const val MESH_COLS = 24
         const val MESH_ROWS = 18
         const val ZOMBIES = 8
@@ -378,15 +389,23 @@ enum class TimeOfDay(val label: String, val suffix: String, val hour: Int, sat: 
     MORNING("MORNING", "_morning", 7, 0.95f, floatArrayOf(1.12f, 1.05f, 0.97f), floatArrayOf(12f, 6f, 4f)),
     DAY("DAY", "_day", 13, 1.12f, floatArrayOf(1.20f, 1.18f, 1.00f), floatArrayOf(6f, 6f, 0f)),
     EVENING("EVENING", "", 19, 1f, floatArrayOf(1f, 1f, 1f), floatArrayOf(0f, 0f, 0f)),
-    NIGHT("NIGHT", "_night", 1, 0f, floatArrayOf(1.0f, 1.0f, 1.0f), floatArrayOf(0f, 0f, 0f));
+    NIGHT("NIGHT", "_night", 1, 0f, floatArrayOf(1.0f, 1.0f, 1.0f), floatArrayOf(0f, 0f, 0f)),
+    /** Rooms only: night with the room's light on. */
+    NIGHTLIGHT("NIGHT + LIGHT", "_nightlight", 22, 0.9f, floatArrayOf(0.85f, 0.74f, 0.58f), floatArrayOf(0f, 0f, 0f));
 
     /** Tints actors to match the plate's lighting; null leaves them as drawn. */
-    val filter: ColorMatrixColorFilter? = if (suffix.isEmpty()) null else ColorMatrixColorFilter(ColorMatrix().apply {
-        setSaturation(sat)
-        postConcat(ColorMatrix(floatArrayOf(
-            scale[0], 0f, 0f, 0f, offset[0],
-            0f, scale[1], 0f, 0f, offset[1],
-            0f, 0f, scale[2], 0f, offset[2],
-            0f, 0f, 0f, 1f, 0f)))
-    })
+    val filter: ColorMatrixColorFilter? = if (suffix.isEmpty()) null else matrix(sat, scale, offset)
+
+    /** The same for actors indoors, where night is dark blue rather than infrared. */
+    val indoorFilter: ColorMatrixColorFilter? =
+        if (suffix == "_night") matrix(0.8f, floatArrayOf(0.30f, 0.36f, 0.58f), floatArrayOf(0f, 0f, 6f)) else filter
 }
+
+private fun matrix(sat: Float, scale: FloatArray, offset: FloatArray) = ColorMatrixColorFilter(ColorMatrix().apply {
+    setSaturation(sat)
+    postConcat(ColorMatrix(floatArrayOf(
+        scale[0], 0f, 0f, 0f, offset[0],
+        0f, scale[1], 0f, 0f, offset[1],
+        0f, 0f, scale[2], 0f, offset[2],
+        0f, 0f, 0f, 1f, 0f)))
+})

@@ -11,6 +11,7 @@ import android.view.WindowManager
 
 class MainActivity : Activity() {
     private lateinit var feed: FeedView
+    private lateinit var rooms: FeedView
     private lateinit var base: BaseView
     private lateinit var status: StatusView
     private val game = Game()
@@ -20,8 +21,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         feed = FeedView(this) { show(base) }
+        rooms = FeedView(this, "rooms") { show(base) }
         status = StatusView(this, game) { show(base) }
-        base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) })
+        base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) },
+            onLookAround = { rooms.select(it); show(rooms) })
         show(base)
     }
 
@@ -33,7 +36,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (feed.isShown || status.isShown) show(base) else super.onBackPressed()
+        if (feed.isShown || rooms.isShown || status.isShown) show(base) else super.onBackPressed()
     }
 
     /** Background track, looped while the app is in the foreground. */

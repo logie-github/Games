@@ -16,7 +16,8 @@ import kotlin.math.min
  * The base menu: the room the player is in and a row for each room that can be entered
  * from it. "Back" in the bottom-left returns to the room the player came from.
  */
-class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit) : View(context) {
+class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit,
+               private val onLookAround: (roomId: String) -> Unit = {}) : View(context) {
     private val walk = game.walk
 
     private class Item(val label: String, val rect: RectF, val action: () -> Unit)
@@ -41,6 +42,8 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         items.clear()
         val entries = ArrayList<Pair<String, () -> Unit>>()
         for (r in walk.room.doors) entries.add(r.name to { go(r) })
+        // Rooms that have a shot of their own can be looked around.
+        if (walk.room.id in LOOKABLE) entries.add("Look Around" to { onLookAround(walk.room.id) })
         // The camera monitor lives in the office.
         if (walk.room.id == "office") entries.add("Security Cameras" to onOpenCameras)
 
@@ -117,6 +120,8 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     }
 
     private companion object {
+        /** Rooms with a plate in assets/rooms. */
+        val LOOKABLE = setOf("kitchen", "living", "office", "game", "workshop")
         const val BG = 0xFF0B0A10.toInt()
         const val FG = 0xFFE8E6F0.toInt()
         const val DIM = 0xFF9A96B0.toInt()

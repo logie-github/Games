@@ -10,13 +10,13 @@ class HouseTest {
     private fun doors(id: String) = house.room(id).doors.map { it.id }.toSet()
 
     @Test fun doorwaysMatchTheFloorPlan() {
-        assertEquals(setOf("office", "spare", "kitchen", "game", "bedroom", "bathroom", "laundry"), doors("living"))
-        assertEquals(setOf("living", "spare", "bathroom"), doors("office"))
-        assertEquals(setOf("living", "office", "bathroom"), doors("spare"))
+        assertEquals(setOf("office", "workshop", "kitchen", "game", "bedroom", "bathroom", "laundry"), doors("living"))
+        assertEquals(setOf("living", "workshop", "bathroom"), doors("office"))
+        assertEquals(setOf("living", "office", "bathroom"), doors("workshop"))
         assertEquals(setOf("living"), doors("kitchen"))
         assertEquals(setOf("living"), doors("game"))
         assertEquals(setOf("living", "master_bath", "laundry", "closet"), doors("bedroom"))
-        assertEquals(setOf("living", "office", "spare"), doors("bathroom"))
+        assertEquals(setOf("living", "office", "workshop"), doors("bathroom"))
         assertEquals(setOf("bedroom"), doors("master_bath"))
         assertEquals(setOf("living", "bedroom"), doors("laundry"))
         assertEquals(setOf("bedroom"), doors("closet"))
