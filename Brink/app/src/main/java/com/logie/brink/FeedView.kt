@@ -149,7 +149,7 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
 
     /** Fisheye: maps a point of the flat frame (-1..1 each way) to where the lens puts it. */
     private fun lens(u: Float, v: Float): FloatArray {
-        val h = (1f - LENS_K * (u * u + v * v)) / (1f - LENS_K)
+        val h = (1f - LENS_K * (u * u + v * v)) / LENS_NORM
         return floatArrayOf(u * h, v * h)
     }
 
@@ -159,8 +159,8 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         val ov = (y - feedRect.centerY()) / (feedRect.height() / 2)
         val ro = sqrt(ou * ou + ov * ov)
         if (ro < 1e-4f) return floatArrayOf(ou, ov)
-        var lo = 0f; var hi = 1.5f           // r * (1 - K r^2) / (1 - K) rises monotonically over this range
-        repeat(24) { val m = (lo + hi) / 2; if (m * (1f - LENS_K * m * m) / (1f - LENS_K) < ro) lo = m else hi = m }
+        var lo = 0f; var hi = 1.45f          // r * (1 - K r^2) / (1 - K) rises monotonically over this range
+        repeat(24) { val m = (lo + hi) / 2; if (m * (1f - LENS_K * m * m) / LENS_NORM < ro) lo = m else hi = m }
         val r = (lo + hi) / 2
         return floatArrayOf(ou / ro * r, ov / ro * r)
     }
@@ -356,7 +356,9 @@ class FeedView(context: Context, private val onBack: () -> Unit) : View(context)
         /** Fraction of the screen width at each side that switches cameras. */
         const val EDGE = 0.10f
         /** Fisheye strength: how far the corners are pulled in relative to the edge midpoints. */
-        const val LENS_K = 0.10f
+        const val LENS_K = 0.15f
+        /** Overscan: edge midpoints land slightly outside the frame so the corners lose less. */
+        const val LENS_NORM = 1f - LENS_K * 1.3f
         const val MESH_COLS = 24
         const val MESH_ROWS = 18
         const val ZOMBIES = 8
@@ -376,7 +378,7 @@ enum class TimeOfDay(val label: String, val suffix: String, val hour: Int, sat: 
     MORNING("MORNING", "_morning", 7, 0.95f, floatArrayOf(1.12f, 1.05f, 0.97f), floatArrayOf(12f, 6f, 4f)),
     DAY("DAY", "_day", 13, 1.12f, floatArrayOf(1.20f, 1.18f, 1.00f), floatArrayOf(6f, 6f, 0f)),
     EVENING("EVENING", "", 19, 1f, floatArrayOf(1f, 1f, 1f), floatArrayOf(0f, 0f, 0f)),
-    NIGHT("NIGHT", "_night", 1, 0f, floatArrayOf(0.95f, 1.10f, 1.00f), floatArrayOf(0f, 0f, 0f));
+    NIGHT("NIGHT", "_night", 1, 0f, floatArrayOf(1.0f, 1.0f, 1.0f), floatArrayOf(0f, 0f, 0f));
 
     /** Tints actors to match the plate's lighting; null leaves them as drawn. */
     val filter: ColorMatrixColorFilter? = if (suffix.isEmpty()) null else ColorMatrixColorFilter(ColorMatrix().apply {

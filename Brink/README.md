@@ -56,14 +56,14 @@ to the backyard.
 ## Lens and time of day
 
 Every feed is composited flat at plate resolution and then drawn through a 24x18 mesh that
-bends it into a mild fisheye (`LENS_K` in `FeedView`); a tap on the ground is mapped back
+bends it into a fisheye (`LENS_K` in `FeedView`); a tap on the ground is mapped back
 through the inverse before it reaches the walk logic, so the layer overlay and walk-to
 still line up. The corners fall off slightly and a vignette hides the gap.
 
 The plates are the **evening** shots. `tools/grade_plates.py` bakes **morning**, **day** and
 **night** copies (`camNN_*_morning|day|night.webp`) by replacing the sky with a gradient that
 keeps the plate's clouds, then grading the rest. Night is an infrared camera image:
-monochrome with a faint green cast, a near-black sky and lit windows blown out to white.
+neutral grey, bright near the camera and fading with distance, a black sky, and lit windows blown out to white with a bloom.
 At runtime night adds an IR lamp hot spot, heavier grain and an `IR` tag in the HUD, and
 zombies are drawn grey to match (`TimeOfDay`). The app starts on evening. To pick the time
 for debugging, hold in the middle of a feed to open the layer overlay, then tap MORNING,
