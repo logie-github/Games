@@ -50,6 +50,8 @@ class HouseTest {
         assertEquals(listOf("living"), at("laundry", Side.DOWN))
         assertEquals(listOf("bedroom"), at("laundry", Side.LEFT))
         assertEquals(listOf("master_bath", "closet"), at("bedroom", Side.UP))
+        assertEquals(setOf("living", "laundry"), at("bedroom", Side.DOWN).toSet())
+        assertEquals(emptyList(), at("bedroom", Side.LEFT))
         assertEquals("bathroom", at("workshop", Side.DOWN).first())
         assertEquals(listOf("workshop", "living"), at("office", Side.DOWN))
         assertEquals(listOf("bathroom"), at("office", Side.LEFT))
