@@ -53,6 +53,29 @@ to the backyard.
 | CAM 05 Front yard | lawn, walkway, driveway, sidewalk, street | near wall, garage bump-out, hedge, bag, utility box, hydrant |
 | CAM 06 Backyard | lawn and patio inside the fence | house wall, bins, grill, table, lounger |
 
+## Base menu
+
+The app opens in the base (`BaseView`): the current room's name and one row per room that
+can be entered from it, with **Back** in the bottom-left returning to the room the player
+came from. Rooms and doorways live in `engine/.../House.kt`:
+
+| Room | Enters |
+|---|---|
+| Living Room | Office, Spare, Kitchen, Game Room, Bedroom, Bathroom, Laundry |
+| Office | Living Room, Spare, Bathroom (+ Security Cameras) |
+| Spare | Living Room, Office, Bathroom |
+| Kitchen | Living Room |
+| Game Room | Living Room |
+| Bedroom | Living Room, Master Bath, Laundry, Closet |
+| Bathroom | Living Room, Office, Spare |
+| Master Bath | Bedroom |
+| Laundry | Living Room, Bedroom |
+| Closet | Bedroom |
+
+The camera monitor is opened from the Office; **Back** in its bottom-left (or the system
+back gesture) returns to the base. The property keeps simulating while the monitor is
+closed (up to 3 minutes of catch-up).
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

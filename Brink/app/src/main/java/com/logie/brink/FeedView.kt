@@ -38,7 +38,7 @@ import kotlin.math.min
  *   3. after each actor, every foreground cut-out that actor is standing behind,
  *      repainted from the plate itself through a BitmapShader.
  */
-class FeedView(context: Context) : View(context) {
+class FeedView(context: Context, private val onBack: () -> Unit) : View(context) {
     private val world = World.parse(context.assets.open("feeds/world.json").bufferedReader().use { it.readText() })
     private val sprites = ZombieSprites(context.assets)
     private val sim = Simulation(world, sprites.models).apply { repeat(ZOMBIES) { spawnAnywhere() } }
@@ -68,6 +68,8 @@ class FeedView(context: Context) : View(context) {
     private var staticUntil = 0L
 
     private val feedRect = RectF()
+    /** Touch area of the "Back" label in the bottom-left; takes priority over the edge tap. */
+    private val backRect = RectF()
     private val toView = Matrix()
     private val toImage = Matrix()
     private var downAt = 0L
@@ -100,6 +102,8 @@ class FeedView(context: Context) : View(context) {
         val s = min(w / cam.width.toFloat(), h / cam.height.toFloat())
         val fw = cam.width * s; val fh = cam.height * s
         feedRect.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
+        val u = feedRect.height() / 28f
+        backRect.set(0f, feedRect.bottom - u * 3f, feedRect.left + u * 6f, h.toFloat())
     }
 
     private fun switchTo(index: Int) {
@@ -119,6 +123,7 @@ class FeedView(context: Context) : View(context) {
                 if (hypot(e.x - downX, e.y - downY) > width * 0.04f) return true
                 val held = e.eventTime - downAt >= 600
                 when {
+                    backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
                     e.x < width * EDGE -> switchTo(current - 1)
                     e.x > width * (1 - EDGE) -> switchTo(current + 1)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
@@ -140,9 +145,11 @@ class FeedView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val now = SystemClock.uptimeMillis()
-        val dt = if (lastFrame == 0L) 0f else min(0.1f, (now - lastFrame) / 1000f)
+        // The property keeps living while the monitor is off: catch up on time spent away
+        // (capped), in steps small enough for the walkers.
+        var behind = if (lastFrame == 0L) 0f else min(MAX_CATCH_UP, (now - lastFrame) / 1000f)
         lastFrame = now
-        sim.update(dt)
+        while (behind > 0f) { val dt = min(0.1f, behind); sim.update(dt); behind -= dt }
 
         canvas.drawColor(0xFF0B0A10.toInt())
         val feed = feeds[current]; val cam = feed.cam
@@ -229,7 +236,8 @@ class FeedView(context: Context) : View(context) {
         val u = feedRect.height() / 28f
         hud.textSize = u; hud.textAlign = Paint.Align.LEFT; hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
         canvas.drawText("CAM %02d  %s".format(current + 1, cam.name), feedRect.left + u, feedRect.top + u * 1.6f, hud)
-        canvas.drawText(clock.format(Date()), feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
+        canvas.drawText(clock.format(Date()), feedRect.left + u, feedRect.top + u * 2.9f, hud)
+        canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         hud.textAlign = Paint.Align.RIGHT
         canvas.drawText("REC", feedRect.right - u, feedRect.top + u * 1.6f, hud)
         if (now / 600 % 2 == 0L) { fill.color = 0xFFE03030.toInt(); canvas.drawCircle(feedRect.right - u * 3.4f, feedRect.top + u * 1.25f, u * 0.32f, fill) }
@@ -261,6 +269,8 @@ class FeedView(context: Context) : View(context) {
         /** Fraction of the screen width at each side that switches cameras. */
         const val EDGE = 0.10f
         const val ZOMBIES = 8
+        /** Longest stretch of away time simulated on return, seconds. */
+        const val MAX_CATCH_UP = 180f
 
         fun pathOf(poly: Polygon) = Path().apply {
             moveTo(poly[0].x, poly[0].y)

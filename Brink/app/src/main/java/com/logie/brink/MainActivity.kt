@@ -5,17 +5,31 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 
 class MainActivity : Activity() {
     private lateinit var feed: FeedView
+    private lateinit var base: BaseView
     private var music: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        feed = FeedView(this)
-        setContentView(feed)
+        feed = FeedView(this) { show(base) }
+        base = BaseView(this) { show(feed) }
+        show(base)
+    }
+
+    private fun show(v: View) {
+        (v.parent as? ViewGroup)?.removeView(v)
+        setContentView(v)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        if (feed.parent != null && feed.isShown) show(base) else super.onBackPressed()
     }
 
     /** Background track, looped while the app is in the foreground. */
