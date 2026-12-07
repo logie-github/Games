@@ -66,9 +66,13 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         for (side in Side.values()) {
             val exits = walk.room.exits(side)
             val across = side == Side.UP || side == Side.DOWN
-            val run = exits.size * bw + (exits.size - 1) * gap
+            // Along the top and bottom the labels sit side by side, so each button gets a slot as wide as the longest.
+            text.textSize = u * 0.7f
+            val slot = if (across) maxOf(bw, exits.maxOfOrNull { text.measureText(it.to.name) } ?: 0f) else bw
+            val step = slot + if (across) u * 0.9f else gap
+            val run = exits.size * step - (step - bw)
             exits.forEachIndexed { i, e ->
-                val along = (if (across) width else height) / 2f - run / 2f + i * (bw + gap)
+                val along = (if (across) width else height) / 2f - run / 2f + i * step
                 val rect = when (side) {
                     Side.LEFT -> RectF(edge, along, edge + bw, along + bw)
                     Side.RIGHT -> RectF(width - edge - bw, along, width - edge, along + bw)
