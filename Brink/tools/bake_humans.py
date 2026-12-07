@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bakes a static OBJ human into walking sprite atlases, in the same format as the zombies.
 
-  python3 tools/bake_humans.py MODEL_DIR [--preview OUT.png]
+  python3 tools/bake_humans.py MODEL_DIR [--preview OUT.png]            (Leon)\n  python3 tools/bake_humans.py EXTRACT_ROOT --model ID [--preview OUT.png]  (see MODELS)
 
 MODEL_DIR holds leon.obj, leon.mtl and its textures (one low-poly mesh split into rigid body
 parts, one OBJ group per part, in an A-pose, Y up, facing +Z). There is no skeleton, so the
@@ -67,6 +67,7 @@ def rot_y(a):
 
 class Rig:
     def __init__(self, folder):
+        self.joints = dict(hip=HIP_Y, knee=KNEE_Y, shoulder=SHOULDER_Y, elbow=ELBOW_Y, **{"z_" + k: v for k, v in JOINT_Z.items()})
         self.V, self.VT, parts = load_obj(folder)
         self.parts = {k: v for k, v in parts.items() if k in ROLES}
         missing = set(parts) - set(ROLES)
@@ -85,6 +86,8 @@ class Rig:
 
     def transform(self, role, side_x, ph, walking):
         """Rotation (3x3) and pivot for a part at walk phase ph (0..1)."""
+        J = self.joints; HIP_Y, KNEE_Y, SHOULDER_Y, ELBOW_Y = J["hip"], J["knee"], J["shoulder"], J["elbow"]
+        JOINT_Z = {k: J["z_" + k] for k in ("hip", "knee", "shoulder", "elbow")}
         a = 2 * math.pi * ph; amp = 0.36 if walking else 0.0
         sgn = 1.0 if role.endswith("_a") else -1.0
         swing = amp * math.sin(a) * sgn                       # + = forward (toward +Z) for this side
@@ -100,6 +103,7 @@ class Rig:
         return []
 
     def pose(self, ph, walking):
+        HIP_Y = self.joints["hip"]; HEIGHT = getattr(self, "height", globals()["HEIGHT"])
         tris, uvs, texs = [], [], []
         bob = (0.55 * math.cos(4 * math.pi * ph)) if walking else 0.0
         twist = (0.07 * math.sin(2 * math.pi * ph)) if walking else 0.0
@@ -119,6 +123,82 @@ class Rig:
         return T, np.array(uvs), texs
 
 
+
+H = os.path.expanduser
+# Extra models: folder (relative to the extraction root), OBJ/MTL names, axis conversion to Y-up facing +Z,
+# parts forced to a role, parts to drop, lateral threshold for arms (fraction of height), joint heights (fractions).
+MODELS = {
+    "brad": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Non-Playable_Characters_-_Brad_Vickers/Brad/em53", obj="em53_emdui", kind="re3",
+                 force={"part_00": "torso", "part_01": "head"}, drop={"part_15"}),
+    "jill": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Playable_Characters_-_Jill_Valentine_S.T.A.R.S._Uniform/Jill (STARS)/pl03", obj="pl03_emdui", kind="re3",
+                 force={"part_00": "torso", "part_01": "head"}, drop={f"part_{i}" for i in range(15, 21)}),
+    "ad_woman": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Non-Playable_Characters_-_Umbrella_Ad_Woman/Umbrella Ad Woman", obj="em5a_emdui", kind="re3",
+                     force={"part_00": "torso", "part_01": "head"}, drop=set()),
+    "briefcase_woman": dict(path="GameCube_-_Resident_Evil_3__Nemesis_-_Non-Playable_Characters_-_Briefcase_Woman/Woman", obj="em61_emdui", kind="re3",
+                            force={"part_00": "torso", "part_01": "head"}, drop=set()),
+    "ben": dict(path="PlayStation_-_Resident_Evil_2_-_Non-Playable_Characters_-_Ben_Bertolucci/PS1-ResidentEvil2-BenBertolucci", obj="PS1-ResidentEvil2-BenBertolucci", kind="yup",
+                force={}, drop=set(), arm_lat=0.12),
+    "claire": dict(path="PlayStation_-_Resident_Evil_2_-_Playable_Characters_-_Claire", obj="claire", kind="yup",
+                   force={f"Object_{i}": "head" for i in (8, 15, 16, 17, 18)} | {"Object_0": "torso", "Object_1": "torso"}, drop=set(), arm_lat=0.10),
+}
+
+
+class GenericRig(Rig):
+    """Rigs an OBJ of any layout: triangles are assigned to limbs by where they sit on the body."""
+
+    def __init__(self, root, spec):
+        self.height = HEIGHT
+        self.joints = dict(hip=0.55 * HEIGHT, knee=0.32 * HEIGHT, shoulder=0.80 * HEIGHT, elbow=0.645 * HEIGHT, z_hip=0.0, z_knee=0.0, z_shoulder=0.0, z_elbow=0.0)
+        folder = os.path.join(root, spec["path"]); name = spec["obj"]
+        V, VT, mats, tex, cur, tris = [], [], {}, {}, None, []
+        mtl = None
+        for line in open(os.path.join(folder, name + ".mtl"), errors="ignore"):
+            p = line.split()
+            if p[:1] == ["newmtl"]: mtl = p[1]
+            elif p[:1] == ["map_Kd"]: mats[mtl] = " ".join(p[1:])
+        part = None
+        for line in open(os.path.join(folder, name + ".obj"), errors="ignore"):
+            p = line.split()
+            if not p: continue
+            if p[0] == "v": V.append([float(x) for x in p[1:4]])
+            elif p[0] == "vt": VT.append([float(x) for x in p[1:3]])
+            elif p[0] in ("g", "o"): part = p[1]
+            elif p[0] == "usemtl": cur = mats[p[1]]
+            elif p[0] == "f":
+                idx = [tuple(int(i) - 1 if i else 0 for i in t.split("/")[:2]) for t in p[1:]]
+                for k in range(1, len(idx) - 1): tris.append((part, cur, (idx[0], idx[k], idx[k + 1])))
+        V = np.array(V, float)
+        if spec["kind"] == "re3": V = np.stack([V[:, 2], -V[:, 1], V[:, 0]], axis=1)   # x forward, y down, z side
+        used = {i for pn, _, t in tris if pn not in spec["drop"] for (i, _) in t}
+        idx = sorted(used); lo = V[idx].min(0); hi = V[idx].max(0)
+        sc = HEIGHT / (hi[1] - lo[1])
+        V = (V - [(lo[0] + hi[0]) / 2, lo[1], 0.0]) * sc
+        self.V, self.VT = V, np.array(VT)
+        arm_lat = spec.get("arm_lat", 0.10) * HEIGHT; hip, knee, elbow = self.joints["hip"], self.joints["knee"], self.joints["elbow"]
+        parts = {}
+        for pn, tx, t in tris:
+            if pn in spec["drop"]: continue
+            c = np.mean([V[i] for i, _ in t], axis=0); x, y = c[0], c[1]
+            role = spec["force"].get(pn)
+            if role is None:
+                if y > 0.86 * HEIGHT: role = "head"
+                elif 0.36 * HEIGHT < y < 0.86 * HEIGHT and abs(x) > arm_lat: role = ("upper" if y > elbow else "fore") + ("_b" if x > 0 else "_a")
+                elif y < hip and abs(x) > 0.012 * HEIGHT: role = ("thigh" if y > knee else "shin") + ("_a" if x > 0 else "_b")
+                else: role = "torso"
+            key = f"{role}|{tx}"
+            parts.setdefault(key, dict(tex=os.path.splitext(tx)[0], tris=[], role=role, file=tx))["tris"].append(t)
+        self.parts = parts
+        self.role = {k: v["role"] for k, v in parts.items()}
+        self.side = {}
+        for k, v in parts.items():
+            ii = sorted({i for t in v["tris"] for (i, _) in t}); self.side[k] = float(V[ii][:, 0].mean())
+        self.tex = {}
+        for v in parts.values():
+            if v["tex"] not in self.tex:
+                self.tex[v["tex"]] = np.asarray(Image.open(os.path.join(folder, v["file"])).convert("RGBA"))[::-1]
+        if spec.get("flip_z"): self.V = self.V * [1, 1, -1]
+
+
 def frame(rig, ph, walking, heading, pitch):
     tris, uvs, texs = rig.pose(ph, walking)
     img, _, _ = render(rig, tris, uvs, texs, (bz.FW, bz.FH), yaw=180 + heading * 45, pitch=pitch, scale=bz.PX_PER_M,
@@ -127,8 +207,8 @@ def frame(rig, ph, walking, heading, pitch):
     return img.astype(np.uint8)
 
 
-def main(folder, preview=None):
-    rig = Rig(folder); os.makedirs(OUT, exist_ok=True)
+def main(rig, name, preview=None):
+    os.makedirs(OUT, exist_ok=True)
     if preview:
         sheet = np.zeros((2 * bz.FH, 9 * bz.FW, 4), np.uint8)
         for f in range(8): sheet[:bz.FH, f * bz.FW:(f + 1) * bz.FW] = frame(rig, f / 8, True, 2, 28.0)
@@ -140,14 +220,22 @@ def main(folder, preview=None):
         for h in range(8):
             for f in range(8): atlas[h * bz.FH:(h + 1) * bz.FH, f * bz.FW:(f + 1) * bz.FW] = frame(rig, f / 8, True, h, pitch)
             atlas[h * bz.FH:(h + 1) * bz.FH, 8 * bz.FW:9 * bz.FW] = frame(rig, 0.0, False, h, pitch)
-        Image.fromarray(atlas).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, f"leon_{key}.png"), optimize=True)
+        Image.fromarray(atlas).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, f"{name}_{key}.png"), optimize=True)
+    meta_path = os.path.join(OUT, "humans.json")
+    models = []
+    if os.path.exists(meta_path): models = [m for m in json.load(open(meta_path))["models"] if m["id"] != name]
+    models.append(dict(id=name, walkSeconds=WALK_SECONDS))
     meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8,
                 bodyPx={k: round(bz.BODY_M * bz.PX_PER_M * math.cos(math.radians(p)), 2) for k, p in bz.PITCH.items()},
-                models=[dict(id="leon", walkSeconds=WALK_SECONDS)])
-    with open(os.path.join(OUT, "humans.json"), "w") as f: json.dump(meta, f, separators=(",", ":"))
-    print("baked leon")
+                models=models)
+    with open(meta_path, "w") as f: json.dump(meta, f, separators=(",", ":"))
+    print("baked", name)
 
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    main(args[0], args[args.index("--preview") + 1] if "--preview" in args else None)
+    prev = args[args.index("--preview") + 1] if "--preview" in args else None
+    if "--model" in args:   # python3 bake_humans.py ROOT --model brad
+        mid = args[args.index("--model") + 1]; main(GenericRig(args[0], MODELS[mid]), mid, prev)
+    else:
+        main(Rig(args[0]), "leon", prev)

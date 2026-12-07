@@ -39,7 +39,10 @@ class RoomsTest {
 
     @Test fun humanSpritesExistForEveryPitch() {
         val h = File("../app/src/main/assets/humans")
-        assertTrue(File(h, "humans.json").readText().contains("\"leon\""))
-        for (p in listOf("low", "mid", "high")) assertTrue(File(h, "leon_$p.png").exists(), p)
+        val index = File(h, "humans.json").readText()
+        for (id in listOf("leon", "brad", "jill", "ad_woman", "briefcase_woman", "ben", "claire")) {
+            assertTrue(index.contains("\"$id\""), id)
+            for (p in listOf("low", "mid", "high")) assertTrue(File(h, "${id}_$p.png").exists(), "$id $p")
+        }
     }
 }

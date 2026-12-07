@@ -114,12 +114,16 @@ furniture, authored in `tools/rooms.py` and built into `rooms/world.json` by
 is a close-up of the island, so only a strip of floor at its right edge is walkable. Hold in
 the middle of a room to show the walkable floor; tapping it walks a test figure there.
 
-Only humans are inside: each room starts with Leon wandering its floor, drawn from
+Only humans are inside: each room starts with a random human (Leon, Brad, Jill, Claire, Ben or one of two
+Umbrella-ad / briefcase women) wandering its floor, drawn from
 `assets/humans` (zombies stay outside). `tools/bake_humans.py MODEL_DIR` builds those atlases
 from `leon.obj`: the OBJ has no skeleton, so its groups (head, torso, thighs, shins, feet,
 upper arms, forearms) are mapped to roles and swung about hip, knee, shoulder and elbow joints
 to make an 8-frame walk, then rendered with the same software renderer and atlas layout as the
-zombies.
+zombies. The six other characters are baked with
+`tools/bake_humans.py EXTRACT_ROOT --model ID` (`MODELS` table): their OBJs have other axis
+conventions, so triangles are assigned to limbs by where they sit on the body (head, arms by
+lateral offset, thigh/shin by height) before the same joint swing is applied.
 
 `tools/grade_rooms.py` bakes the other times of day from the evening plate (lamps on, dusk
 in the windows): `_morning` and `_day` (lamps off, bright windows), `_night` (lights off,
