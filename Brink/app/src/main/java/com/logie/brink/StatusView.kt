@@ -1,0 +1,352 @@
+package com.logie.brink
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.view.MotionEvent
+import android.view.View
+import com.logie.brink.engine.Condition
+import com.logie.brink.engine.Game
+import com.logie.brink.engine.ItemType
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * The status screen: who you are and how you are doing, what you hold, what is equipped,
+ * and tabs for files and the house map. Laid out on a 1440x1080 design grid scaled to fit.
+ */
+class StatusView(context: Context, private val game: Game, private val onExit: () -> Unit) : View(context) {
+    private enum class Tab { FILE, MAP, ITEM, EXIT }
+    private var tab = Tab.ITEM
+    private var selected = -1          // inventory slot
+    private var combining = false      // waiting for the second item
+    private var message = ""
+    private var openFile = -1
+
+    private val m = android.graphics.Matrix()
+    private val inv = android.graphics.Matrix()
+    private var downX = 0f
+    private var downY = 0f
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val bold = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
+    private val path = Path()
+
+    // ---- design-grid rectangles ----
+    private val rPlayer = RectF(35f, 40f, 240f, 320f)
+    private val rCond = RectF(272f, 102f, 716f, 320f)
+    private val rTabs = RectF(490f, 40f, 1396f, 95f)
+    private val rEquip = RectF(728f, 102f, 1160f, 288f)
+    private val rEquipIcon = RectF(1172f, 102f, 1396f, 288f)
+    private val rInv = RectF(992f, 300f, 1396f, 910f)
+    private val rMsg = RectF(35f, 782f, 982f, 1055f)
+    private val rMain = RectF(35f, 340f, 975f, 765f)
+    private val rWide = RectF(35f, 340f, 1396f, 1055f)   // FILE and MAP use the whole lower area
+
+    private fun tabRect(i: Int) = RectF(rTabs.left + rTabs.width() / 4 * i, rTabs.top, rTabs.left + rTabs.width() / 4 * (i + 1), rTabs.bottom)
+    private fun slotRect(i: Int): RectF {
+        val pad = 22f; val w = (rInv.width() - pad * 2) / 2; val h = (rInv.height() - pad * 2) / 4
+        val x = rInv.left + pad + (i % 2) * w; val y = rInv.top + pad + (i / 2) * h
+        return RectF(x, y, x + w, y + h)
+    }
+
+    private class Command(val label: String, val rect: RectF, val run: () -> Unit)
+    private fun commands(): List<Command> {
+        val item = game.inventory.slots.getOrNull(selected) ?: return emptyList()
+        val out = ArrayList<Pair<String, () -> Unit>>()
+        out.add("USE" to { message = game.use(selected); if (game.inventory.slots[selected] == null) selected = -1 })
+        if (item.equippable) out.add((if (game.inventory.equippedSlot == selected) "UNEQUIP" else "EQUIP") to {
+            game.inventory.toggleEquip(selected)
+            message = if (game.inventory.equippedSlot == selected) "Equipped the ${item.name}." else "Put the ${item.name} away."
+        })
+        out.add("COMBINE" to { combining = true; message = "Combine the ${item.name} with what?" })
+        out.add("CHECK" to { message = item.description })
+        return out.mapIndexed { i, (label, run) ->
+            Command(label, RectF(rMain.right - 330f, rMain.top + 20f + i * 92f, rMain.right - 30f, rMain.top + 96f + i * 92f), run)
+        }
+    }
+
+    private fun fileRect(i: Int) = RectF(rWide.left + 24f, rWide.top + 24f + i * 92f, rWide.left + 430f, rWide.top + 100f + i * 92f)
+
+    // Schematic floor plan: room id -> centre on the design grid.
+    private val plan = mapOf(
+        "kitchen" to (330f to 470f), "game" to (330f to 690f), "living" to (640f to 580f),
+        "office" to (520f to 880f), "spare" to (760f to 960f), "bathroom" to (790f to 780f),
+        "laundry" to (900f to 440f), "bedroom" to (1090f to 600f), "master_bath" to (1250f to 440f),
+        "closet" to (1250f to 780f),
+    )
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        m.setRectToRect(RectF(0f, 0f, 1440f, 1080f), RectF(0f, 0f, w.toFloat(), h.toFloat()), android.graphics.Matrix.ScaleToFit.CENTER)
+        m.invert(inv)
+    }
+
+    /** Called each time the screen is opened. */
+    fun reset() { tab = Tab.ITEM; selected = -1; combining = false; message = ""; openFile = -1; invalidate() }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val p = floatArrayOf(e.x, e.y); inv.mapPoints(p)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = p[0]; downY = p[1] }
+            MotionEvent.ACTION_UP -> if (hypot(p[0] - downX, p[1] - downY) < 60f) tap(p[0], p[1])
+        }
+        return true
+    }
+
+    private fun tap(x: Float, y: Float) {
+        for (i in 0..3) if (tabRect(i).contains(x, y)) {
+            val t = Tab.values()[i]
+            if (t == Tab.EXIT) { onExit(); return }
+            tab = t; combining = false; message = ""; openFile = -1; if (t != Tab.ITEM) selected = -1
+            return
+        }
+        when (tab) {
+            Tab.ITEM -> tapItems(x, y)
+            Tab.FILE -> for (i in game.files.indices) if (fileRect(i).contains(x, y)) openFile = i
+            else -> {}
+        }
+    }
+
+    private fun tapItems(x: Float, y: Float) {
+        val bag = game.inventory
+        if (!combining) for (c in commands()) if (c.rect.contains(x, y)) { c.run(); return }
+        if ((rEquip.contains(x, y) || rEquipIcon.contains(x, y)) && bag.equipped != null) {
+            message = "Put the ${bag.equipped!!.name} away."; bag.unequip(); return
+        }
+        for (i in 0 until bag.capacity) if (slotRect(i).contains(x, y)) {
+            val item = bag.slots[i]
+            if (combining) {
+                val first = bag.slots[selected]
+                val made = if (item != null) bag.combine(selected, i) else null
+                message = when {
+                    made != null -> "Made the ${made.name}."
+                    item == null || i == selected -> "Nothing to combine."
+                    else -> "The ${first?.name} and the ${item.name} do not go together."
+                }
+                combining = false
+            } else if (item == null) { selected = -1; message = "" }
+            else { selected = i; message = item.description }
+            return
+        }
+        if (combining) { combining = false; message = "" }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(BG)
+        canvas.save(); canvas.concat(m)
+        drawPlayer(canvas); drawCondition(canvas); drawTabs(canvas)
+        when (tab) {
+            Tab.ITEM, Tab.EXIT -> { drawEquip(canvas); drawInventory(canvas); drawCommands(canvas); drawMessage(canvas) }
+            Tab.FILE -> { drawEquip(canvas); drawFiles(canvas) }
+            Tab.MAP -> { drawEquip(canvas); drawMap(canvas) }
+        }
+        canvas.restore()
+        postInvalidateOnAnimation()    // the heartbeat trace never stops
+    }
+
+    private fun panel(c: Canvas, r: RectF, inner: Int = SCREEN) {
+        fill.color = FRAME; c.drawRect(r, fill)
+        fill.color = FRAME_HI; c.drawRect(r.left, r.top, r.right, r.top + 4f, fill)
+        fill.color = inner; c.drawRect(r.left + 14f, r.top + 14f, r.right - 14f, r.bottom - 14f, fill)
+    }
+
+    private fun drawPlayer(c: Canvas) {
+        panel(c, rPlayer)
+        bold.textSize = 34f; bold.color = FG; bold.textAlign = Paint.Align.CENTER
+        c.drawText(game.player.name, rPlayer.centerX(), rPlayer.top + 56f, bold)
+        // Placeholder portrait: head and shoulders.
+        val cx = rPlayer.centerX(); val top = rPlayer.top + 78f
+        fill.color = PANEL_HI; c.drawRect(rPlayer.left + 22f, top, rPlayer.right - 22f, rPlayer.bottom - 22f, fill)
+        fill.color = DIM
+        c.drawCircle(cx, top + 70f, 42f, fill)
+        path.reset(); path.moveTo(cx - 74f, rPlayer.bottom - 22f); path.quadTo(cx - 70f, top + 124f, cx, top + 120f)
+        path.quadTo(cx + 70f, top + 124f, cx + 74f, rPlayer.bottom - 22f); path.close(); c.drawPath(path, fill)
+    }
+
+    private fun drawCondition(c: Canvas) {
+        panel(c, rCond, FRAME)
+        val scr = RectF(rCond.left + 30f, rCond.top + 16f, rCond.right - 30f, rCond.bottom - 58f)
+        val cond = game.player.condition
+        val color = when (cond) { Condition.FINE -> 0xFF35E04A.toInt(); Condition.CAUTION -> 0xFFE8C230.toInt(); Condition.DANGER -> 0xFFE8402E.toInt() }
+        fill.color = 0xFF07120A.toInt(); c.drawRect(scr, fill)
+        line.color = (color and 0x00FFFFFF) or 0x30000000; line.strokeWidth = 2f
+        var gy = scr.top + 14f
+        while (gy < scr.bottom) { c.drawLine(scr.left, gy, scr.right, gy, line); gy += 16f }
+        // One heartbeat sweeps across the left of the screen; faster when hurt.
+        val period = when (cond) { Condition.FINE -> 1.4f; Condition.CAUTION -> 1.0f; Condition.DANGER -> 0.65f }
+        val t = (SystemClock.uptimeMillis() % (period * 1000f).toLong()) / (period * 1000f)
+        val w = scr.width() * 0.55f; val mid = scr.centerY() + 8f
+        path.reset()
+        val steps = 90; val head = (t * steps).toInt()
+        for (i in 0..head) {
+            val u = i / steps.toFloat()
+            val x = scr.left + 10f + u * w
+            val y = mid - beat(u) * scr.height() * 0.38f
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        line.color = color; line.strokeWidth = 5f; c.drawPath(path, line)
+        bold.textSize = 54f; bold.color = color; bold.textAlign = Paint.Align.RIGHT
+        c.drawText(cond.name.lowercase().replaceFirstChar { it.uppercase() }, scr.right - 22f, scr.bottom - 20f, bold)
+        bold.textSize = 30f; bold.color = DIM; bold.textAlign = Paint.Align.LEFT
+        c.drawText("CONDITION", rCond.left + 34f, rCond.bottom - 18f, bold)
+    }
+
+    /** Heartbeat shape on 0..1: flat, a small bump, a sharp spike and dip, flat. */
+    private fun beat(u: Float): Float {
+        fun g(c: Float, w: Float) = exp(-((u - c) * (u - c)) / (2 * w * w))
+        return 0.25f * g(0.30f, 0.03f) - 0.35f * g(0.42f, 0.015f) + 1.0f * g(0.48f, 0.018f) - 0.55f * g(0.56f, 0.018f)
+    }
+
+    private fun drawTabs(c: Canvas) {
+        fill.color = FRAME; c.drawRect(rTabs, fill)
+        bold.textSize = 40f; bold.textAlign = Paint.Align.CENTER
+        for (i in 0..3) {
+            val r = tabRect(i); val on = Tab.values()[i] == tab
+            fill.color = if (on) PANEL_HI else SCREEN; c.drawRect(r.left + 6f, r.top + 6f, r.right - 6f, r.bottom - 6f, fill)
+            bold.color = if (on) FG else DIM
+            c.drawText(Tab.values()[i].name, r.centerX(), r.centerY() + 14f, bold)
+        }
+    }
+
+    private fun drawEquip(c: Canvas) {
+        panel(c, rEquip); panel(c, rEquipIcon)
+        bold.textSize = 26f; bold.color = DIM; bold.textAlign = Paint.Align.LEFT
+        c.drawText("EQUIP", rEquip.left + 30f, rEquip.top + 52f, bold)
+        val item = game.inventory.equipped
+        text.textSize = 34f; text.textAlign = Paint.Align.LEFT; text.color = if (item != null) FG else FAINT
+        c.drawText(item?.name ?: "Nothing", rEquip.left + 30f, rEquip.centerY() + 30f, text)
+        if (item != null) ItemIcons.draw(c, item.id, RectF(rEquipIcon.left + 40f, rEquipIcon.top + 26f, rEquipIcon.right - 40f, rEquipIcon.bottom - 26f), fill, line)
+    }
+
+    private fun drawInventory(c: Canvas) {
+        panel(c, rInv)
+        val bag = game.inventory
+        for (i in 0 until bag.capacity) {
+            val r = slotRect(i); val item = bag.slots[i]
+            line.color = FRAME; line.strokeWidth = 2f; c.drawRect(r, line)
+            if (i == selected) { fill.color = if (combining) 0xFF3A3420.toInt() else PANEL_HI; c.drawRect(r, fill) }
+            if (item != null) {
+                ItemIcons.draw(c, item.id, RectF(r.left + 34f, r.top + 12f, r.right - 34f, r.bottom - 40f), fill, line)
+                text.textSize = 20f; text.color = FG; text.textAlign = Paint.Align.CENTER
+                c.drawText(short(item), r.centerX(), r.bottom - 12f, text)
+                if (bag.equippedSlot == i) { bold.textSize = 22f; bold.color = 0xFF35E04A.toInt(); bold.textAlign = Paint.Align.LEFT; c.drawText("E", r.left + 10f, r.top + 28f, bold) }
+            }
+            if (i == selected) { line.color = FG; line.strokeWidth = 4f; c.drawRect(r, line) }
+        }
+    }
+
+    private fun short(item: ItemType) = if (item.name.length > 14) item.name.take(13) + "." else item.name
+
+    private fun drawCommands(c: Canvas) {
+        if (combining) return
+        bold.textSize = 34f; bold.textAlign = Paint.Align.CENTER
+        for (cmd in commands()) {
+            fill.color = FRAME; c.drawRect(cmd.rect, fill)
+            fill.color = SCREEN; c.drawRect(cmd.rect.left + 6f, cmd.rect.top + 6f, cmd.rect.right - 6f, cmd.rect.bottom - 6f, fill)
+            bold.color = FG; c.drawText(cmd.label, cmd.rect.centerX(), cmd.rect.centerY() + 12f, bold)
+        }
+    }
+
+    private fun paragraph(c: Canvas, s: String, r: RectF, size: Float) {
+        text.textSize = size; text.color = FG; text.textAlign = Paint.Align.LEFT
+        val layout = StaticLayout.Builder.obtain(s, 0, s.length, text, r.width().toInt())
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.25f).build()
+        c.save(); c.clipRect(r); c.translate(r.left, r.top); layout.draw(c); c.restore()
+    }
+
+    private fun drawMessage(c: Canvas) {
+        panel(c, rMsg, 0xFF0D0C14.toInt())
+        val item = game.inventory.slots.getOrNull(selected)
+        if (item != null) { bold.textSize = 32f; bold.color = FG; bold.textAlign = Paint.Align.LEFT; c.drawText(item.name, rMsg.left + 40f, rMsg.top + 62f, bold) }
+        val body = message.ifEmpty { if (item == null) "Select an item." else item.description }
+        paragraph(c, body, RectF(rMsg.left + 40f, rMsg.top + 86f, rMsg.right - 40f, rMsg.bottom - 24f), 30f)
+    }
+
+    private fun drawFiles(c: Canvas) {
+        panel(c, rWide, 0xFF0D0C14.toInt())
+        bold.textSize = 30f; bold.textAlign = Paint.Align.LEFT
+        game.files.forEachIndexed { i, f ->
+            val r = fileRect(i); val on = i == openFile
+            fill.color = if (on) PANEL_HI else SCREEN; c.drawRect(r, fill)
+            bold.color = if (on) FG else DIM; c.drawText(f.title, r.left + 22f, r.centerY() + 11f, bold)
+        }
+        val f = game.files.getOrNull(openFile)
+        paragraph(c, f?.text ?: "Select a file to read.", RectF(rWide.left + 480f, rWide.top + 40f, rWide.right - 50f, rWide.bottom - 40f), 32f)
+    }
+
+    private fun drawMap(c: Canvas) {
+        panel(c, rWide, 0xFF0D0C14.toInt())
+        val here = game.walk.room
+        line.color = DIM; line.strokeWidth = 5f
+        for (r in game.house.rooms) for (d in r.doors) if (r.id < d.id) {
+            val a = plan.getValue(r.id); val b = plan.getValue(d.id); c.drawLine(a.first, a.second, b.first, b.second, line)
+        }
+        text.textSize = 24f; text.textAlign = Paint.Align.CENTER
+        val blink = SystemClock.uptimeMillis() / 400 % 2 == 0L
+        for (r in game.house.rooms) {
+            val (x, y) = plan.getValue(r.id); val box = RectF(x - 105f, y - 36f, x + 105f, y + 36f)
+            val on = r === here
+            fill.color = if (on) (if (blink) 0xFF1E5A2A.toInt() else 0xFF17401F.toInt()) else SCREEN; c.drawRect(box, fill)
+            line.color = if (on) 0xFF35E04A.toInt() else FRAME_HI; line.strokeWidth = 3f; c.drawRect(box, line)
+            text.color = if (on) FG else DIM; c.drawText(r.name, x, y + 9f, text)
+        }
+        bold.textSize = 26f; bold.color = DIM; bold.textAlign = Paint.Align.LEFT
+        c.drawText("YOU ARE IN: ${here.name.uppercase()}", rWide.left + 40f, rWide.top + 56f, bold)
+    }
+
+    private companion object {
+        const val BG = 0xFF0B0A10.toInt()
+        const val FG = 0xFFE8E6F0.toInt()
+        const val DIM = 0xFF8D89A6.toInt()
+        const val FAINT = 0xFF4A465C.toInt()
+        const val FRAME = 0xFF3B394A.toInt()
+        const val FRAME_HI = 0xFF5A5770.toInt()
+        const val SCREEN = 0xFF14122A.toInt()
+        const val PANEL_HI = 0xFF2A2750.toInt()
+    }
+}
+
+/** Small vector pictures of the items, so no bitmap art is needed. */
+object ItemIcons {
+    fun draw(c: Canvas, id: String, r: RectF, fill: Paint, line: Paint) {
+        val s = min(r.width(), r.height()); val cx = r.centerX(); val cy = r.centerY()
+        fun box(x0: Float, y0: Float, x1: Float, y1: Float, color: Long) {
+            fill.color = color.toInt(); c.drawRoundRect(cx + x0 * s, cy + y0 * s, cx + x1 * s, cy + y1 * s, s * 0.04f, s * 0.04f, fill)
+        }
+        c.save()
+        when (id) {
+            "knife" -> { c.rotate(-35f, cx, cy)
+                val p = Path().apply { moveTo(cx - 0.05f * s, cy - 0.07f * s); lineTo(cx + 0.5f * s, cy - 0.02f * s); lineTo(cx - 0.05f * s, cy + 0.07f * s); close() }
+                fill.color = 0xFFC9CCD6.toInt(); c.drawPath(p, fill); box(-0.45f, -0.06f, -0.05f, 0.06f, 0xFF5A3A28) }
+            "flashlight", "flashlight_lit" -> { c.rotate(-25f, cx, cy)
+                box(-0.45f, -0.09f, 0.15f, 0.09f, 0xFF30323C); box(0.15f, -0.16f, 0.38f, 0.16f, 0xFF50535F)
+                box(0.38f, -0.14f, 0.44f, 0.14f, if (id == "flashlight_lit") 0xFFFFE680 else 0xFF8A8D99)
+                if (id == "flashlight_lit") { fill.color = 0x55FFE680; c.drawCircle(cx + 0.5f * s, cy, 0.2f * s, fill) } }
+            "batteries" -> for (k in 0..1) { val o = -0.2f + k * 0.26f
+                box(o, -0.3f, o + 0.2f, 0.34f, 0xFF2E7D4A); box(o, -0.3f, o + 0.2f, -0.1f, 0xFFC9A227); box(o + 0.06f, -0.37f, o + 0.14f, -0.3f, 0xFFB0B3BD) }
+            "bandage" -> { fill.color = 0xFFE9E4D6.toInt(); c.drawCircle(cx - 0.1f * s, cy, 0.26f * s, fill)
+                box(-0.1f, 0.06f, 0.42f, 0.26f, 0xFFE9E4D6); fill.color = 0xFFB9B3A2.toInt(); c.drawCircle(cx - 0.1f * s, cy, 0.09f * s, fill) }
+            "antiseptic" -> { box(-0.17f, -0.2f, 0.17f, 0.42f, 0xFF7A4A22); box(-0.08f, -0.4f, 0.08f, -0.2f, 0xFFE0E0E0); box(-0.17f, 0f, 0.17f, 0.24f, 0xFFEDE8DA) }
+            "first_aid" -> { box(-0.4f, -0.26f, 0.4f, 0.32f, 0xFFE9E4D6); box(-0.12f, -0.36f, 0.12f, -0.26f, 0xFF8A8D99)
+                box(-0.06f, -0.14f, 0.06f, 0.2f, 0xFFD0342C); box(-0.17f, -0.03f, 0.17f, 0.09f, 0xFFD0342C) }
+            "painkillers" -> { box(-0.18f, -0.2f, 0.18f, 0.42f, 0xFFD98A2B); box(-0.2f, -0.38f, 0.2f, -0.2f, 0xFFF2F2F2); box(-0.18f, 0f, 0.18f, 0.22f, 0xFFF2F2F2) }
+            "house_key" -> { c.rotate(-40f, cx, cy)
+                line.color = 0xFFC9A227.toInt(); line.strokeWidth = s * 0.07f; c.drawCircle(cx - 0.25f * s, cy, 0.14f * s, line)
+                box(-0.11f, -0.035f, 0.45f, 0.035f, 0xFFC9A227); box(0.3f, 0f, 0.36f, 0.14f, 0xFFC9A227); box(0.4f, 0f, 0.45f, 0.11f, 0xFFC9A227) }
+            else -> box(-0.25f, -0.25f, 0.25f, 0.25f, 0xFF8D89A6)
+        }
+        c.restore()
+    }
+}

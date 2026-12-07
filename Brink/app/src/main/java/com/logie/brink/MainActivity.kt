@@ -6,18 +6,22 @@ import android.media.MediaPlayer
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import com.logie.brink.engine.Game
 import android.view.WindowManager
 
 class MainActivity : Activity() {
     private lateinit var feed: FeedView
     private lateinit var base: BaseView
+    private lateinit var status: StatusView
+    private val game = Game()
     private var music: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         feed = FeedView(this) { show(base) }
-        base = BaseView(this) { show(feed) }
+        status = StatusView(this, game) { show(base) }
+        base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) })
         show(base)
     }
 
@@ -29,7 +33,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (feed.parent != null && feed.isShown) show(base) else super.onBackPressed()
+        if (feed.isShown || status.isShown) show(base) else super.onBackPressed()
     }
 
     /** Background track, looped while the app is in the foreground. */

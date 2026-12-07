@@ -1,0 +1,37 @@
+package com.logie.brink.engine
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class GameTest {
+    @Test fun healingItemsAreConsumedOnlyWhenHurt() {
+        val g = Game(); val slot = g.inventory.slots.indexOf(Items.bandage)
+        g.use(slot); assertSame(Items.bandage, g.inventory.slots[slot])      // full health: kept
+        g.player.health = 40; assertEquals(Condition.CAUTION, g.player.condition)
+        g.use(slot); assertEquals(70, g.player.health); assertNull(g.inventory.slots[slot])
+        assertEquals(Condition.FINE, g.player.condition)
+        g.player.health = 10; assertEquals(Condition.DANGER, g.player.condition)
+    }
+
+    @Test fun combiningFollowsRecipesInEitherOrder() {
+        val g = Game(); val inv = g.inventory
+        val f = inv.slots.indexOf(Items.flashlight); val b = inv.slots.indexOf(Items.batteries)
+        assertNull(inv.combine(f, inv.slots.indexOf(Items.knife)))
+        assertSame(Items.litFlashlight, inv.combine(b, f))
+        assertSame(Items.litFlashlight, inv.slots[b]); assertNull(inv.slots[f])
+        val made = inv.combine(inv.slots.indexOf(Items.bandage), inv.slots.indexOf(Items.antiseptic))
+        assertSame(Items.firstAid, made)
+        g.player.health = 5; g.use(inv.slots.indexOf(Items.firstAid)); assertEquals(100, g.player.health)
+    }
+
+    @Test fun equipTogglesAndFollowsTheItem() {
+        val inv = Game().inventory; val k = inv.slots.indexOf(Items.knife)
+        assertTrue(inv.toggleEquip(k)); assertSame(Items.knife, inv.equipped)
+        assertTrue(!inv.toggleEquip(inv.slots.indexOf(Items.houseKey))); assertSame(Items.knife, inv.equipped)
+        inv.remove(k); assertNull(inv.equipped)
+        inv.add(Items.knife); inv.toggleEquip(k); inv.toggleEquip(k); assertNull(inv.equipped)
+    }
+}

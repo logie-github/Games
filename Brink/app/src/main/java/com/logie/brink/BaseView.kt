@@ -7,9 +7,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
-import com.logie.brink.engine.House
+import com.logie.brink.engine.Game
 import com.logie.brink.engine.Room
-import com.logie.brink.engine.Walkthrough
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -17,12 +16,13 @@ import kotlin.math.min
  * The base menu: the room the player is in and a row for each room that can be entered
  * from it. "Back" in the bottom-left returns to the room the player came from.
  */
-class BaseView(context: Context, private val onOpenCameras: () -> Unit) : View(context) {
-    private val walk = Walkthrough(House())
+class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit) : View(context) {
+    private val walk = game.walk
 
     private class Item(val label: String, val rect: RectF, val action: () -> Unit)
     private val items = ArrayList<Item>()
     private val backRect = RectF()
+    private val menuRect = RectF()
     private var pressed: RectF? = null
     private var downX = 0f
     private var downY = 0f
@@ -56,6 +56,7 @@ class BaseView(context: Context, private val onOpenCameras: () -> Unit) : View(c
             items.add(Item(label, RectF(x, y, x + colW, y + rowH), action))
         }
         backRect.set(u * 1.5f, height - u * 3f, u * 8.5f, height - u * 0.9f)
+        menuRect.set(width - u * 7.5f, u * 0.9f, width - u * 1.5f, u * 3f)
         invalidate()
     }
 
@@ -67,13 +68,15 @@ class BaseView(context: Context, private val onOpenCameras: () -> Unit) : View(c
                 downX = e.x; downY = e.y
                 pressed = items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
                     ?: backRect.takeIf { walk.canGoBack && it.contains(e.x, e.y) }
+                    ?: menuRect.takeIf { it.contains(e.x, e.y) }
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> { pressed = null; invalidate() }
             MotionEvent.ACTION_UP -> {
                 val p = pressed; pressed = null; invalidate()
                 if (p == null || hypot(e.x - downX, e.y - downY) > u * 1.5f || !p.contains(e.x, e.y)) return true
-                if (p === backRect) { if (walk.back()) layout() }
+                if (p === menuRect) onOpenMenu()
+                else if (p === backRect) { if (walk.back()) layout() }
                 else items.firstOrNull { it.rect === p }?.action?.invoke()
             }
         }
@@ -100,6 +103,13 @@ class BaseView(context: Context, private val onOpenCameras: () -> Unit) : View(c
             canvas.drawText(">", it.rect.right - u * 0.8f, it.rect.centerY() + u * 0.37f, text)
             text.textAlign = Paint.Align.LEFT
         }
+
+        val menuDown = pressed === menuRect
+        fill.color = if (menuDown) PANEL_DOWN else PANEL; canvas.drawRoundRect(menuRect, u * 0.25f, u * 0.25f, fill)
+        stroke.color = if (menuDown) FG else EDGE_COLOR; canvas.drawRoundRect(menuRect, u * 0.25f, u * 0.25f, stroke)
+        text.color = FG; text.textAlign = Paint.Align.CENTER
+        canvas.drawText("STATUS", menuRect.centerX(), menuRect.centerY() + u * 0.37f, text)
+        text.textAlign = Paint.Align.LEFT
 
         text.textSize = u * 1.15f
         text.color = if (!walk.canGoBack) FAINT else if (pressed === backRect) FG else DIM

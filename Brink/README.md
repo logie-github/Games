@@ -76,6 +76,21 @@ The camera monitor is opened from the Office; **Back** in its bottom-left (or th
 back gesture) returns to the base. The property keeps simulating while the monitor is
 closed (up to 3 minutes of catch-up).
 
+## Status screen
+
+**STATUS** (top-right of the base menu) opens `StatusView`: player panel, a live condition
+monitor (Fine / Caution / Danger from health, with a heartbeat trace that speeds up when
+hurt), the equipped item, an 8-slot inventory, a message box and four tabs.
+
+- **ITEM** — tap a slot to select it; USE, EQUIP / UNEQUIP, COMBINE and CHECK appear beside
+  the grid. COMBINE then takes a second slot (flashlight + batteries, bandage + antiseptic).
+  Tapping the equip panel puts the equipped item away.
+- **MAP** — schematic of the rooms and doorways with the current room highlighted.
+- **FILE** — notes that can be read.
+- **EXIT** — back to the base.
+
+State (rooms, health, inventory, files) lives in `engine/.../Game.kt`.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
