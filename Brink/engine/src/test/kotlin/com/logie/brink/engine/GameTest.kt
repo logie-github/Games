@@ -35,3 +35,12 @@ class GameTest {
         inv.add(Items.knife); inv.toggleEquip(k); inv.toggleEquip(k); assertNull(inv.equipped)
     }
 }
+
+class ItemCatalogTest {
+    @kotlin.test.Test fun catalogIdsAreUniqueAndSpritesExist() {
+        val ids = ItemCatalog.all.map { it.id }
+        kotlin.test.assertEquals(ids.size, ids.toSet().size)
+        val dir = java.io.File("../app/src/main/assets/items")
+        for (i in ItemCatalog.all + Items.knife) kotlin.test.assertTrue(java.io.File(dir, "${i.sprite}.png").exists(), i.id)
+    }
+}

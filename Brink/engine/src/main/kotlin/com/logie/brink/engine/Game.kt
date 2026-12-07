@@ -1,13 +1,15 @@
 package com.logie.brink.engine
 
-enum class ItemKind { WEAPON, HEAL, TOOL, KEY, PART }
+enum class ItemKind { WEAPON, HEAL, TOOL, KEY, PART, AMMO, MISC }
 
-class ItemType(val id: String, val name: String, val description: String, val kind: ItemKind, val heal: Int = 0) {
+class ItemType(val id: String, val name: String, val description: String, val kind: ItemKind, val heal: Int = 0,
+               /** Asset name under assets/items/ (without .png); null draws a vector icon. */
+               val sprite: String? = null) {
     val equippable get() = kind == ItemKind.WEAPON || kind == ItemKind.TOOL
 }
 
 object Items {
-    val knife = ItemType("knife", "Kitchen Knife", "A sturdy kitchen knife. Better than bare hands.", ItemKind.WEAPON)
+    val knife = ItemType("knife", "Kitchen Knife", "A sturdy kitchen knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife")
     val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. The batteries are dead.", ItemKind.PART)
     val batteries = ItemType("batteries", "Batteries", "Two fresh AA batteries.", ItemKind.PART)
     val litFlashlight = ItemType("flashlight_lit", "Flashlight (working)", "A flashlight with fresh batteries. Equip it to light the way.", ItemKind.TOOL)

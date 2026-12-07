@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -238,7 +239,7 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
         val item = game.inventory.equipped
         text.textSize = 34f; text.textAlign = Paint.Align.LEFT; text.color = if (item != null) FG else FAINT
         c.drawText(item?.name ?: "Nothing", rEquip.left + 30f, rEquip.centerY() + 30f, text)
-        if (item != null) ItemIcons.draw(c, item.id, RectF(rEquipIcon.left + 40f, rEquipIcon.top + 26f, rEquipIcon.right - 40f, rEquipIcon.bottom - 26f), fill, line)
+        if (item != null) drawIcon(c, item, RectF(rEquipIcon.left + 40f, rEquipIcon.top + 26f, rEquipIcon.right - 40f, rEquipIcon.bottom - 26f), fill, line)
     }
 
     private fun drawInventory(c: Canvas) {
@@ -249,13 +250,32 @@ class StatusView(context: Context, private val game: Game, private val onExit: (
             line.color = FRAME; line.strokeWidth = 2f; c.drawRect(r, line)
             if (i == selected) { fill.color = if (combining) 0xFF3A3420.toInt() else PANEL_HI; c.drawRect(r, fill) }
             if (item != null) {
-                ItemIcons.draw(c, item.id, RectF(r.left + 34f, r.top + 12f, r.right - 34f, r.bottom - 40f), fill, line)
+                drawIcon(c, item, RectF(r.left + 34f, r.top + 12f, r.right - 34f, r.bottom - 40f), fill, line)
                 text.textSize = 20f; text.color = FG; text.textAlign = Paint.Align.CENTER
                 c.drawText(short(item), r.centerX(), r.bottom - 12f, text)
                 if (bag.equippedSlot == i) { bold.textSize = 22f; bold.color = 0xFF35E04A.toInt(); bold.textAlign = Paint.Align.LEFT; c.drawText("E", r.left + 10f, r.top + 28f, bold) }
             }
             if (i == selected) { line.color = FG; line.strokeWidth = 4f; c.drawRect(r, line) }
         }
+    }
+
+    private val sprites = HashMap<String, Bitmap?>()
+    private val spritePaint = Paint().apply { isFilterBitmap = false }
+    private val spriteSrc = Rect(); private val spriteDst = RectF()
+
+    private fun sprite(name: String): Bitmap? = sprites.getOrPut(name) {
+        try { context.assets.open("items/$name.png").use { BitmapFactory.decodeStream(it) } } catch (e: java.io.IOException) { null }
+    }
+
+    /** Draws the item's pixel sprite scaled to fit [r], or its vector icon when it has none. */
+    private fun drawIcon(c: Canvas, item: ItemType, r: RectF, fill: Paint, line: Paint) {
+        val bmp = item.sprite?.let { sprite(it) }
+        if (bmp == null) { ItemIcons.draw(c, item.id, r, fill, line); return }
+        val k = min(r.width() / bmp.width, r.height() / bmp.height)
+        val w = bmp.width * k; val h = bmp.height * k
+        spriteSrc.set(0, 0, bmp.width, bmp.height)
+        spriteDst.set(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
+        c.drawBitmap(bmp, spriteSrc, spriteDst, spritePaint)
     }
 
     private fun short(item: ItemType) = if (item.name.length > 14) item.name.take(13) + "." else item.name
