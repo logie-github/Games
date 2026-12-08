@@ -391,7 +391,14 @@ object Nerve {
     const val MAX = 0.45f
     /** Seconds for the marker to cross the bar once, and how many crossings before the chance is gone. */
     const val SWEEP = 0.85f
-    const val SWEEPS = 4
+    const val SWEEPS = 6
+    /** There-and-back bounces before the chance is gone, and how much of the zone is left on each. */
+    const val BOUNCES = 3
+    val SHRINK = floatArrayOf(1f, 0.72f, 0.5f)
+    /** Which bounce (0, 1, 2) the marker is on [t] seconds in, when one crossing takes [sweep] seconds. */
+    fun bounce(t: Float, sweep: Float = SWEEP) = (t / (2f * sweep)).toInt().coerceIn(0, BOUNCES - 1)
+    /** A zone of [width] from [start], shrunk about its middle for [bounce]: its start and width. */
+    fun shrunk(start: Float, width: Float, bounce: Int): Pair<Float, Float> { val w = width * SHRINK[bounce.coerceIn(0, BOUNCES - 1)]; return (start + (width - w) / 2f) to w }
     /** The zone's width as a share of the bar. Children put up nothing. */
     fun zone(act: Act, player: Player, who: List<Survivor>, reputation: Int = 50): Float {
         val arms = who.filter { it.adult }.maxOfOrNull { it.arms.ordinal } ?: -2
@@ -401,7 +408,7 @@ object Nerve {
         return (w * act.ease * knack * fear).coerceIn(MIN, MAX)
     }
     /** Where the marker is (0..1 along the bar) [t] seconds in: back and forth. */
-    fun marker(t: Float): Float { val p = (t / SWEEP) % 2f; return if (p <= 1f) p else 2f - p }
+    fun marker(t: Float, sweep: Float = SWEEP): Float { val p = (t / sweep) % 2f; return if (p <= 1f) p else 2f - p }
     fun over(t: Float) = t >= SWEEP * SWEEPS
     fun hit(at: Float, start: Float, width: Float) = at in start..(start + width)
     /** The middle third of the zone is gold: stopped there, the result is the better one. */
@@ -409,9 +416,11 @@ object Nerve {
     const val GOLD = 1f / 3f
     /** The share of the zone that is gold for [player]. */
     fun gold(player: Player) = if (player.has(Perk.KEEN_EYE)) 0.5f else GOLD
-    /** A swing in a fight: the marker crosses once in [SWING] seconds; this is the zone and how a stop grades (0, 1, 2). */
-    const val SWING = 0.75f
+    /** A swing in a fight: the marker crosses in [SWING] seconds and bounces there and back up to [BOUNCES] times, the zone
+     *  shorter each time; this is the zone and how a stop grades (0, 1, 2). Left to run out, the blow is a glancing one. */
+    const val SWING = 0.5f
+    fun swingOver(t: Float) = t >= SWING * 2f * BOUNCES
     const val SWING_START = 0.52f
     const val SWING_WIDTH = 0.36f
-    fun swing(at: Float) = if (!hit(at, SWING_START, SWING_WIDTH)) 0 else if (perfect(at, SWING_START, SWING_WIDTH)) 2 else 1
+    fun swing(at: Float, bounce: Int = 0): Int { val (s, w) = shrunk(SWING_START, SWING_WIDTH, bounce); return if (!hit(at, s, w)) 0 else if (perfect(at, s, w)) 2 else 1 }
 }

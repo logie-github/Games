@@ -121,7 +121,7 @@ class MainActivity : Activity() {
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             val kind = Zombies.kindOf(zombieModels.first { it.id == id })
-            val fight = BattleView(this, game, game.fight(listOf(Zombies.enemy(kind, id, visit.wave)))) { result ->
+            val fight = BattleView(this, game, game.fight(listOf(Zombies.enemy(kind, id, visit.wave))), BattleView.Stage.of(this, visit.room.art.id)) { result ->
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                 else {
                     if (result == BattleState.WON) { visit.killed(id); houseRooms.removeZombie(id) }
@@ -152,7 +152,7 @@ class MainActivity : Activity() {
                 /** A fight with [targets] of the adults. Won, [captured] decides between beaten for good and taken to the base. */
                 fun fight(targets: List<com.logie.brink.engine.Survivor> = band.adults, captured: Boolean = false) {
                     val spoils = band.shareOf(targets.filter { it.adult })
-                    val view = BattleView(this, game, game.fight(band.enemies(targets), spoils = spoils)) { result ->
+                    val view = BattleView(this, game, game.fight(band.enemies(targets), spoils = spoils), BattleView.Stage.of(this, visit.room.art.id)) { result ->
                         when (result) {
                             BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                             BattleState.WON -> {
@@ -257,6 +257,8 @@ class MainActivity : Activity() {
         lateinit var prompt: PromptView
         prompt = PromptView(this, title, lines, options, face) { over.removeView(prompt); onPick(it) }
         over.addView(prompt, FrameLayout.LayoutParams(MATCH, MATCH))
+        prompt.alpha = 0f; prompt.translationY = resources.displayMetrics.heightPixels * 0.04f
+        prompt.animate().alpha(1f).translationY(0f).setDuration(160L).start()
         busy = prompt
     }
     private fun tell(over: FrameLayout, title: String, line: String, then: () -> Unit) = ask(over, title, listOf(line), listOf("OK")) { then() }
@@ -357,6 +359,8 @@ class MainActivity : Activity() {
     private fun show(v: View) {
         (v.parent as? ViewGroup)?.removeView(v)
         setContentView(v)
+        // every change of screen comes up out of black instead of cutting
+        v.animate().cancel(); v.alpha = 0f; v.animate().alpha(1f).setDuration(200L).start()
     }
 
     @Deprecated("Deprecated in Java")

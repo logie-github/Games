@@ -77,8 +77,10 @@ The app opens in the base (`BaseView`). The current room's shot fills the screen
 background (a `FeedView` in `background` mode underneath, with Leon wandering it); rooms
 without a shot of their own get a dark background. Over it:
 
-- the room's name at the top-left, and an arrow button on each screen edge that has a doorway,
-  labelled with the room it leads to (`House.kt` lists each doorway with its side: the game
+- the room's name at the top-left, and the left and right edges of the screen to walk on, as the cameras are
+  stepped through: doorways on a room's left and bottom sides go on the left edge, right and top on the right,
+  and an edge with more than one asks which (the sides below are the ones the edges are gathered from;
+  (`House.kt` lists each doorway with its side: the game
   room's right arrow and the kitchen's down arrow lead to the living room; the living room has
   the kitchen up, the game room down, workshop / bathroom / office on the left and bedroom /
   laundry on the right; the laundry has the living room down and the bedroom left; the bedroom has
@@ -380,7 +382,7 @@ The flashlight works as found, and the green herb is the common medicine and foo
 
 Exploit, Degrade and Enslave are settled by a timing bar (`TimingView`, rules in `Nerve`): a marker sweeps back and
 forth and a tap stops it. Inside the green zone they give way (Enslave then takes them with no fight); outside it, or
-after four sweeps, they fight. The zone widens with agility and intellect, narrows with the best weapon among the
+after three there-and-back bounces, they fight; the zone is 0.72 and then 0.5 of its width on the second and third. The zone widens with agility and intellect, narrows with the best weapon among the
 adults aimed at, and is 0.9 of that for Degrade and 0.7 for Enslave. In a house only the room's name is written on the
 screen, and every bedroom is just "Bedroom".
 
@@ -397,11 +399,22 @@ drop two things, and people taken by Enslave never revolt at the base (`Band.cow
 
 ## Active-time fights, guns and perks
 
-Fights run on a clock (`Battle.tick`): everybody has a gauge that fills at their speed (2.6 s at the plain speed of 8)
-and acts when it is full. The player's gauge waits, full, for a command; the clock stops in the target and item lists,
-through a swing and while something is being shown (wait mode). A tap on an opponent attacks it without the menu.
-Every attack is a swing: a marker crosses a bar in 0.75 s, and a tap grades the blow (outside the zone half damage,
-green as rolled, gold half as much again).
+Fights run on a clock (`Battle.tick`): everybody has a gauge that fills at their speed (1.3 s at the plain speed of 8)
+and acts when it is full. The player's gauge waits, full, for a command; the clock stops in the item list,
+through a swing and while something is being shown (wait mode). A tap anywhere but Defend, Item and Run attacks: the
+one tapped, or else the one last struck (the first standing to begin with). Every attack is a swing: a marker crosses
+a bar in 0.5 s and bounces there and back up to three times, the zone 0.72 and then 0.5 as wide, and a tap anywhere
+grades the blow (outside the zone half damage, green as rolled, gold half as much again; left to run out, half).
+What is shown plays at twice the old pace.
+
+A fight in a house is staged on the room's picture. `tools/build_house_rooms.py` writes `house_rooms/stands.json`:
+for each picture two spots for the player's side and four for the other (feet and figure height as shares of the
+picture), taken from the walkable floor, the sides split across the picture (by depth where the floor is narrow) and
+kept apart. `BattleView.Stage` loads them; the picture slides up as the fight opens so the lowest feet clear the
+windows. Fights on the road and at the base keep the painted street.
+
+Screens fade in when they change (`MainActivity.show`), prompts rise in, rooms of a house dip to black between
+each other as the base's do, and a fight opens with a short flash while its windows come up.
 
 Handguns (16), shotguns (26), magnums (34) and submachine guns (20) fire when equipped, one round a shot from a
 matching ammunition item in the bag (a box of handgun bullets is 10 shots, shotgun shells 6, magnum rounds 3, a

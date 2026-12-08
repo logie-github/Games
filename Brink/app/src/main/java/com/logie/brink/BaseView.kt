@@ -20,8 +20,8 @@ import kotlin.math.min
 
 /**
  * The base menu, drawn over the current room's shot (a [FeedView] underneath, which
- * [onRoomChanged] points at the room): the room's name, an arrow button on each screen
- * edge that has a doorway (labelled with the room it leads to), "Back" in the bottom-left to return to the
+ * [onRoomChanged] points at the room): the room's name, the left and right edges of the screen to walk on the way the
+ * cameras are stepped through (an edge with more than one doorway asks which), "Back" in the bottom-left to return to the
  * room the player came from, CAMERAS in the bottom-right and STATUS in the top-right. Things in the room that
  * can be used carry a round dot button; tapping one opens its panel.
  */
@@ -30,8 +30,12 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private val walk = game.walk
     private val updates = UpdateOverlay(this, context)
 
-    private class Item(val label: String, val side: Side, val rect: RectF, val action: () -> Unit)
+    /** One edge of the screen: the rooms through the doorways on that side, and the strip that is tapped. */
+    private class Item(val label: String, val side: Side, val rect: RectF, val rooms: List<Room>)
     private val items = ArrayList<Item>()
+    // the list of doorways on an edge that has several
+    private var ways: List<Room>? = null
+    private val wayRects = ArrayList<RectF>()
     private val backRect = RectF()
     private val menuRect = RectF()
     private val camRect = RectF()
@@ -65,33 +69,22 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         u = min(width, height) / 22f
         onRoomChanged(walk.room.id)
         items.clear()
-        // An arrow on each screen edge that has a doorway; several on one edge are spread along it.
-        val bw = u * 1.5f; val edge = u * 0.9f; val gap = u * 1.6f
-        for (side in Side.values()) {
-            val exits = walk.room.exits(side)
-            val across = side == Side.UP || side == Side.DOWN
-            // Along the top and bottom the labels sit side by side, so each button gets a slot as wide as the longest.
-            text.textSize = u * 0.7f
-            val slot = if (across) maxOf(bw, exits.maxOfOrNull { text.measureText(it.to.name) } ?: 0f) else bw
-            val step = slot + if (across) u * 0.9f else gap
-            val run = exits.size * step - (step - bw)
-            exits.forEachIndexed { i, e ->
-                val along = (if (across) width else height) / 2f - run / 2f + i * step
-                val rect = when (side) {
-                    Side.LEFT -> RectF(edge, along, edge + bw, along + bw)
-                    Side.RIGHT -> RectF(width - edge - bw, along, width - edge, along + bw)
-                    Side.UP -> RectF(along, edge, along + bw, edge + bw)
-                    Side.DOWN -> RectF(along, height - edge - bw, along + bw, height - edge)
-                }
-                items.add(Item(e.to.name, side, rect) { go(e.to) })
-            }
-        }
+        // The doorways are gathered onto the two sides of the screen: those on the left and behind go left, those on
+        // the right and ahead go right, and a room with ways on one side only spreads them over both.
+        var left = walk.room.exits(Side.LEFT).map { it.to } + walk.room.exits(Side.DOWN).map { it.to }
+        var right = walk.room.exits(Side.RIGHT).map { it.to } + walk.room.exits(Side.UP).map { it.to }
+        if (left.isEmpty() && right.size > 1) { left = right.take(right.size / 2); right = right.drop(right.size / 2) }
+        else if (right.isEmpty() && left.size > 1) { right = left.drop((left.size + 1) / 2); left = left.take((left.size + 1) / 2) }
+        val strip = u * 3.2f; val top = u * 6.2f; val bottom = height - u * 3.6f
+        if (left.isNotEmpty()) items.add(Item(if (left.size == 1) left[0].name else "${left.size} ways", Side.LEFT, RectF(0f, top, strip, bottom), left))
+        if (right.isNotEmpty()) items.add(Item(if (right.size == 1) right[0].name else "${right.size} ways", Side.RIGHT, RectF(width - strip, top, width.toFloat(), bottom), right))
+        ways = null
         // The room's shot is 4:3, fitted to the screen the way FeedView draws it.
         val s = min(width / PLATE_W, height / PLATE_H)
-        val left = (width - PLATE_W * s) / 2f; val top = (height - PLATE_H * s) / 2f
+        val plateLeft = (width - PLATE_W * s) / 2f; val plateTop = (height - PLATE_H * s) / 2f
         dots.clear(); shown = null; message = null
         for (f in walk.room.fixtures) {
-            val cx = left + f.x * PLATE_W * s; val cy = top + f.y * PLATE_H * s; val r = u * 1.0f
+            val cx = plateLeft + f.x * PLATE_W * s; val cy = plateTop + f.y * PLATE_H * s; val r = u * 1.0f
             dots.add(Dot(f, cx, cy, RectF(cx - r, cy - r, cx + r, cy + r)))
         }
         backRect.set(u * 1f, height - u * 3f, u * 8f, height - u * 0.9f)
@@ -102,6 +95,19 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     }
 
     private fun go(r: Room) = transition { walk.enter(r) }
+
+    /** The doorways on an edge with several: one button each and Cancel, centred on the screen. */
+    private fun openWays(rooms: List<Room>) {
+        ways = rooms; shown = null; message = null
+        val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f; val head = u * 1.7f
+        val h = pad + head + (rooms.size + 1) * (bh + gap) + pad
+        sheet.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+        wayRects.clear()
+        var y = sheet.top + pad + head
+        for (r in rooms) { wayRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
+        closeRect.set(sheet.left + pad, y, sheet.right - pad, y + bh)
+        invalidate()
+    }
 
     /** Opens a thing's panel: its name, note, one button per action and Close, centred on the screen. */
     private fun openPanel(f: Fixture) {
@@ -160,6 +166,11 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             MotionEvent.ACTION_DOWN -> {
                 if (fading) return true
                 downX = e.x; downY = e.y
+                if (ways != null) {
+                    pressed = wayRects.firstOrNull { it.contains(e.x, e.y) } ?: closeRect.takeIf { it.contains(e.x, e.y) }
+                    if (pressed == null && !sheet.contains(e.x, e.y)) ways = null
+                    invalidate(); return true
+                }
                 if (shown != null) {
                     // The panel is modal: its buttons, or anywhere outside it to close.
                     pressed = actionRects.firstOrNull { it.contains(e.x, e.y) } ?: closeRect.takeIf { it.contains(e.x, e.y) }
@@ -167,11 +178,11 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                     invalidate(); return true
                 }
                 pressed = dots.firstOrNull { it.hit.contains(e.x, e.y) }?.hit
-                    ?: items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
                     ?: backRect.takeIf { walk.canGoBack && it.contains(e.x, e.y) }
                     ?: menuRect.takeIf { it.contains(e.x, e.y) }
                     ?: camRect.takeIf { it.contains(e.x, e.y) }
                     ?: campRect.takeIf { it.contains(e.x, e.y) }
+                    ?: items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
                 invalidate()
                 // Anything that is not a button belongs to the room underneath.
                 if (pressed == null) return false
@@ -180,6 +191,12 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             MotionEvent.ACTION_UP -> {
                 val p = pressed; pressed = null; invalidate()
                 if (p == null || hypot(e.x - downX, e.y - downY) > u * 1.5f || !p.contains(e.x, e.y)) return true
+                val w = ways
+                if (w != null) {
+                    ways = null
+                    wayRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { go(w[it]) }
+                    return true
+                }
                 val f = shown
                 if (f != null) {
                     if (p === closeRect) { shown = null; message = null }
@@ -192,7 +209,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                 else if (p === camRect) onOpenCameras()
                 else if (p === campRect) onOpenCamp()
                 else if (p === backRect) transition { walk.back() }
-                else items.firstOrNull { it.rect === p }?.action?.invoke()
+                else items.firstOrNull { it.rect === p }?.let { if (it.rooms.size == 1) go(it.rooms[0]) else openWays(it.rooms) }
             }
         }
         return true
@@ -207,30 +224,24 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         text.clearShadowLayer()
 
         stroke.strokeWidth = u * 0.05f
+        // The two edges: a chevron on each that leads somewhere, and where to, breathing a little so it reads as a way on.
+        val breathe = 0.5f + 0.5f * kotlin.math.sin(SystemClock.uptimeMillis() / 420f)
         for (it in items) {
             val down = pressed === it.rect
-            panel(canvas, it.rect, down)
-            // The arrow: a chevron pointing off the edge the button sits on.
-            val cx = it.rect.centerX(); val cy = it.rect.centerY(); val a = it.rect.width() * 0.2f
-            val (dx, dy) = when (it.side) { Side.LEFT -> -1f to 0f; Side.RIGHT -> 1f to 0f; Side.UP -> 0f to -1f; Side.DOWN -> 0f to 1f }
+            val dx = if (it.side == Side.LEFT) -1f else 1f
+            val cx = (if (it.side == Side.LEFT) u * 1.5f else width - u * 1.5f) + dx * breathe * u * 0.22f; val cy = it.rect.centerY(); val a = u * 0.75f
+            if (down) { fill.color = 0x30D8D4C4; canvas.drawRect(it.rect, fill) }
             arrow.rewind()
-            arrow.moveTo(cx - dx * a * 0.6f - dy * a, cy - dy * a * 0.6f - dx * a)
-            arrow.lineTo(cx + dx * a * 0.6f, cy + dy * a * 0.6f)
-            arrow.lineTo(cx - dx * a * 0.6f + dy * a, cy - dy * a * 0.6f + dx * a)
-            stroke.color = FG; stroke.strokeWidth = u * 0.13f
-            canvas.drawPath(arrow, stroke)
+            arrow.moveTo(cx - dx * a * 0.6f, cy - a); arrow.lineTo(cx + dx * a * 0.6f, cy); arrow.lineTo(cx - dx * a * 0.6f, cy + a)
+            stroke.color = Color.BLACK; stroke.strokeWidth = u * 0.36f; canvas.drawPath(arrow, stroke)
+            stroke.color = FG; stroke.strokeWidth = u * 0.16f; canvas.drawPath(arrow, stroke)
             stroke.strokeWidth = u * 0.05f
-            // The room it leads to, beside the button on the screen's inner side.
-            text.color = FG; text.textSize = u * 0.7f; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
-            val pad = u * 0.35f; val base = cy + text.textSize * 0.35f
-            when (it.side) {
-                Side.LEFT -> { text.textAlign = Paint.Align.LEFT; canvas.drawText(it.label, it.rect.right + pad, base, text) }
-                Side.RIGHT -> { text.textAlign = Paint.Align.RIGHT; canvas.drawText(it.label, it.rect.left - pad, base, text) }
-                Side.UP -> { text.textAlign = Paint.Align.CENTER; canvas.drawText(it.label, cx, it.rect.bottom + pad + text.textSize * 0.8f, text) }
-                Side.DOWN -> { text.textAlign = Paint.Align.CENTER; canvas.drawText(it.label, cx, it.rect.top - pad, text) }
-            }
+            text.color = FG; text.textSize = u * 0.75f; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
+            text.textAlign = if (it.side == Side.LEFT) Paint.Align.LEFT else Paint.Align.RIGHT
+            canvas.drawText(it.label, if (it.side == Side.LEFT) u * 2.6f else width - u * 2.6f, cy + text.textSize * 0.35f, text)
             text.clearShadowLayer(); text.textAlign = Paint.Align.LEFT
         }
+        if (items.isNotEmpty() && shown == null && ways == null) postInvalidateOnAnimation()
 
         // A round button with a dot on each usable thing.
         for (d in dots) {
@@ -268,6 +279,19 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             panel(canvas, closeRect, pressed === closeRect)
             text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
             message?.let { text.color = FG; text.textSize = u * 0.75f; canvas.drawText(it, sheet.centerX(), closeRect.bottom + u * 1.15f, text) }
+            text.textAlign = Paint.Align.LEFT
+        }
+
+        ways?.let { w ->
+            fill.color = SHADE; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            Ui.sheet(canvas, sheet, u)
+            val pad = u * 0.9f
+            text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
+            canvas.drawText("WHICH WAY", sheet.left + pad, sheet.top + pad + u * 0.9f, text)
+            text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f
+            w.forEachIndexed { i, room -> val r = wayRects[i]; panel(canvas, r, pressed === r); text.color = FG; canvas.drawText(room.name, r.centerX(), r.centerY() + u * 0.3f, text) }
+            panel(canvas, closeRect, pressed === closeRect)
+            text.color = DIM; canvas.drawText("Cancel", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
             text.textAlign = Paint.Align.LEFT
         }
 

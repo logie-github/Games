@@ -35,14 +35,18 @@ class TimingView(context: Context, private val title: String, private val zone: 
         bar.set((w - bw) / 2f, h / 2f - u * 0.9f, (w + bw) / 2f, h / 2f + u * 0.9f)
     }
 
+    private var bounce = 0
+    private var shownStart = zoneStart
+    private var shownZone = zone
     private fun stop(at: Float, now: Long) {
         if (stoppedAt >= 0f) return
-        stoppedAt = at; hit = Nerve.hit(at, zoneStart, zone); perfect = hit && Nerve.perfect(at, zoneStart, zone, gold); stopTime = now
+        val (zs, zw) = Nerve.shrunk(zoneStart, zone, bounce); shownStart = zs; shownZone = zw
+        stoppedAt = at; hit = Nerve.hit(at, zs, zw); perfect = hit && Nerve.perfect(at, zs, zw, gold); stopTime = now
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN && start != 0L) {
-            val now = SystemClock.uptimeMillis()
+            val now = SystemClock.uptimeMillis(); bounce = Nerve.bounce((now - start) / 1000f)
             stop(Nerve.marker((now - start) / 1000f), now); invalidate()
         }
         return true
@@ -51,6 +55,7 @@ class TimingView(context: Context, private val title: String, private val zone: 
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis(); if (start == 0L) start = now + LEAD
         val t = ((now - start) / 1000f).coerceAtLeast(0f)
+        if (stoppedAt < 0f) { bounce = Nerve.bounce(t); val (zs, zw) = Nerve.shrunk(zoneStart, zone, bounce); shownStart = zs; shownZone = zw }
         if (stoppedAt < 0f && Nerve.over(t)) { stop(-1f, now); stoppedAt = Nerve.marker(t); hit = false }
         c.drawColor(Ui.SHADE)
         text.color = Ui.FG; text.textSize = u * 1.5f; text.typeface = Ui.title
@@ -58,10 +63,10 @@ class TimingView(context: Context, private val title: String, private val zone: 
         text.color = Ui.DIM; text.textSize = u * 0.8f
         c.drawText(if (stoppedAt < 0f) "TAP WHEN THE MARKER IS IN THE GREEN" else if (perfect) "THEY GIVE WAY COMPLETELY" else if (hit) "THEY GIVE WAY" else "THEY WILL NOT STAND FOR IT", width / 2f, bar.top - u * 1.1f, text)
         fill.color = 0xFF10120F.toInt(); c.drawRect(bar, fill)
-        part.set(bar.left + bar.width() * zoneStart, bar.top, bar.left + bar.width() * (zoneStart + zone), bar.bottom)
+        part.set(bar.left + bar.width() * shownStart, bar.top, bar.left + bar.width() * (shownStart + shownZone), bar.bottom)
         fill.color = if (stoppedAt >= 0f && !hit) 0xFF4A5A40.toInt() else Ui.PICK; c.drawRect(part, fill)
         // the gold middle third: the better result
-        part.set(bar.left + bar.width() * (zoneStart + zone * (1f - gold) / 2f), bar.top, bar.left + bar.width() * (zoneStart + zone * (1f + gold) / 2f), bar.bottom)
+        part.set(bar.left + bar.width() * (shownStart + shownZone * (1f - gold) / 2f), bar.top, bar.left + bar.width() * (shownStart + shownZone * (1f + gold) / 2f), bar.bottom)
         fill.color = if (stoppedAt >= 0f && !perfect) 0xFF6A6038.toInt() else Ui.GOLD; c.drawRect(part, fill)
         Ui.frame(c, bar, u)
         val at = if (stoppedAt >= 0f) stoppedAt else Nerve.marker(t)

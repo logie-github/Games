@@ -69,6 +69,17 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = layout()
 
+    // a change of room dips to black and back
+    private var fadeStart = 0L
+    private var swap: (() -> Unit)? = null
+    private fun turn(by: Int) { if (fadeStart != 0L) return; swap = { visit.step(by); layout() }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
+    private fun fadeLevel(): Float {
+        if (fadeStart == 0L) return 0f
+        val t = (android.os.SystemClock.uptimeMillis() - fadeStart).toFloat()
+        if (t >= FADE_OUT) swap?.let { swap = null; it() }
+        return when { t < FADE_OUT -> t / FADE_OUT; t < FADE_OUT + FADE_IN -> 1f - (t - FADE_OUT) / FADE_IN; else -> { fadeStart = 0L; 0f } }
+    }
+
     private fun layout() {
         if (width == 0 || height == 0) return
         u = min(width, height) / 22f
@@ -113,6 +124,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (fadeStart != 0L) return true
                 downX = e.x; downY = e.y
                 if (shown != null) {
                     pressed = actionRects.firstOrNull { it.contains(e.x, e.y) } ?: closeRect.takeIf { it.contains(e.x, e.y) }
@@ -150,8 +162,8 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                 val dot = dots.firstOrNull { it.hit === p }
                 when {
                     dot != null -> { val f = dot.fixture; heading = f; invalidate(); walkTo(f) { if (heading === f) { heading = null; approach(f) } } }
-                    p === prevRect -> { visit.step(-1); layout() }
-                    p === nextRect -> { visit.step(1); layout() }
+                    p === prevRect -> turn(-1)
+                    p === nextRect -> turn(1)
                     p === leaveRect -> onLeave()
                 }
             }
@@ -209,6 +221,9 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
             message?.let { text.color = FG; text.textSize = u * 0.7f; it.split('\n').forEachIndexed { i, l -> canvas.drawText(l, sheet.centerX(), closeRect.bottom + u * 1.15f + i * u * 1.0f, text) } }
             text.textAlign = Paint.Align.LEFT
         }
+        val black = fadeLevel()
+        if (black > 0f) { fill.color = Color.argb((black * 255).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill) }
+        if (fadeStart != 0L) postInvalidateOnAnimation()
     }
 
     private fun panel(canvas: Canvas, r: RectF, down: Boolean) {
@@ -218,6 +233,8 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     private companion object {
         const val PLATE_W = 1448f
         const val PLATE_H = 1086f
+        const val FADE_OUT = 140f   // milliseconds
+        const val FADE_IN = 220f
         const val SHADE = 0x99000000.toInt()
         const val SHEET = 0xF6040404.toInt()
         const val FG = 0xFFD8D4C4.toInt()

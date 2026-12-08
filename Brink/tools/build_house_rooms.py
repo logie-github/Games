@@ -87,8 +87,53 @@ def fits(refit=False):
     return done
 
 
+def battle_stands(L, m, c, px, door):
+    """Where a fight is staged on the plate: two spots for the player's side and four for the other, each [x, y, h]
+    as shares of the plate (feet, and the height of a 1.75 m figure there). The fight screen shows a band 0.66 of the
+    plate tall, so the spots are picked from the band that holds the most floor, the sides are split across the
+    picture (or by depth where the floor is narrow), and the spots on a side are kept apart."""
+    rows, cols = m.shape; pad = np.pad(m, 1)
+    core = np.ones_like(m)
+    for dj in (0, 1, 2):
+        for di in (0, 1, 2): core &= pad[dj:dj + rows, di:di + cols]
+    jj, ii = np.nonzero(m)
+    def cands(mask):
+        out = []
+        for k in range(len(c)):
+            if not mask[jj[k], ii[k]]: continue
+            x, y = px[k][0] / L.w, px[k][1] / L.ht; h = (px[k][1] - L.pixel(tuple(c[k]), 1.75)[1]) / L.ht
+            if 0.07 <= x <= 0.93 and 0.14 <= h <= 0.62 and y - h >= 0.01 and y <= 0.97: out.append((x, y, h))
+        return np.array(out).reshape(-1, 3)
+    a = cands(core)
+    if len(a) < 12: a = cands(m)
+    if len(a) == 0: return None
+    best = None
+    for B in np.arange(0.97, 0.5, -0.02):
+        k = (a[:, 1] <= B) & (a[:, 1] - a[:, 2] >= B - 0.66)
+        if best is None or k.sum() > best.sum() * 1.15: best = k
+    if best.sum() >= 6: a = a[best]
+    xs = a[:, 0]; lo, hi = xs.min(), xs.max()
+    dx = L.pixel(tuple(door))[0] / L.w
+    if hi - lo >= 0.3:
+        left = dx < (lo + hi) / 2
+        near = a[xs <= lo + (hi - lo) * 0.3] if left else a[xs >= hi - (hi - lo) * 0.3]
+        far = a[xs >= lo + (hi - lo) * 0.56] if left else a[xs <= hi - (hi - lo) * 0.56]
+    else:
+        ys = a[:, 1]; y0, y1 = ys.min(), ys.max()
+        near = a[ys >= y1 - (y1 - y0) * 0.4]; far = a[ys <= y0 + (y1 - y0) * 0.5]
+    if len(near) == 0: near = a
+    if len(far) == 0: far = a
+    def spread(q, n):
+        d = lambda u, v: np.hypot((u[:, 0] - v[0]) * 1448, (u[:, 1] - v[1]) * 1086 * 1.6)
+        pick = [int(np.argmin(d(q, q.mean(0))))]
+        while len(pick) < n:
+            dist = np.min([d(q, q[k]) for k in pick], 0); pick.append(int(np.argmax(dist)))
+        return [[round(float(v), 4) for v in q[k]] for k in pick]
+    return dict(p=spread(near, 2), e=spread(far, 4))
+
+
 def build(refit=False):
-    cams, areas, lenses, dots = [], [], {}, {}; fit = fits(refit)
+    cams, areas, lenses, dots, stands = [], [], {}, {}, {}; fit = fits(refit)
     for r in ROOMS:
         L = lenses[r["id"]] = Lens(fit[r["id"]])
         walk = [[list(p) for p in poly] for poly in r["walk"]]; holes = [[list(p) for p in poly] for poly in r["holes"]]
@@ -110,11 +155,15 @@ def build(refit=False):
                           exits=dict(door=[float(e[0]), float(e[1])]), seats=[]))
         # each dot also gets the floor spot to use it from: the open cell that looks nearest to it in the picture
         px = np.array([L.pixel(tuple(p)) for p in c])
+        st = battle_stands(L, m, c, px, e)
+        if st: stands[r["id"]] = st
         def stand(x, y): k = int(np.argmin(((px - [x, y]) ** 2).sum(1))); return [round(float(c[k][0]), 3), round(float(c[k][1]), 3)]
         dots[r["id"]] = [dict(id=i, name=n, x=round(x / L.w, 4), y=round(y / L.ht, 4), stand=stand(x, y)) for i, n, x, y in r["dots"]]
     with open(os.path.join(OUT, "world.json"), "w") as f:
         json.dump(dict(cameras=cams, areas=areas, links=[], spawns=[r["id"] + ".door" for r in ROOMS], pitches=PITCHES), f, separators=(",", ":"))
     with open(os.path.join(OUT, "dots.json"), "w") as f: json.dump(dots, f, separators=(",", ":"))
+    with open(os.path.join(OUT, "stands.json"), "w") as f: json.dump(stands, f, separators=(",", ":"))
+    lenses["stands"] = stands
     return cams, areas, lenses
 
 
@@ -134,6 +183,10 @@ def check(cams, areas, lenses, out):
         for i, n, x, y in r["dots"]:
             cv2.circle(img, (x, y), 30, (20, 20, 30), -1); cv2.circle(img, (x, y), 30, (255, 255, 255), 3); cv2.circle(img, (x, y), 9, (255, 255, 255), -1)
             cv2.putText(img, n, (x - 60, y + 62), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+        for key, col in (("p", (255, 160, 0)), ("e", (0, 0, 255))):
+            for x, y, h in lenses["stands"].get(c["id"], {}).get(key, []):
+                X, Y, H = x * L.w, y * L.ht, h * L.ht
+                cv2.rectangle(img, (int(X - H * .17), int(Y - H)), (int(X + H * .17), int(Y)), col, 5)
         cv2.putText(img, "%s  cam %.2f m" % (c["id"], L.h), (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (255, 255, 255), 3)
         tiles.append(cv2.resize(img, (724, 543)))
     for k in range(0, len(tiles), 6):
