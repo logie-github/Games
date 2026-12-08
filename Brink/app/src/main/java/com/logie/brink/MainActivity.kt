@@ -120,44 +120,65 @@ class MainActivity : Activity() {
                 val knife = game.inventory.equipped === com.logie.brink.engine.Items.knife
                 fun say(lines: List<com.logie.brink.engine.Line>) = "\u201C${Dialogue.pick(lines, band, knife)}\u201D"
                 fun note(vararg lines: String, then: () -> Unit) = ask(layer, who, lines.filter { it.isNotEmpty() }, listOf("OK"), face) { then() }
-                /** A fight with the adults. Won, [captured] decides between beaten for good and taken to the base. */
-                fun fight(captured: Boolean = false) {
-                    val view = BattleView(this, game, Battle(game.player, game.inventory, band.enemies(), spoils = band.loot.toList())) { result ->
+                /** A fight with [targets] of the adults. Won, [captured] decides between beaten for good and taken to the base. */
+                fun fight(targets: List<com.logie.brink.engine.Survivor> = band.adults, captured: Boolean = false) {
+                    val spoils = band.shareOf(targets)
+                    val view = BattleView(this, game, Battle(game.player, game.inventory, band.enemies(targets), spoils = spoils)) { result ->
                         when (result) {
                             BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
                             BattleState.WON -> {
-                                band.loot.clear(); away(band)
-                                if (captured) { bands.capture(band); back(0.5f); note(say(Dialogue.broken), "They are marched to the base and put to work.") { back(0.5f) } }
-                                else { bands.beaten(band); back(0.5f) }
+                                spoils.forEach { band.loot.remove(it) }
+                                val all = if (captured) bands.capture(band, targets) else bands.felled(band, targets)
+                                if (all) away(band) else houseRooms.setPeople(band.members, false)
+                                back(0.5f)
+                                if (captured) note(say(Dialogue.broken), if (targets.size == 1 && !all) "They are marched to the base and put to work. The rest will not forget it." else "They are marched to the base and put to work.") { back(0.5f) }
                             }
                             else -> { bands.provoked(band); back(4f) }
                         }
                     }
                     busy = view; show(view)
                 }
-                fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
-                    when (pick) {
-                        0 -> fight()
-                        1 -> { val p = bands.exploit(band, rnd, game.inventory, game.player)
-                            if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
-                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "You take: ", "They had nothing to take."), "They are gone.") { back(0.5f) } } }
-                        2 -> { val p = bands.degrade(band, rnd, game.inventory)
-                            if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
-                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }
-                        else -> fight(captured = true)
+                /** Which of the adults a hostile choice is aimed at: asked when there is more than one. */
+                fun aim(what: String, then: (List<com.logie.brink.engine.Survivor>) -> Unit) {
+                    val adults = band.adults
+                    if (adults.size < 2) { then(adults); return }
+                    ask(layer, "$what whom?", listOf(who, band.summary + "."), listOf("All of them") + adults.mapIndexed { i, m -> "Adult ${i + 1}, with ${m.arms.label}" }, face) { pick ->
+                        then(if (pick == 0) adults else listOf(adults[pick - 1]))
                     }
                 }
-                fun friendlyMenu() = ask(layer, "Friendly", listOf(who, band.summary + "."), listOf("Talk", "Share", "Recruit", "Flee"), face) { pick ->
-                    if (pick == 3) {
-                        // people with a grudge do not always let the player walk
-                        if (band.mood == Mood.HOSTILE && rnd.nextFloat() < 0.5f) note(say(Dialogue.hostile), "They cut you off.") { fight() } else walkAway()
-                    } else if (!bands.calm(band, rnd)) note(say(Dialogue.hostile), "They are past talking.") { fight() }
-                    else when (pick) {
-                        0 -> { bands.talk(band, rnd); note(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary), if (band.mood == Mood.FRIENDLY) "They have warmed to you." else "They hear you out.") { walkAway() } }
-                        1 -> { val (mine, p) = bands.share(band, game.inventory)
-                            note(say(Dialogue.thanks), if (mine == null) "You have nothing to give them." else "You give them the ${mine.name}.", handed(p.given, p.left, "They share: ", "They have nothing to spare.")) { walkAway() } }
-                        else -> if (bands.recruit(band)) { away(band); note(say(Dialogue.joining), "They pack up and head for the base.") { back(0.5f) } }
-                            else note(say(Dialogue.refusing), "They are not ready to follow you.") { walkAway() }
+                fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
+                    when (pick) {
+                        0 -> aim("Attack") { fight(it) }
+                        1 -> aim("Exploit") { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
+                            if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
+                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "You take: ", "They had nothing to take."), "They are gone.") { back(0.5f) } } }
+                        2 -> aim("Degrade") { t -> val p = bands.degrade(band, rnd, game.inventory, t)
+                            if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
+                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }
+                        else -> aim("Enslave") { fight(it, captured = true) }
+                    }
+                }
+                fun friendlyMenu() {
+                    val can = bands.recruitable(band)
+                    ask(layer, "Friendly", listOf(who, band.summary + ".", "Disposition ${band.disposition}."), listOf("Talk", "Share", if (can) "Recruit" else "Recruit (needs disposition above 75)", "Flee"), face) { pick ->
+                        if (pick == 3) {
+                            // people with a grudge do not always let the player walk; otherwise it is even odds who goes
+                            if (band.mood == Mood.HOSTILE && rnd.nextFloat() < 0.5f) note(say(Dialogue.hostile), "They cut you off.") { fight() }
+                            else if (bands.flee(band, rnd)) { away(band); note(say(Dialogue.parting), "They take their chance and slip out.") { back(0.5f) } }
+                            else walkAway()
+                        } else if (!bands.calm(band, rnd)) note(say(Dialogue.hostile), "They are past talking.") { fight() }
+                        else when (pick) {
+                            0 -> { bands.talk(band, rnd); note(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary), "Disposition ${band.disposition}.") { friendlyMenu() } }
+                            1 -> { val r = bands.share(band, rnd, game.inventory)
+                                note(say(Dialogue.thanks), when {
+                                    r.gave != null -> "You give them the ${r.gave!!.name}."
+                                    r.got != null -> "They give you the ${r.got!!.name}."
+                                    r.left != null -> "They offer you the ${r.left!!.name}, but your bag is full."
+                                    else -> "Neither of you has anything to spare."
+                                }, "Disposition ${band.disposition}.") { friendlyMenu() } }
+                            else -> if (bands.recruit(band)) { away(band); note(say(Dialogue.joining), "They pack up and head for the base.") { back(0.5f) } }
+                                else note(say(Dialogue.refusing), "They are not ready to follow you. Disposition ${band.disposition}.") { friendlyMenu() }
+                        }
                     }
                 }
                 // First the stance: with a countdown when they came to the player, and theirs to settle when it runs out.

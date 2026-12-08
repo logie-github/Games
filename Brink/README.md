@@ -288,21 +288,28 @@ a line from `Dialogue` that fits the family (no talk of children when none are t
 When they walked up to the player (`Band.approaches`) there is a 3 second countdown in the middle; when it runs out
 the choice is theirs (people with a grudge attack, the rest slip out). The choice opens a menu (`Bands`):
 
-- **Hostile / Attack**: the fight; winning pays what they carried and they are not met again.
-- **Hostile / Exploit**: robbery under threat. 25% they fight instead. Otherwise everything they carry that fits is
-  taken, half of full health comes back, disposition -75, and they take to the road (35% to come back armed).
-- **Hostile / Degrade**: their nerve is broken. 30% they snap and fight. Otherwise they are weaker in every later
-  fight (-8 health, -1 damage each time), disposition -40, they drop one thing and run (20% to come back armed).
-- **Hostile / Enslave**: the fight first; won, they are taken to the base (disposition -100). Each return to the
-  base, each captive band has a 50% chance of having made an item and a 15% chance of revolting (a fight at the base;
-  lose or run and they escape armed with up to two things from the bag).
-- **Friendly / Talk**: disposition +10; the unsure come round half the time.
-- **Friendly / Share**: the player's least healing item for one of theirs; they turn friendly, disposition +30.
-- **Friendly / Recruit**: friendly people with disposition 20 or more move into the base: raids are half as likely
-  and they make an item on half the returns. Fighting beside the player comes later.
-- **Friendly / Flee**: the player walks away. People with a grudge cut the player off half the time.
+With more than one adult, a hostile choice first asks whom it is aimed at: all of them, or one adult. Children are
+never the target.
 
-A friendly choice (other than Flee) with people who hold a grudge lands 30% of the time; otherwise they attack.
+- **Hostile / Attack**: the fight with those picked; winning pays their share of what the band carried. All beaten,
+  the band is not met again; otherwise the rest stay and hold it against the player.
+- **Hostile / Exploit**: robbery under threat. 25% they fight instead. Otherwise the share of those picked is taken,
+  half of full health comes back, their disposition -75, and the band takes to the road (35% to come back armed).
+- **Hostile / Degrade**: their nerve is broken. 30% they snap and fight. Otherwise those picked are weaker in every
+  later fight (-8 health, -1 damage each time), their disposition -40, the band drops one thing and runs.
+- **Hostile / Enslave**: the fight first; won, those fought are taken to the base (disposition -100; the whole family
+  when all its adults were fought). Each return to the base, each captive band has a 50% chance of having made an item
+  and a 15% chance of revolting.
+- **Friendly / Talk**: disposition +25; the unsure come round half the time.
+- **Friendly / Share**: at even odds the player's least healing item goes to them or one of their things comes to the
+  player; disposition +50 and they are friendly.
+- **Friendly / Recruit**: only when disposition is above 75. They move into the base: raids are half as likely and
+  they make an item on half the returns. Fighting beside the player comes later.
+- **Friendly / Flee**: nothing changes. At even odds they leave (on the road from then on) or the player does.
+  People with a grudge cut the player off half the time.
+
+Talk and Share return to the friendly menu, so several can be done in one meeting. A friendly choice (other than
+Flee) with people who hold a grudge lands 30% of the time; otherwise they attack.
 
 ### Houses fill again
 

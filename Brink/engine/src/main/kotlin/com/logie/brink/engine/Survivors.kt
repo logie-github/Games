@@ -22,10 +22,13 @@ class Survivor(val modelId: String, val adult: Boolean, var arms: Arms, val look
     /** How this person stands towards the player, -100 to 100. Kept per person; little reads it yet. */
     var disposition = 0
         set(v) { field = v.coerceIn(-100, 100) }
+    /** How often their nerve has been broken: each time they are weaker in a fight. */
+    var broken = 0
 }
 
 /** A family (or what is left of one) and what they carry. */
-class Band(val id: Int, val members: List<Survivor>, val loot: MutableList<ItemType>) {
+class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>) {
+    val members: MutableList<Survivor> = members.toMutableList()
     var mood = Mood.WARY
     /** How many times they have come back better prepared. */
     var returns = 0
@@ -39,14 +42,12 @@ class Band(val id: Int, val members: List<Survivor>, val loot: MutableList<ItemT
     val title get() = if (members.size == 1) surname else "The $surname family"
     val summary: String get() { val a = adults.size; val k = kids.size
         return (if (a == 1) "1 adult" else "$a adults") + when (k) { 0 -> ""; 1 -> ", 1 child"; else -> ", $k children" } }
-    /** How often their nerve has been broken: each time they are weaker in a fight. */
-    var broken = 0
-    fun sour(by: Int) { for (m in members) m.disposition += by }
-    val disposition get() = members.sumOf { it.disposition } / members.size
+    fun sour(by: Int, who: List<Survivor> = members) { for (m in who) m.disposition += by }
+    val disposition get() = if (members.isEmpty()) 0 else members.sumOf { it.disposition } / members.size
 
     /** The adults as opponents; each return makes them a little tougher. */
-    fun enemies(): List<Enemy> = adults.map {
-        Enemy(it.modelId, "survivor", (Survivors.HP + 6 * returns - 8 * broken).coerceAtLeast(12), (it.arms.atk - broken).coerceAtLeast(1), Survivors.SPEED, 0, human = true, lookSeed = it.lookSeed, verb = it.arms.verb,
+    fun enemies(who: List<Survivor> = adults): List<Enemy> = who.filter { it.adult }.map {
+        Enemy(it.modelId, "survivor", (Survivors.HP + 6 * returns - 8 * it.broken).coerceAtLeast(12), (it.arms.atk - it.broken).coerceAtLeast(1), Survivors.SPEED, 0, human = true, lookSeed = it.lookSeed, verb = it.arms.verb,
             xp = 4 + 2 * it.arms.ordinal + 3 * returns)
     }
     /** Whether they come up to the player on sight: the ones with a score to settle or a friend to greet always, the
@@ -54,6 +55,11 @@ class Band(val id: Int, val members: List<Survivor>, val loot: MutableList<ItemT
     val approaches get() = mood != Mood.WARY || (members.firstOrNull()?.lookSeed ?: 0) and 1 == 0
     /** The one who does the talking. */
     val speaker get() = adults.firstOrNull() ?: members.first()
+    /** How much of what the band carries goes with [who] of its adults: their share, rounded up. */
+    fun shareOf(who: List<Survivor>): List<ItemType> {
+        val a = adults.size; if (a == 0 || who.size >= a) return loot.toList()
+        return loot.take((loot.size * who.size + a - 1) / a)
+    }
     val armed: String get() = adults.maxByOrNull { it.arms.ordinal }?.arms?.label ?: Arms.FISTS.label
 }
 
@@ -95,6 +101,10 @@ object Survivors {
     const val DEGRADE_FIGHT = 0.3f
     /** A friendly word to people with a grudge: the chance it lands. */
     const val CALM = 0.3f
+    /** What the friendly choices do to what they think of the player, and what Recruit needs more than. */
+    const val TALK = 25
+    const val SHARE = 50
+    const val RECRUIT = 75
     /** Captives at the base: the chance, each return, that a band has made something, and that one turns on the player. */
     const val LABOUR = 0.5f
     const val REVOLT = 0.15f
@@ -222,27 +232,30 @@ class Bands {
     }
 
     /**
-     * Hostile: Exploit. They are robbed under threat. One time in four they fight instead (null). Otherwise everything
-     * they carry that fits goes in the bag, the player eats and rests on it (half of full health back), every one of
-     * them thinks 75 worse of the player, and they take to the road: a good third of them to come back armed.
+     * Hostile: Exploit, of [who] among the adults (all of them by default). They are robbed under threat. One time in
+     * four they fight instead (null). Otherwise their share of what the band carries goes in the bag as far as it
+     * fits, the player eats and rests on it (half of full health back), each of them thinks 75 worse of the player,
+     * and the band takes to the road: a good third of them to come back armed.
      */
-    fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player): Parting? {
+    fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults): Parting? {
         if (rnd.nextFloat() < Survivors.EXPLOIT_FIGHT) { provoked(b); return null }
-        val p = takeAll(b, bag)
+        val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
+        for (item in b.shareOf(who)) if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
         player.health += player.maxHealth / 2
-        b.sour(-75); toRoad(b)
+        b.sour(-75, who); toRoad(b)
         if (rnd.nextFloat() < 0.35f) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) } else b.mood = Mood.WARY
-        return p
+        return Parting(given, left)
     }
 
     /**
-     * Hostile: Degrade. Their nerve is broken with threats. Three times in ten they snap and fight (null). Otherwise
-     * they are weaker in any fight from now on, think 40 worse of the player, drop one thing as they run, and are on
-     * the road; one in five comes back armed.
+     * Hostile: Degrade, of [who] among the adults. Their nerve is broken with threats. Three times in ten they snap and
+     * fight (null). Otherwise each of them is weaker in any fight from now on and thinks 40 worse of the player, the
+     * band drops one thing as it runs, and is on the road; one in five comes back armed.
      */
-    fun degrade(b: Band, rnd: Random, bag: Inventory): Parting? {
+    fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults): Parting? {
         if (rnd.nextFloat() < Survivors.DEGRADE_FIGHT) { provoked(b); return null }
-        b.broken++; b.sour(-40)
+        for (m in who) m.broken++
+        b.sour(-40, who)
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         hand(b, bag, given, left)
         toRoad(b)
@@ -250,8 +263,25 @@ class Bands {
         return Parting(given, left)
     }
 
-    /** Hostile: Enslave, after the fight is won. They are taken to the base and made to work. */
-    fun capture(b: Band) { leave(b); roaming.remove(b); residents.remove(b); if (b !in captives) captives.add(b); b.sour(-100); b.mood = Mood.HOSTILE }
+    /** A fight with [who] of the band's adults was won. When that was all of them the band is finished; otherwise
+     *  the ones fought are gone from it and the rest hold it against the player. True when the band is finished. */
+    fun felled(b: Band, who: List<Survivor>): Boolean {
+        if (who.containsAll(b.adults)) { beaten(b); return true }
+        b.members.removeAll(who); provoked(b); return false
+    }
+
+    /** Hostile: Enslave, after the fight with [who] is won. They are taken to the base and made to work: the whole
+     *  family when all its adults were fought, otherwise the ones fought, as a band of their own. True when the
+     *  whole band went. */
+    fun capture(b: Band, who: List<Survivor> = b.adults): Boolean {
+        if (who.containsAll(b.adults)) {
+            leave(b); roaming.remove(b); residents.remove(b); if (b !in captives) captives.add(b); b.sour(-100); b.mood = Mood.HOSTILE
+            return true
+        }
+        b.members.removeAll(who); provoked(b)
+        captives.add(Band(nextId++, who, ArrayList()).also { it.sour(-100); it.mood = Mood.HOSTILE })
+        return false
+    }
 
     /** A friendly approach to people with a grudge: true when it lands and they stand down (unsure again). */
     fun calm(b: Band, rnd: Random): Boolean {
@@ -260,27 +290,43 @@ class Bands {
         b.mood = Mood.WARY; return true
     }
 
-    /** Friendly: Talk. They think 10 better of the player; the unsure come round half the time. */
-    fun talk(b: Band, rnd: Random) { b.sour(10); if (b.mood == Mood.WARY && rnd.nextFloat() < 0.5f) b.mood = Mood.FRIENDLY }
+    /** Friendly: Talk. They think 25 better of the player; the unsure come round half the time. */
+    fun talk(b: Band, rnd: Random) { b.sour(Survivors.TALK); if (b.mood == Mood.WARY && rnd.nextFloat() < 0.5f) b.mood = Mood.FRIENDLY }
 
-    /** Friendly: Share. The player's least healing item goes to them (when there is one) and one of their things comes
-     *  back. They are friendly from then on and think 30 better of the player. */
-    fun share(b: Band, bag: Inventory): Pair<ItemType?, Parting> {
+    /** What changed hands in a Share: [gave] from the player to them, or [got] from them to the player ([left] when
+     *  the bag had no room for it). */
+    class Shared(val gave: ItemType?, val got: ItemType?, val left: ItemType?)
+
+    /**
+     * Friendly: Share. Something changes hands, one way or the other at even odds: the player's least healing item
+     * goes to them, or one of their things comes to the player (whichever is possible when the other is not). They
+     * think 50 better of the player and are friendly from then on.
+     */
+    fun share(b: Band, rnd: Random, bag: Inventory): Shared {
         val theirs = b.loot.firstOrNull { it === Items.cannedFood } ?: b.loot.firstOrNull()
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal }
-        val mine = slot?.let { s -> bag.slots[s]!!.also { bag.remove(s) } }
-        val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
-        if (theirs != null) { if (bag.add(theirs)) { b.loot.remove(theirs); given.add(theirs) } else left.add(theirs) }
-        if (mine != null) b.loot.add(mine)
-        b.mood = Mood.FRIENDLY; b.sour(30)
-        return mine to Parting(given, left)
+        val give = if (slot == null) false else if (theirs == null) true else rnd.nextBoolean()
+        b.mood = Mood.FRIENDLY; b.sour(Survivors.SHARE)
+        if (give) { val mine = bag.slots[slot!!]!!; bag.remove(slot); b.loot.add(mine); return Shared(mine, null, null) }
+        if (theirs == null) return Shared(null, null, null)
+        if (!bag.add(theirs)) return Shared(null, null, theirs)
+        b.loot.remove(theirs); return Shared(null, theirs, null)
     }
 
-    /** Friendly: Recruit. Friendly people who think well enough of the player move into the base. */
+    /** Whether [b] can be asked to the base: they must think better than 75 of the player. */
+    fun recruitable(b: Band) = b.disposition > Survivors.RECRUIT
+    /** Friendly: Recruit. They move into the base. */
     fun recruit(b: Band): Boolean {
-        if (b.mood != Mood.FRIENDLY || b.disposition < 20) return false
-        leave(b); roaming.remove(b); if (b !in residents) residents.add(b)
+        if (!recruitable(b)) return false
+        leave(b); roaming.remove(b); if (b !in residents) residents.add(b); b.mood = Mood.FRIENDLY
         return true
+    }
+
+    /** Friendly: Flee. Nothing changes between them and the player. Half the time it is they who go (true: they are
+     *  on the road from then on); the other half the player does and they stay where they are. */
+    fun flee(b: Band, rnd: Random): Boolean {
+        if (!rnd.nextBoolean()) return false
+        toRoad(b); return true
     }
 
     /** What the people at the base made while the player was out: captives by force, residents by choice. */
