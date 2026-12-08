@@ -135,6 +135,11 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text)
         val lurking = visit.zombies.size
         if (lurking > 0) { text.color = DANGER; text.textSize = u * 0.8f; canvas.drawText(if (lurking == 1) "1 ZOMBIE IN THE ROOM" else "$lurking ZOMBIES IN THE ROOM", u * 1f, u * 4.7f, text) }
+        visit.band?.let { b ->
+            val n = b.members.size
+            text.color = if (b.mood == com.logie.brink.engine.Mood.HOSTILE) DANGER else FG; text.textSize = u * 0.8f
+            canvas.drawText(if (n == 1) "1 SURVIVOR IN THE ROOM" else "$n SURVIVORS IN THE ROOM", u * 1f, u * (if (lurking > 0) 5.8f else 4.7f), text)
+        }
         text.clearShadowLayer()
 
         stroke.strokeWidth = u * 0.05f

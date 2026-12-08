@@ -262,7 +262,16 @@ class VisitRoom(val roomId: Int, val name: String, val art: RoomArt, val fixture
 /** A walk through the rooms of [house] that have art. What state each room is in (most untouched, some turned over,
  *  a few bloodstained) and which look it wears come from the neighbourhood's seed, so they hold until a new game. */
 class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan, private val neighborhood: Neighborhood? = null,
-                 private val zombieIds: List<String> = emptyList()) {
+                 private val zombieIds: List<String> = emptyList(),
+                 /** The survivors in the house on this visit, by room id: the family at home and any band passing through. */
+                 private val people: MutableMap<Int, Band> = HashMap()) {
+    /** The survivors in the current room, if any. */
+    val band: Band? get() = people[room.roomId]
+    /** [b] is no longer in the house (beaten, or gone on their way). */
+    fun gone(b: Band) { people.values.remove(b) }
+    val bands: Collection<Band> get() = people.values
+    fun roomOf(b: Band): Int? = people.entries.firstOrNull { it.value === b }?.key
+
     /** The zombies still in the current room, by model id. */
     val zombies: List<String> get() = neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds) ?: emptyList()
 
@@ -310,7 +319,8 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
         }
 
         /** Null when the house has no plan or none of its rooms has art yet. */
-        fun of(n: Neighborhood, house: MapHouse, dots: Map<String, List<Fixture>>, zombieIds: List<String> = emptyList()): HouseVisit? {
+        fun of(n: Neighborhood, house: MapHouse, dots: Map<String, List<Fixture>>, zombieIds: List<String> = emptyList(),
+               npcIds: List<String> = emptyList(), rnd: Random = Random.Default): HouseVisit? {
             val plan = n.plan(house) ?: return null
             val seed = n.seed * 1_000_003L + house.id
             val (ransacked, bloody) = states(plan, seed)
@@ -320,7 +330,30 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
                 VisitRoom(r.id, if (same.size > 1) "${r.kind.label} ${same.indexOf(r) + 1}" else r.kind.label, a, dots[a.id].orEmpty())
             }
-            return if (out.isEmpty()) null else HouseVisit(house, out, plan, n, zombieIds)
+            if (out.isEmpty()) return null
+            // The living keep to rooms the dead are not in: untouched ones first.
+            val people = HashMap<Int, Band>()
+            if (npcIds.isNotEmpty()) {
+                val free = out.filter { n.zombies(house, it.roomId, it.art.condition, zombieIds).isEmpty() }
+                fun share(c: RoomState) = out.count { it.art.condition == c } / out.size.toFloat()
+                val family = n.bands.family(house.id) {
+                    val r = Random(n.seed * 15_485_863L + house.id * 1_000_003L + 11)
+                    val t = share(RoomState.TIDY); val ra = share(RoomState.RANSACKED); val b = share(RoomState.BLOODY)
+                    val members = Survivors.family(r, plan.household, t, ra, b, npcIds)
+                    val at = (free.filter { it.art.condition == RoomState.TIDY }.ifEmpty { free }).randomOrNull(r)
+                    if (members.isEmpty() || at == null) null
+                    else Triple(members, Survivors.loot(r, members.size, t, ra, b), at.roomId)
+                }
+                if (family != null) {
+                    out.firstOrNull { it.roomId == family.roomId }?.let { people[it.roomId] = family }
+                }
+                for (b in n.bands.roaming) {
+                    if (rnd.nextFloat() >= Survivors.APPEAR) continue
+                    val at = free.filter { it.roomId !in people }.randomOrNull(rnd) ?: break
+                    people[at.roomId] = b
+                }
+            }
+            return HouseVisit(house, out, plan, n, zombieIds, people)
         }
 
         const val BLOODY = 0.15f

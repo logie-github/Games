@@ -240,6 +240,27 @@ Each dot in `dots.json` carries `stand`, the floor spot to use it from (the open
 to the dot in the picture, worked out by `build_house_rooms.py`). Tapping a dot walks the player there
 (`FeedView.walkTo`) and opens its panel on arrival; tapping the floor meanwhile cancels it.
 
+### Survivors
+
+The living follow the reverse of the zombies' rules (`Survivors`, `Bands`). Each member of a house's household
+(`Plan.household`) is its own roll: 50% in an untouched house, 25% in a turned-over one, 10% in a bloodstained one,
+blended by the share of rooms in each state; no adult, no family. What they carry grows with their number and with how
+untouched the house is (two things each, one, or 0.4), canned food first. They stand in a room without zombies, drawn
+from the `npcs` set in rolled looks, children at 0.72 height. Walking into one opens a `PromptView` (the lines there are
+placeholders for dialogue):
+
+- **Fight**: a battle with the adults (30 health, damage by weapon: bare hands 3, bat 4, knife 5, pistol 7, shotgun 9);
+  winning pays everything they carried. Running leaves them hostile.
+- **Give them something**: the least healing item in the bag; they turn friendly.
+- **Let them go**: 40% hand something over on the way out. Then 25% turn hostile and prepare (weapons one or two
+  steps up, two or three better items, 6 more health per return), 35% turn friendly, the rest stay wary.
+
+A band let go is on the move: on every house entered each has a 30% chance of being in one of its zombie-free rooms.
+Hostile ones attack on contact. Friendly ones share an item when greeted. On each return to the base from a house, a
+hostile band has a 25% chance of forcing the door (lose or run and they take up to two things from the bag, never keys
+or the item in hand); otherwise a friendly band has a 25% chance of having left something. All of it lasts until a new
+game, in memory like the stashes.
+
 ### Part-built characters (new zombies, NPCs)
 
 `tools/bake_parts.py` bakes static OBJ characters that are made of rigid body parts and have no skeleton or part

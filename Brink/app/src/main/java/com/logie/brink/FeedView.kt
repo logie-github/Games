@@ -21,7 +21,9 @@ import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Actor
 import com.logie.brink.engine.ActorState
+import com.logie.brink.engine.Look
 import com.logie.brink.engine.Sighting
+import com.logie.brink.engine.Survivor
 import com.logie.brink.engine.Camera
 import com.logie.brink.engine.Polygon
 import com.logie.brink.engine.Simulation
@@ -61,6 +63,12 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** The zombies of the house rooms: their own sprite set beside the player's. */
     private val lurkSprites = if (explore) ZombieSprites(context.assets) else null
     private val lurkers = ArrayList<Actor>()
+    /** The survivors of the house rooms: the npcs set, each in a look of their own; children are drawn smaller. */
+    private val folkSprites = if (explore) ZombieSprites(context.assets, "npcs", "npcs.json") else null
+    private class Folk(val look: Look, val scale: Float)
+    private val folk = HashMap<Actor, Folk>()
+    /** Called when the player walks into one of the room's survivors. */
+    var onMeet: (() -> Unit)? = null
     /** Called with the model id of a room's zombie the player has walked into. */
     var onBump: ((String) -> Unit)? = null
     /** Seconds before a zombie can be bumped into again (after running from one). */
@@ -235,6 +243,22 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
     }
 
+    /** Puts these survivors in the current room, standing about. */
+    fun setPeople(people: List<Survivor>) {
+        folk.keys.forEach { sim.actors.remove(it) }; folk.clear()
+        val set = folkSprites ?: return
+        if (current < 0) return
+        val area = world.area(feeds[current].cam.area); val door = puppet?.pos ?: area.exits["door"]
+        for (s in people) {
+            val model = set.models.firstOrNull { it.id == s.modelId } ?: continue
+            var best = area.nav.randomPoint(rnd)
+            if (door != null) repeat(10) { val p = area.nav.randomPoint(rnd); if (p.dist(door) > best.dist(door) && rnd.nextFloat() < 0.8f) best = p }
+            val a = sim.spawnAt(area.id, best, autonomous = true, model = model).also { it.pace = 0.3f; it.timer = 2f + rnd.nextFloat() * 6f }
+            if (door != null) { val d = door - best; val l = d.length(); if (l > 1e-3f) a.facing = d * (1f / l) }
+            folk[a] = Folk(set.rollLook(s.modelId, kotlin.random.Random(s.lookSeed.toLong())), if (s.adult) 1f else 0.72f)
+        }
+    }
+
     /** Takes one zombie with model [id] out of the room (it has been put down). */
     fun removeZombie(id: String) { lurkers.firstOrNull { it.model.id == id }?.let { sim.actors.remove(it); lurkers.remove(it) } }
 
@@ -329,6 +353,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
                 post { onBump?.invoke(z.model.id) }
             }
+            if (!bumped && calm <= 0f && p != null) folk.keys.firstOrNull { sim.touching(it, p) }?.let { z ->
+                bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
+                val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
+                post { onMeet?.invoke() }
+            }
         }
         if (bumped) behind = 0f
         if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
@@ -367,8 +396,9 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     private fun drawActor(canvas: Canvas, feed: Feed, s: Sighting) {
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
-        val sprites = if (lurkSprites != null && a in lurkers) lurkSprites else this.sprites
-        val foot = s.view.foot; val head = s.view.head
+        val who = folk[a]
+        val sprites = if (who != null) folkSprites!! else if (lurkSprites != null && a in lurkers) lurkSprites else this.sprites
+        val foot = s.view.foot; val head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
         val up = head - foot; val len = up.length()
         if (len < 3f) return
         // Affine map from frame pixels to the plate: the frame's foot anchor lands on the
@@ -388,7 +418,9 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
         frameDst.set(0f, 0f, sprites.frameW.toFloat(), sprites.frameH.toFloat())
         canvas.save(); canvas.concat(spriteMatrix)
-        canvas.drawBitmap(if (posed) sprites.poseAtlas(a.model.id, set) else sprites.atlas(a.model.id, set), frameSrc, frameDst, spritePaint())
+        val sheet = if (who != null) (if (posed) sprites.poseAtlas(a.model.id, set, who.look) else sprites.atlas(a.model.id, set, who.look))
+            else if (posed) sprites.poseAtlas(a.model.id, set) else sprites.atlas(a.model.id, set)
+        canvas.drawBitmap(sheet, frameSrc, frameDst, spritePaint())
         canvas.restore()
 
         // Repaint whatever scenery this actor is standing behind.

@@ -158,7 +158,10 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
             HouseZombies.roll(Random(seed * 104_729L + house.id * 1_000_003L + roomId * 977L), state, ids).toMutableList()
         }
 
-    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear() }
+    /** The living: families at home and bands on the move. */
+    val bands = Bands()
+
+    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bands.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
     fun houseAt(p: Vec2, margin: Float = 4f): MapHouse? = houses.filter { it.contains(p, margin) }.minByOrNull { hypot(it.cx - p.x, it.cy - p.y) }

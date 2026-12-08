@@ -2,10 +2,11 @@ package com.logie.brink.engine
 
 import kotlin.random.Random
 
-/** One zombie in a fight. */
-class Enemy(val kind: ZombieKind, val modelId: String, val name: String) {
-    val maxHp = kind.hp
-    var hp = kind.hp
+/** One opponent in a fight: a zombie, or a survivor ([human], drawn from the npcs set in the look of [lookSeed]). */
+class Enemy(val modelId: String, val name: String, val maxHp: Int, val atk: Int, val speed: Int, val defense: Int,
+            val human: Boolean = false, val lookSeed: Int = 0, val verb: String = "claws") {
+    constructor(kind: ZombieKind, modelId: String, name: String) : this(modelId, name, kind.hp, kind.atk, kind.speed, kind.defense)
+    var hp = maxHp
     val alive get() = hp > 0
 }
 
@@ -31,7 +32,10 @@ enum class BattleState { COMMAND, WON, LOST, FLED }
  * player picks a command when their turn comes; the zombies ahead of them in the order have already acted by then,
  * and the ones behind them act as soon as the command is made. Each call returns what happened, in order.
  */
-class Battle(private val player: Player, private val inventory: Inventory, val enemies: List<Enemy>, private val rnd: Random = Random.Default) {
+class Battle(private val player: Player, private val inventory: Inventory, val enemies: List<Enemy>, private val rnd: Random = Random.Default,
+             /** What the beaten side was carrying; when given, it is the whole of the winnings. */
+             private val spoils: List<ItemType>? = null) {
+    private val people = enemies.isNotEmpty() && enemies.all { it.human }
     var state = BattleState.COMMAND
         private set
     var round = 0
@@ -59,7 +63,11 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     /** Starts the fight: the zombies quicker than the player get their go first. */
     fun start(): List<BattleEvent> {
         log.clear()
-        event(BattleEvent.Type.INTRO, -2, -2, 0, if (enemies.size == 1) "A ${enemies[0].name} shambles into view!" else "${enemies.size} zombies close in!")
+        event(BattleEvent.Type.INTRO, -2, -2, 0, when {
+            people -> if (enemies.size == 1) "The survivor squares up to you!" else "${enemies.size} survivors square up to you!"
+            enemies.size == 1 -> "A ${enemies[0].name} shambles into view!"
+            else -> "${enemies.size} zombies close in!"
+        })
         newRound()
         advance()
         return take()
@@ -74,7 +82,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         at = 0
     }
 
-    private fun speedOf(who: Int) = if (who < 0) PLAYER_SPEED else enemies[who].kind.speed
+    private fun speedOf(who: Int) = if (who < 0) PLAYER_SPEED else enemies[who].speed
 
     /** Runs the turns until it is the player's go again, or the fight is over. */
     private fun advance() {
@@ -92,11 +100,11 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
 
     private fun enemyAct(who: Int, e: Enemy) {
         if (rnd.nextFloat() < 0.12f) { event(BattleEvent.Type.MISS, who, -1, 0, "The ${e.name} lunges and misses."); return }
-        var dmg = e.kind.atk + rnd.nextInt(-1, 3)
+        var dmg = e.atk + rnd.nextInt(-1, 3)
         if (guarding) dmg /= 2
         dmg = dmg.coerceAtLeast(1)
         player.health -= dmg
-        event(BattleEvent.Type.HIT, who, -1, dmg, "The ${e.name} claws you for $dmg.")
+        event(BattleEvent.Type.HIT, who, -1, dmg, "The ${e.name} ${e.verb} you for $dmg.")
     }
 
     private fun playerActed(): List<BattleEvent> {
@@ -114,7 +122,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         if (rnd.nextFloat() < 0.08f) event(BattleEvent.Type.MISS, -1, target, 0, "You swing and miss the ${e.name}.")
         else {
             val crit = rnd.nextFloat() < 0.1f
-            var dmg = weaponPower + rnd.nextInt(0, weaponPower / 2 + 1) - e.kind.defense
+            var dmg = weaponPower + rnd.nextInt(0, weaponPower / 2 + 1) - e.defense
             if (crit) dmg *= 2
             dmg = dmg.coerceAtLeast(1)
             e.hp = (e.hp - dmg).coerceAtLeast(0)
@@ -149,7 +157,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     fun run(): List<BattleEvent> {
         if (!ready()) return emptyList()
         guarding = false
-        val chance = (0.65f - 0.1f * living.count { enemies[it].kind.speed > PLAYER_SPEED } - 0.05f * (living.size - 1)).coerceIn(0.15f, 0.8f)
+        val chance = (0.65f - 0.1f * living.count { enemies[it].speed > PLAYER_SPEED } - 0.05f * (living.size - 1)).coerceIn(0.15f, 0.8f)
         if (rnd.nextFloat() < chance) { state = BattleState.FLED; event(BattleEvent.Type.RAN, -1, -2, 0, "You break away.") ; return take() }
         event(BattleEvent.Type.RUN_FAILED, -1, -2, 0, "You can't get away!")
         return playerActed()
@@ -157,8 +165,9 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
 
     private fun win() {
         state = BattleState.WON
-        event(BattleEvent.Type.WON, -2, -2, 0, "The street is quiet again.")
-        for (e in enemies) if (rnd.nextFloat() < DROP_CHANCE) DROPS[rnd.nextInt(DROPS.size)].let { loot.add(it) }
+        event(BattleEvent.Type.WON, -2, -2, 0, if (people) "They have had enough." else "The street is quiet again.")
+        if (spoils != null) loot.addAll(spoils)
+        else for (e in enemies) if (rnd.nextFloat() < DROP_CHANCE) DROPS[rnd.nextInt(DROPS.size)].let { loot.add(it) }
         for (item in loot) {
             val kept = inventory.add(item)
             event(BattleEvent.Type.FOUND, -2, -2, 0, if (kept) "Found a ${item.name}." else "Found a ${item.name}, but your bag is full.")

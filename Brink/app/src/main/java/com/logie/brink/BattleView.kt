@@ -35,6 +35,8 @@ import kotlin.math.sin
 class BattleView(context: Context, private val game: Game, private val battle: Battle, private val onDone: (BattleState) -> Unit) : View(context) {
     private val zombies = ZombieSprites(context.assets)
     private val humans = ZombieSprites(context.assets, "humans", "humans.json")
+    private val npcs by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
+    private val looks = HashMap<Int, com.logie.brink.engine.Look>()
     private val playerModel = "leon"
 
     private enum class Menu { COMMAND, TARGET, ITEM, NONE }
@@ -273,7 +275,9 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             }
             sprite.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt(); flashWhite.alpha = sprite.alpha
             val biting = ev != null && ev.actor == i && ev.type in STRIKES && now - eventStart < 560L
-            drawSprite(c, zombies, battle.enemies[i].modelId, 2, fx, fy, sc, paint, if (biting) "attack" else null)
+            val e = battle.enemies[i]
+            if (e.human) drawSprite(c, npcs, e.modelId, 2, fx, fy, sc, paint, if (biting) "attack" else null, looks.getOrPut(i) { npcs.rollLook(e.modelId, kotlin.random.Random(e.lookSeed.toLong())) })
+            else drawSprite(c, zombies, e.modelId, 2, fx, fy, sc, paint, if (biting) "attack" else null)
             enemyRects[i].set(fx - 76f * sc, fy - 170f * sc, fx + 76f * sc, fy + 22f * sc)
             sprite.alpha = 255; flashWhite.alpha = 255
         }
@@ -293,12 +297,13 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     }
 
     /** Draws [model] standing, or in [pose] when its set has that pose baked. */
-    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint, pose: String? = null) {
+    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint, pose: String? = null, look: com.logie.brink.engine.Look? = null) {
         val posed = pose != null && set.poseFrame(heading, pose, src)
         if (!posed) set.frame(heading, false, 0f, src)
         val left = footX - set.anchorX * sc; val top = footY - set.anchorY * sc
         dst.set(left, top, left + set.frameW * sc, top + set.frameH * sc)
-        c.drawBitmap(if (posed) set.poseAtlas(model, "mid") else set.atlas(model, "mid"), src, dst, paint)
+        val sheet = if (look != null) (if (posed) set.poseAtlas(model, "mid", look) else set.atlas(model, "mid", look)) else if (posed) set.poseAtlas(model, "mid") else set.atlas(model, "mid")
+        c.drawBitmap(sheet, src, dst, paint)
     }
 
     private fun drawPopups(c: Canvas, now: Long) {

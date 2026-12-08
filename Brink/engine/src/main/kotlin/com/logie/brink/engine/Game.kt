@@ -19,6 +19,7 @@ object Items {
     val antiseptic = ItemType("antiseptic", "Antiseptic", "A bottle of antiseptic. Not much use on its own.", ItemKind.PART, sprite = "green_vial")
     val firstAid = ItemType("first_aid", "First Aid Kit", "Cleaned and dressed properly. Restores full health.", ItemKind.HEAL, heal = 100, sprite = "first_aid_spray")
     val painkillers = ItemType("painkillers", "Painkillers", "Takes the edge off. Restores a little health.", ItemKind.HEAL, heal = 15, sprite = "red_vial")
+    val cannedFood = ItemType("canned_food", "Canned Food", "A tin of beans, still sealed. Restores some health.", ItemKind.HEAL, heal = 25)
     val houseKey = ItemType("house_key", "House Key", "The key to the front door.", ItemKind.KEY, sprite = "brass_key")
 
     /** Unordered pairs that combine into something new. */
