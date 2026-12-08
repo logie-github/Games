@@ -35,6 +35,9 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private val backRect = RectF()
     private val menuRect = RectF()
     private val camRect = RectF()
+    private val campRect = RectF()
+    /** Opens the camp sheet: what is built, and who does what. */
+    var onOpenCamp: () -> Unit = {}
     private var pressed: RectF? = null
 
     // Usable things in the room: a dot on each, and the panel of the one that is open.
@@ -94,6 +97,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         backRect.set(u * 1f, height - u * 3f, u * 8f, height - u * 0.9f)
         menuRect.set(width - u * 7.5f, u * 0.9f, width - u * 1f, u * 3f)
         camRect.set(width - u * 8.5f, height - u * 3f, width - u * 1f, height - u * 0.9f)
+        campRect.set(width - u * 7.5f, u * 3.4f, width - u * 1f, u * 5.5f)
         invalidate()
     }
 
@@ -167,6 +171,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                     ?: backRect.takeIf { walk.canGoBack && it.contains(e.x, e.y) }
                     ?: menuRect.takeIf { it.contains(e.x, e.y) }
                     ?: camRect.takeIf { it.contains(e.x, e.y) }
+                    ?: campRect.takeIf { it.contains(e.x, e.y) }
                 invalidate()
                 // Anything that is not a button belongs to the room underneath.
                 if (pressed == null) return false
@@ -185,6 +190,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                 if (dot != null) openPanel(dot.fixture)
                 else if (p === menuRect) onOpenMenu()
                 else if (p === camRect) onOpenCameras()
+                else if (p === campRect) onOpenCamp()
                 else if (p === backRect) transition { walk.back() }
                 else items.firstOrNull { it.rect === p }?.action?.invoke()
             }
@@ -235,7 +241,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         }
 
         text.textSize = u * 0.95f; text.textAlign = Paint.Align.CENTER; text.color = FG
-        for ((r, label) in listOf(menuRect to "STATUS", camRect to "CAMERAS")) {
+        for ((r, label) in listOf(menuRect to "STATUS", camRect to "CAMERAS", campRect to "CAMP")) {
             panel(canvas, r, pressed === r)
             canvas.drawText(label, r.centerX(), r.centerY() + u * 0.33f, text)
         }

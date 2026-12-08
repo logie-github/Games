@@ -195,6 +195,8 @@ class Inventory(val capacity: Int = 8) {
         if (--charges[i] <= 0) remove(i)
         return true
     }
+    /** The level of the workshop at the base, for what can be put together. */
+    var bench: () -> Int = { 0 }
     /** How many slots may be filled just now (whoever carries the bag may not manage all of it). */
     var limit: () -> Int = { capacity }
     val count get() = slots.count { it != null }
@@ -223,7 +225,7 @@ class Inventory(val capacity: Int = 8) {
     /** Merges two slots into the first when a recipe exists; returns the new item. */
     fun combine(a: Int, b: Int): ItemType? {
         if (a == b) return null
-        val made = Items.combine(slots[a] ?: return null, slots[b] ?: return null) ?: return null
+        val made = Items.combine(slots[a] ?: return null, slots[b] ?: return null) ?: Camp.make(slots[a]!!, slots[b]!!, bench()) ?: return null
         remove(a); remove(b); slots[a] = made; charges[a] = Items.shots(made)
         return made
     }
@@ -255,12 +257,82 @@ class Game {
     /** The walk ended at the house's door. */
     fun finishTrip() { trip = null }
     /** Knocked out on the road: dragged back to the base, hurt, with the trip called off. */
-    fun collapse() { trip = null; player.health = COLLAPSE_HEALTH }
+    fun collapse() { trip = null; if (permadeath) { aftermath(); lose(player) } else player.health = COLLAPSE_HEALTH }
     /** Starts over: every house on the map is generated afresh. */
     fun newGame(seed: Long = kotlin.random.Random.nextLong()) { neighborhood.reroll(seed); trip = null }
     val walk = Walkthrough(house)
     /** Everybody who can go out, each with a level, stats and health of their own. */
-    val party = Growth.all.map { Player(it.name.uppercase(), it) }
+    val party: MutableList<Player> = Growth.all.map { Player(it.name.uppercase(), it) }.toMutableList()
+    val camp = Camp()
+    /** When set, anybody who falls is gone for good. */
+    var permadeath = false
+    /** Things that happened and have not been told yet. */
+    val notices = ArrayList<String>()
+    /** How much likelier or not a raid is for the barricades and the guards. */
+    val raidEase: Float get() { val b = neighborhood.bands
+        return Math.pow(0.8, camp.level(Upgrade.BARRICADES).toDouble()).toFloat() * Math.pow(0.7, (b.residents + b.captives).count { camp.job(it) == Job.GUARD }.toDouble()).toFloat() }
+    val revoltHeat get() = if (camp.hungry) 2f else 1f
+
+    /**
+     * A day goes by (on every return to the base): those who stayed rest, the household eats from the stash,
+     * scavengers bring things in, and now and then something happens. Returns what there is to tell.
+     */
+    fun newDay(rnd: kotlin.random.Random = kotlin.random.Random.Default): List<String> {
+        aftermath()
+        val out = ArrayList<String>(); camp.day++
+        val b = neighborhood.bands; val people = b.residents + b.captives
+        val heal = REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }
+        for (p in party) if (p !== player && p !== companion) p.health += heal
+        val mouths = party.size + people.sumOf { it.members.size }
+        val need = (mouths + Camp.FED - 1) / Camp.FED; var short = 0
+        repeat(need) {
+            val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal }
+            if (i == null) short++ else stash.removeAt(i)
+        }
+        camp.hungry = short > 0
+        if (short > 0) { for (p in party) p.health = (p.health - 10 * short).coerceAtLeast(1); out.add("There was not enough to eat. Everybody is weaker for it.") }
+        val found = people.filter { camp.job(it) == Job.SCAVENGER && rnd.nextFloat() < Camp.FORAGE }.map { Survivors.made(rnd).also { item -> stash.add(item) } }
+        if (found.isNotEmpty()) out.add("The scavengers brought in: " + found.joinToString(", ") { it.name } + ".")
+        if (rnd.nextFloat() < Camp.EVENT) out.add(when (rnd.nextInt(6)) {
+            0 -> { val item = Survivors.made(rnd); stash.add(item); "Somebody passing left a ${item.name} at the door." }
+            1 -> { val i = stash.indexOfFirst { it.kind == ItemKind.HEAL }; if (i >= 0) "Damp got into the stash: a ${stash.removeAt(i).name} is spoiled." else "Damp got into the stash, but there was nothing to spoil." }
+            2 -> { val p = party[rnd.nextInt(party.size)]; p.health = (p.health - 15).coerceAtLeast(1); "${p.name} has come down with a fever." }
+            3 -> { for (p in party) p.health = (p.health - 5).coerceAtLeast(1); "A horde went by in the night. Nobody slept." }
+            4 -> { val item = ItemCatalog.get("hand_gun_bullets")!!; stash.add(item); "A box of handgun bullets turned up behind a loose board." }
+            else -> { for (p in party) p.health += 10; "A quiet day. Everybody is the better for it." }
+        })
+        return out
+    }
+
+    /**
+     * Somebody fell. Without [permadeath] the leader is dragged home hurt. With it they are gone: whoever was along
+     * leads, or the next of the party; one of the people living at the base by choice steps up in their place; and
+     * with nobody left at all it starts over. What happened is put in [notices].
+     */
+    private fun lose(p: Player) {
+        party.remove(p)
+        notices.add("${p.name} is dead.")
+        val b = neighborhood.bands; val band = b.residents.firstOrNull { it.adults.isNotEmpty() }
+        if (band != null) {
+            val who = band.adults[0]; band.members.remove(who); if (band.members.none { it.adult }) b.residents.remove(band)
+            val fresh = Player(band.surname.uppercase(), p.growth); party.add(fresh)
+            notices.add("${fresh.name}, one of the people at the base, takes up the bag.")
+        }
+        if (companion === p) companion = null
+        if (player === p) {
+            val next = companion?.takeIf { it.health > 0 } ?: party.firstOrNull()
+            if (next == null) { notices.add("Nobody is left. It starts again."); restart() }
+            else { player = next; if (companion === next) companion = null }
+        }
+    }
+    private fun restart() {
+        party.clear(); party.addAll(Growth.all.map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
+        camp.reset(); stash.clear(); for (i in inventory.slots.indices) inventory.remove(i)
+        inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
+        newGame()
+    }
+    /** After any fight: under [permadeath], a companion who went down in it is dead. */
+    fun aftermath() { val c = companion; if (permadeath && c != null && c.health <= 0) lose(c) }
     /** The one the player controls: whoever was picked for the trip. */
     var player = party[0]
         private set
@@ -278,10 +350,11 @@ class Game {
     /** The ones who stayed at the base get some of their health back; called on every return. */
     fun rest() { for (p in party) if (p !== player && p !== companion) p.health += REST }
     /** A fight for whoever is out: the leader, and the companion while they are on their feet. */
-    fun fight(enemies: List<Enemy>, spoils: List<ItemType>? = null): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
+    fun fight(enemies: List<Enemy>, spoils: List<ItemType>? = null): Battle { aftermath(); return make(enemies, spoils) }
+    private fun make(enemies: List<Enemy>, spoils: List<ItemType>?): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
     val inventory = Inventory().apply {
         add(Items.knife); add(Items.flashlight); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
-        limit = { carry }
+        limit = { carry }; bench = { camp.level(Upgrade.WORKSHOP) }
     }
     /** What is kept at the base: anything not packed for a trip. */
     val stash = ArrayList<ItemType>().apply { add(Items.herb); add(Items.herb); add(Items.painkillers); add(Items.antiseptic) }

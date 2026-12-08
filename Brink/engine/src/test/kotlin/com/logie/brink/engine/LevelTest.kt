@@ -133,4 +133,33 @@ class LevelTest {
         }
         assertTrue(won > 180 && helped > 190 && hurt in 100..199, "$won $helped $hurt")
     }
+
+    @Test fun theDaysTheCampAndTheDead() {
+        val g = Game(); val bands = g.neighborhood.bands
+        g.party[2].health = 10; g.stash.clear(); g.stash.add(Items.herb)
+        assertTrue(g.newDay(never).isEmpty()); assertEquals(2, g.camp.day); assertEquals(30, g.party[2].health); assertTrue(g.stash.isEmpty())   // six eat one thing
+        assertTrue(g.newDay(never).any { it.contains("not enough") }); assertEquals(40, g.party[2].health); assertTrue(g.camp.hungry); assertEquals(2f, g.revoltHeat)
+        // something happens on a quarter of the days or so
+        var events = 0; repeat(400) { g.stash.add(Items.herb); if (g.newDay(Random(it)).isNotEmpty()) events++ }
+        assertTrue(events in 60..140, "$events")
+        // building takes parts; the workshop opens recipes
+        g.stash.clear(); assertTrue(!g.camp.build(Upgrade.WORKSHOP, g.stash)); repeat(2) { g.stash.add(Items.antiseptic) }
+        val inv = g.inventory; for (i in inv.slots.indices) inv.remove(i); inv.add(Items.herb); inv.add(ItemCatalog.get("red_herb")!!)
+        assertNull(inv.combine(0, 1)); assertTrue(g.camp.build(Upgrade.WORKSHOP, g.stash)); assertTrue(g.stash.isEmpty()); assertEquals(4, g.camp.cost(Upgrade.WORKSHOP))
+        assertEquals("first_aid_spray", inv.combine(0, 1)!!.id)
+        // jobs and barricades make raids rarer; reputation follows how people are treated
+        val b = bands.family(1) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
+        b.sour(100); assertTrue(bands.recruit(b)); assertEquals(55, bands.reputation); assertEquals(1f, g.raidEase)
+        assertEquals(Job.GUARD, g.camp.cycle(b)); assertEquals(0.7f, g.raidEase, 0.001f)
+        assertEquals(Job.SCAVENGER, g.camp.cycle(b)); g.stash.clear(); g.stash.add(Items.herb); g.stash.add(Items.herb)
+        assertTrue(g.newDay(always).any { it.startsWith("The scavengers") })
+        val c = bands.family(2) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
+        bands.capture(c); assertEquals(47, bands.reputation)
+        val p = Player("t"); assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, p, c.adults, 10) > Nerve.zone(Nerve.Act.EXPLOIT, p, c.adults, 50))
+        // the dead stay dead when that is asked for, and somebody from the base steps up
+        g.permadeath = true; g.lead(g.party[0], g.party[1]); val leon = g.party[0]; val jill = g.party[1]
+        jill.health = 0; g.aftermath(); assertTrue(jill !in g.party && g.companion == null); assertEquals(6, g.party.size); assertTrue(bands.residents.isEmpty())
+        g.collapse(); assertTrue(leon !in g.party); assertEquals(5, g.party.size); assertSame(g.party[0], g.player); assertTrue(g.notices.size >= 3)
+        repeat(5) { g.collapse() }; assertEquals(6, g.party.size); assertEquals(1, g.camp.day); assertTrue(g.notices.last().contains("starts again"))
+    }
 }

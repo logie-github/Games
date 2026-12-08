@@ -114,7 +114,7 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
     override fun onDraw(c: Canvas) {
         c.drawColor(Ui.BG)
         text.textAlign = Paint.Align.LEFT; text.color = Ui.FG; text.textSize = u * 1.6f; text.typeface = Ui.title
-        c.drawText("WHO GOES?", left, u * 2.4f, text); text.typeface = Ui.type; text.color = Ui.DIM; text.textSize = u * 0.7f; text.textAlign = Paint.Align.RIGHT; c.drawText("FIRST LEADS, SECOND GOES ALONG", right, u * 2.4f, text); text.textAlign = Paint.Align.LEFT; text.typeface = Ui.type
+        c.drawText("DAY ${game.camp.day}: WHO GOES?", left, u * 2.4f, text); text.typeface = Ui.type; text.color = Ui.DIM; text.textSize = u * 0.7f; text.textAlign = Paint.Align.RIGHT; c.drawText("FIRST LEADS, SECOND GOES ALONG", right, u * 2.4f, text); text.textAlign = Paint.Align.LEFT; text.typeface = Ui.type
         game.party.forEachIndexed { i, p ->
             val r = people[i]; val on = p === picked || p === second
             Ui.panel(c, r, u, on || pressed === r)

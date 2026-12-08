@@ -409,6 +409,25 @@ magazine 15 or 20); with none left the gun is swung as a club (6). A partly used
 
 Each character learns four perks, at levels 5, 10, 15 and 20 (`Perk`); they are listed on the character sheet.
 
+## Days, the camp, reputation and permadeath
+
+Every return to the base is a new day (`Game.newDay`): those who stayed rest (20 health, 10 more for each infirmary
+level and 5 for each household of medics), the household eats from the stash (one healing item feeds six people a day;
+short, everybody loses 10 health and captives are twice as likely to revolt), scavengers bring things in, and on about
+one day in four something happens, told as a notice. Nothing grows harder with the day count.
+
+CAMP on the base screen opens the camp sheet: Infirmary, Workshop and Barricades, three levels each, paid for in part
+items from the stash (2, 4, 6), and the jobs of the households living there (guard: raids 30% less likely each;
+scavenger; medic). The workshop adds recipes: green herb + red herb, handgun parts + steel tube, shotgun parts + steel
+tube.
+
+`Bands.reputation` (0 to 100, 50 to begin with) moves with how people are treated. High, gifts come more often, raids
+less, Share always comes the player's way, and new families start friendly; low, the reverse, and the timing bar's zone
+is wider.
+
+PERMADEATH on the title screen (kept between runs): when on, whoever falls is dead. An adult from a recruited household
+takes the place under their own name, with the fallen one's growth and sprite; with nobody left the game starts again.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

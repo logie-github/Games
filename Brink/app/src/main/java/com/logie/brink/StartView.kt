@@ -24,7 +24,9 @@ import kotlin.math.sin
  * running down from the top edge, the Brink logo in white, "Tap to start" pulsing under it, and the rating mark in the
  * bottom-left corner. The first tap plays the bite (assets/sfx/MenuBite.mp3) and calls [onStart].
  */
-class StartView(context: Context, private val onStart: () -> Unit) : View(context) {
+class StartView(context: Context, private var permadeath: Boolean = false, private val onPermadeath: (Boolean) -> Unit = {}, private val onStart: () -> Unit) : View(context) {
+    /** The switch in the bottom-right corner: whether the fallen stay dead. */
+    private val deathRect = RectF()
     private fun asset(name: String): Bitmap? = try { context.assets.open(name).use { BitmapFactory.decodeStream(it) } } catch (e: java.io.IOException) { null }
     private val logo = asset("brand/brink_logo.png")
     private val rating = asset("brand/esrb_m.png")
@@ -47,7 +49,10 @@ class StartView(context: Context, private val onStart: () -> Unit) : View(contex
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && !started) { started = true; bite(); onStart() }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && !started) {
+            if (deathRect.contains(e.x, e.y)) { permadeath = !permadeath; onPermadeath(permadeath); invalidate() }
+            else { started = true; bite(); onStart() }
+        }
         return true
     }
 
@@ -83,6 +88,10 @@ class StartView(context: Context, private val onStart: () -> Unit) : View(contex
         text.textSize = u * 1.3f; text.letterSpacing = 0.18f
         text.color = 0xFF000000.toInt(); text.alpha = (pulse * 200).toInt(); c.drawText("TAP TO START", w / 2 + u * 0.08f, h * 0.74f + u * 0.08f, text)
         text.color = 0xFFF2E6E0.toInt(); text.alpha = (pulse * 255).toInt(); c.drawText("TAP TO START", w / 2, h * 0.74f, text)
+        deathRect.set(w - u * 13f, h - u * 3.2f, w - u * 0.9f, h - u * 0.9f)
+        fill.color = 0xB0000000.toInt(); c.drawRect(deathRect, fill); fill.color = BLOOD
+        text.textSize = u * 0.8f; text.letterSpacing = 0.05f; text.alpha = 255; text.color = if (permadeath) 0xFFE05050.toInt() else 0xFFB0A8A0.toInt()
+        c.drawText(if (permadeath) "PERMADEATH: ON" else "PERMADEATH: OFF", deathRect.centerX(), deathRect.centerY() + u * 0.3f, text)
         rating?.let {
             val rh = u * 4.6f; val rw = rh * it.width / it.height
             dst.set(u * 0.9f, h - u * 0.9f - rh, u * 0.9f + rw, h - u * 0.9f)

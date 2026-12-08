@@ -1,0 +1,60 @@
+package com.logie.brink.engine
+
+import kotlin.random.Random
+
+/** What can be built at the base, three levels each, paid for in parts from the stash. */
+enum class Upgrade(val label: String, val effect: String) {
+    INFIRMARY("Infirmary", "Rest heals 10 more a level"),
+    WORKSHOP("Workshop", "A new recipe a level"),
+    BARRICADES("Barricades", "Raids a fifth less likely a level"),
+}
+
+/** What the people living at the base, by choice or not, can be set to. */
+enum class Job(val label: String, val effect: String) {
+    NONE("Resting", "Nothing"),
+    GUARD("Guard", "Raids less likely"),
+    SCAVENGER("Scavenger", "Brings things in most days"),
+    MEDIC("Medic", "Rest heals 5 more"),
+}
+
+/** The base as a household: the day it is, what has been built, and who does what. */
+class Camp {
+    var day = 1
+        internal set
+    private val levels = IntArray(Upgrade.values().size)
+    fun level(u: Upgrade) = levels[u.ordinal]
+    /** Parts needed for the next level of [u]. */
+    fun cost(u: Upgrade) = 2 * (level(u) + 1)
+    fun parts(stash: List<ItemType>) = stash.count { it.kind == ItemKind.PART }
+    fun canBuild(u: Upgrade, stash: List<ItemType>) = level(u) < MAX_LEVEL && parts(stash) >= cost(u)
+    /** Builds the next level of [u] out of the stash's parts; false when it cannot be done. */
+    fun build(u: Upgrade, stash: MutableList<ItemType>): Boolean {
+        if (!canBuild(u, stash)) return false
+        repeat(cost(u)) { stash.removeAt(stash.indexOfFirst { it.kind == ItemKind.PART }) }
+        levels[u.ordinal]++; return true
+    }
+    private val jobs = HashMap<Int, Job>()
+    fun job(b: Band) = jobs[b.id] ?: Job.NONE
+    /** Sets [b] to the next job in turn, and says which. */
+    fun cycle(b: Band): Job = Job.values()[(job(b).ordinal + 1) % Job.values().size].also { jobs[b.id] = it }
+    /** Yesterday there was not enough to eat. */
+    var hungry = false
+        internal set
+    internal fun reset() { day = 1; levels.fill(0); jobs.clear(); hungry = false }
+
+    companion object {
+        const val MAX_LEVEL = 3
+        /** People fed by one thing to eat, the share of days on which something happens, and a scavenger's luck. */
+        const val FED = 6
+        const val EVENT = 0.25f
+        const val FORAGE = 0.6f
+        /** What the workshop can make at each level, beside the everyday recipes. */
+        val recipes: List<Triple<Set<String>, String, Int>> = listOf(
+            Triple(setOf("green_herb", "red_herb"), "first_aid_spray", 1),
+            Triple(setOf("hand_gun_parts", "steel_tube"), "browning_hp", 2),
+            Triple(setOf("shotgun_parts", "steel_tube"), "remington_m1100", 3),
+        )
+        fun make(a: ItemType, b: ItemType, level: Int): ItemType? =
+            recipes.firstOrNull { it.third <= level && it.first == setOf(a.id, b.id) }?.let { ItemCatalog.get(it.second) }
+    }
+}
