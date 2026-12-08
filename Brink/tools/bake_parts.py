@@ -22,8 +22,8 @@ ASSETS = os.path.join(bh.ROOT, "app", "src", "main", "assets")
 Z = lambda i: (f"zombie_{i:02d}", dict(obj=f"Zombie{i}.obj", walk=1.667))
 G = "npc/"; P = "npc2/"
 SETS = {
-    "zombies": dict(out="zombies", index="zombies.json", pitch=bz.PITCH, poses=False, models=dict(Z(i) for i in range(1, 7))),
-    "npcs": dict(out="npcs", index="npcs.json", pitch=bh.PITCH, poses=True, models={
+    "zombies": dict(out="zombies", index="zombies.json", pitch=bz.PITCH, poses=["lunge"], names=["attack"], models=dict(Z(i) for i in range(1, 7))),
+    "npcs": dict(out="npcs", index="npcs.json", pitch=bh.PITCH, poses=bh.POSES, names=bh.POSES, models={
         "birdman": dict(obj=G + "Birdman/Birdman.obj"), "cain": dict(obj=G + "Cain/Cain.obj"),
         "crovic": dict(obj=G + "Crovic/Crovic.obj"), "drunk_man": dict(obj=G + "Drunk_Man/Drunk Man.obj"),
         "joule": dict(obj=G + "Joule/Joule.obj"), "lilia": dict(obj=G + "Lilia/Lilia.obj", m=1.66, skirt=True),
@@ -99,9 +99,10 @@ class PartsRig(bh.Rig):
             central = lo[0] < -0.02 * H and hi[0] > 0.02 * H
             if hi[1] - lo[1] > 0.42 * H or (central and lo[1] < 0.45 * H and hi[1] - lo[1] > 0.2 * H and not self.skirt):
                 for n in tris:        # a welded skin (or trousers in one piece): split by triangle
-                    tc = V[[i for i, _ in F[n][1]]].mean(0); role[n] = by_place(tc, abs(tc[0]) > arm_lat)
+                    tv = V[[i for i, _ in F[n][1]]]; tc = tv.mean(0)
+                    role[n] = by_place(tc, abs(tc[0]) > arm_lat and np.abs(tv[:, 0]).min() > arm_lat - 0.03 * H and tc[1] > 0.42 * H)
                 continue
-            r = ("head" if c[1] > 0.86 * H else "torso") if central else by_place(c, abs(c[0]) > arm_lat and lo[1] > 0.3 * H)
+            r = ("head" if c[1] > 0.86 * H else "torso") if central else by_place(c, min(abs(lo[0]), abs(hi[0])) > 0.045 * H and lo[1] > 0.3 * H)
             whole[l] = (r, lo, hi)
             for n in tris: role[n] = r
         # joints where the rigid pieces meet, when the model has them
@@ -121,6 +122,9 @@ class PartsRig(bh.Rig):
         self.tex = {tx: np.asarray(Image.open(tx).convert("RGBA"))[::-1] for tx in {v["tex"] for v in self.parts.values()}}
 
 
+POSE = lambda m: bh.POSE_SPECS[m].get("stand")
+
+
 def atlas(rig, pitch, cols):
     a = np.zeros((8 * bz.FH, len(cols) * bz.FW, 4), np.uint8)
     for h in range(8):
@@ -133,14 +137,14 @@ def bake(job):
     walk = [(f / 8, True, "walk") for f in range(8)] + [(0.0, False, "walk")]
     for key, pitch in S["pitch"].items():
         atlas(rig, pitch, walk).save(os.path.join(out, f"{mid}_{key}.png"), optimize=True)
-        if S["poses"]: atlas(rig, pitch, [(0.0, False, m) for m in bh.POSES]).save(os.path.join(out, f"{mid}_pose_{key}.png"), optimize=True)
+        if S["poses"]: atlas(rig, pitch, [(0.0, False, m) for m in S["poses"]]).save(os.path.join(out, f"{mid}_pose_{key}.png"), optimize=True)
     return mid
 
 
 def preview(job):
     kind, root, mid = job; rig = PartsRig(root, SETS[kind]["models"][mid])
     cells = [bh.frame(rig, 0, False, 0, 17.0), bh.frame(rig, 0.25, True, 1, 17.0), bh.frame(rig, 0.25, True, 2, 17.0), bh.frame(rig, 0.75, True, 2, 17.0), bh.frame(rig, 0.5, True, 5, 17.0)]
-    if SETS[kind]["poses"]: cells += [bh.frame(rig, 0, False, 1, 17.0, "sit"), bh.frame(rig, 0, False, 2, 17.0, "couch")]
+    cells = cells[:3] + [bh.frame(rig, 0, False, h, 17.0, m) for m in SETS[kind]["poses"] if POSE(m) for h in (1, 2, 6)]
     return np.hstack(cells)[30:180, :, :]
 
 
@@ -160,8 +164,9 @@ if __name__ == "__main__":
     with Pool(4) as pool: pool.map(bake, jobs, chunksize=1)
     path = os.path.join(out, S["index"]); meta = json.load(open(path)) if os.path.exists(path) else None
     if meta is None:
-        meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8, poses=bh.POSES,
+        meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8,
                     bodyPx={k: round(bz.BODY_M * bz.PX_PER_M * math.cos(math.radians(p)), 2) for k, p in S["pitch"].items()}, models=[])
+    meta["poses"] = S["names"]
     meta["models"] = [m for m in meta["models"] if m["id"] not in ids] + [dict(id=m, walkSeconds=S["models"][m].get("walk", bh.WALK_SECONDS)) for m in ids]
     json.dump(meta, open(path, "w"), separators=(",", ":"))
     print("baked", len(ids), "into", S["out"])

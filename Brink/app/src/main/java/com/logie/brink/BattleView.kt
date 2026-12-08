@@ -272,7 +272,8 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                 if (ev.target == i && (ev.type == BattleEvent.Type.HIT || ev.type == BattleEvent.Type.CRIT) && now - eventStart in 120L..420L) paint = flashWhite
             }
             sprite.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt(); flashWhite.alpha = sprite.alpha
-            drawSprite(c, zombies, battle.enemies[i].modelId, 2, fx, fy, sc, paint)
+            val biting = ev != null && ev.actor == i && ev.type in STRIKES && now - eventStart < 560L
+            drawSprite(c, zombies, battle.enemies[i].modelId, 2, fx, fy, sc, paint, if (biting) "attack" else null)
             enemyRects[i].set(fx - 76f * sc, fy - 170f * sc, fx + 76f * sc, fy + 22f * sc)
             sprite.alpha = 255; flashWhite.alpha = 255
         }
@@ -286,15 +287,18 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         }
         if (battle.state == BattleState.LOST) { paint = flashRed }
         fill.color = 0x55000000; c.drawOval(px - 40f * sc, py - 6f * sc, px + 40f * sc, py + 8f * sc, fill)
-        drawSprite(c, humans, playerModel, 6, px, py, sc, paint)
+        val striking = ev != null && ev.actor == -1 && ev.type in STRIKES && now - eventStart < 560L
+        drawSprite(c, humans, playerModel, 6, px, py, sc, paint, if (striking) "attack" else if (battle.guarding && battle.state != BattleState.LOST) "defend" else null)
         if (battle.guarding) { stroke.color = 0x88A0D0FF.toInt(); stroke.strokeWidth = u * 0.12f; c.drawArc(px - 62f * sc, py - 150f * sc, px + 62f * sc, py + 10f * sc, 110f, 140f, false, stroke) }
     }
 
-    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint) {
-        set.frame(heading, false, 0f, src)
+    /** Draws [model] standing, or in [pose] when its set has that pose baked. */
+    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint, pose: String? = null) {
+        val posed = pose != null && set.poseFrame(heading, pose, src)
+        if (!posed) set.frame(heading, false, 0f, src)
         val left = footX - set.anchorX * sc; val top = footY - set.anchorY * sc
         dst.set(left, top, left + set.frameW * sc, top + set.frameH * sc)
-        c.drawBitmap(set.atlas(model, "mid"), src, dst, paint)
+        c.drawBitmap(if (posed) set.poseAtlas(model, "mid") else set.atlas(model, "mid"), src, dst, paint)
     }
 
     private fun drawPopups(c: Canvas, now: Long) {
@@ -424,5 +428,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private companion object {
         /** Where up to four zombies stand, as fractions of the field: x across, y down to their feet. */
         val FORMATION = listOf(0.30f to 0.68f, 0.17f to 0.78f, 0.31f to 0.88f, 0.14f to 0.94f)
+        /** Events in which the actor swings at somebody, and so is shown in its attack pose. */
+        val STRIKES = setOf(BattleEvent.Type.HIT, BattleEvent.Type.CRIT, BattleEvent.Type.MISS)
     }
 }

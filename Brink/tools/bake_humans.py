@@ -30,8 +30,12 @@ POSE_SPECS = {
     "couch": dict(thigh=1.4, knee=1.25, upper=-0.15, fore=-0.8, lean=-0.3, drop=2.0), # low seat, leaning back
     "desk":  dict(thigh=1.5, knee=1.5, upper=-0.55, fore=-1.35, lean=0.12),          # office chair, forearms forward
     "lie":   dict(thigh=0.0, knee=0.12, upper=-0.12, fore=-0.1, lie=True, lift=14.0),   # lying on a couch cushion
+    # Standing fight poses (feet stay on the ground). A key with `_b` overrides that joint on the second side.
+    "attack": dict(thigh=0.45, knee=0.3, thigh_b=-0.35, knee_b=0.15, upper=-1.45, fore=-0.2, upper_b=-0.35, fore_b=-1.5, lean=0.22, stand=True),
+    "defend": dict(thigh=0.3, knee=0.5, thigh_b=-0.15, knee_b=0.35, upper=-0.95, fore=-1.75, lean=-0.08, stand=True),
+    "lunge":  dict(thigh=0.4, knee=0.25, thigh_b=-0.4, knee_b=0.2, upper=-1.5, fore=-0.15, upper_b=-1.25, fore_b=-0.35, lean=0.38, stand=True),  # zombie grab
 }
-POSES = list(POSE_SPECS)   # columns of <id>_pose_<pitch>.png
+POSES = ["sit", "couch", "desk", "lie", "attack", "defend"]   # columns of <id>_pose_<pitch>.png
 
 # Part of each OBJ group: (group name suffix) -> role. Groups are named Nemu_<texture>_0_<n>.
 ROLES = {
@@ -103,7 +107,8 @@ class Rig:
         JOINT_Z = {k: J["z_" + k] for k in ("hip", "knee", "shoulder", "elbow")}
         mode = getattr(self, "mode", "walk")
         if mode in POSE_SPECS:
-            sp = POSE_SPECS[mode]; th, kn, up, fo, lean = sp["thigh"], sp["knee"], sp["upper"], sp["fore"], sp.get("lean", 0.0)
+            sp = POSE_SPECS[mode]; lean = sp.get("lean", 0.0)
+            th, kn, up, fo = (sp.get(k + "_b", sp[k]) if role.endswith("_b") else sp[k] for k in ("thigh", "knee", "upper", "fore"))
             hip = (side_x, HIP_Y, JOINT_Z["hip"]); torso = [(rot_x(lean), hip)] if lean else []   # + leans forward, - reclines
             if role.startswith("thigh"): return [(rot_x(-th), hip)]
             if role.startswith(("shin", "foot")): return [(rot_x(kn), (side_x, KNEE_Y, JOINT_Z["knee"])), (rot_x(-th), hip)]
@@ -174,7 +179,9 @@ class Rig:
                 tris.append(P); uvs.append(np.array([self.VT[j] for _, j in tri])); texs.append(part["tex"])
         T = np.array(tris)
         mode = getattr(self, "mode", "walk")
-        if mode in POSE_SPECS and not POSE_SPECS[mode].get("lie"):
+        if mode in POSE_SPECS and POSE_SPECS[mode].get("stand"):
+            T = T - [0, T[..., 1].min(), 0]                                # both feet stay on the floor
+        elif mode in POSE_SPECS and not POSE_SPECS[mode].get("lie"):
             T = T - [0, self.joints["hip"] - self.joints["knee"] + POSE_SPECS[mode].get("drop", 0.0), 0]   # pelvis drops to seat height; origin stays under the pelvis
         elif mode in POSE_SPECS:
             T = T @ rot_x(-math.pi / 2).T                                  # on the back, head toward -Z (screen-up at heading 0)

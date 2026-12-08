@@ -227,6 +227,13 @@ and seated poses are those of `bake_humans.py`. COLLADA sources go through `tool
   layout as `assets/humans`, walk and pose atlases at the three interior pitches; children are baked at their
   own height). Nothing in the app places them yet.
 
+Fight poses: `POSE_SPECS` in `bake_humans.py` has two standing presets, `attack` (a step and a straight arm) and
+`defend` (forearms up), baked for every human and NPC as extra columns of their `_pose_` atlases, and `lunge`
+(both arms out, leaning in), baked for the part-built zombies as the `attack` column of theirs. The 30 older
+zombies have no model files in the repo, so `tools/lean_zombies.py` makes their `attack` column from a mid-stride
+walk frame leaned into its heading. `BattleView` shows `attack` while a combatant swings and `defend` while the
+player is bracing.
+
 GO on a planned trip (STATUS > MAP > a house) walks it (`ExpeditionView`): the route is cut into stretches of
 about 60 m, each with a chance of zombies at its end that rises at night (`Journey.plan`), and at the door the
 zombies inside the house wait. A meeting opens the battle screen (`BattleView`), a turn-based fight in the old
