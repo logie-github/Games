@@ -352,9 +352,15 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
 
         fun states(plan: Plan, seed: Long): Pair<Set<Int>, Set<Int>> {
             val rnd = Random(seed * 131 + 7); val ransacked = HashSet<Int>(); val bloody = HashSet<Int>()
-            // One roll for the whole house: every room in it is tidy, ransacked or bloodstained together.
+            // One roll for the whole house: it is tidy, ransacked or bloodstained.
             val v = rnd.nextFloat(); val ids = plan.rooms.map { it.id }
-            if (v < BLOODY) bloody += ids else if (v < BLOODY + RANSACKED) ransacked += ids
+            if (v < BLOODY) {
+                // A bloodstained house: blood in about half the rooms (one at least), the rest turned over, and at times one left alone.
+                for (id in ids) if (rnd.nextFloat() < 0.5f) bloody += id
+                if (bloody.isEmpty()) bloody += ids[rnd.nextInt(ids.size)]
+                val rest = ids - bloody; ransacked += rest
+                if (rest.isNotEmpty() && rnd.nextFloat() < 0.4f) ransacked -= rest[rnd.nextInt(rest.size)]
+            } else if (v < BLOODY + RANSACKED) ransacked += ids
             return ransacked to bloody
         }
 

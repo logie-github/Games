@@ -512,7 +512,7 @@ it runs out. Kids' bedrooms have 42 looks: 18 tidy, 12 ransacked (drawers pulled
 and 12 bloodstained. Living rooms (family rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained. Master bedrooms (adult bedrooms and guest rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained, with dots on dressers, nightstands, closets, hampers, bed drawers and suitcases. Kitchens have 42 looks: 24 tidy, 12 ransacked and 6 bloodstained, with dots on fridges, ovens, cabinets, drawers and pantries. Garages have 36 looks: 18 tidy, 12 ransacked and 6 bloodstained, with dots on shelves, workbenches, tool chests, freezers, bins and the cars parked in them. Bathrooms (ensuites share them) have 42 too: 24 tidy, 12 ransacked and 6 bloodstained,
 with dots on open medicine cabinets, drawers, open closets, open cabinets and linen shelves. `assign(plan, seed, ransacked, bloody)` gives the ransacked and bloody looks to the rooms in those
 sets; a room in both counts as bloody.
-A house is one state throughout: `HouseVisit.states` rolls once per house (6% bloodstained, 20% ransacked, otherwise tidy) and every room wears that state.
+A house is one state throughout: `HouseVisit.states` rolls once per house (6% bloodstained, 20% ransacked, otherwise tidy). Tidy and ransacked houses are that throughout; in a bloodstained house about half the rooms show blood (one at least), the rest are ransacked, and sometimes one is left tidy.
 
 Every look is walkable and searchable. `tools/house_rooms.py` holds, per plate, the floor polygons, the dots on closets
 and drawers, the spot inside the door and one object of known height (a door, or the back wall). `tools/build_house_rooms.py`
