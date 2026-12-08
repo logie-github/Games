@@ -235,7 +235,6 @@ class MainActivity : Activity() {
         val lines = listOfNotNull(made?.let { handed(it.given, it.left, "The people at the base have for you: ", "") }, gift?.let { handed(it.given, it.left, "People you were kind to came by and left: ", "") })
         if (lines.isNotEmpty()) ask(baseLayer, "At the base", lines, listOf("OK")) { busy = null }
     }
-    }
 
     private fun show(v: View) {
         (v.parent as? ViewGroup)?.removeView(v)
