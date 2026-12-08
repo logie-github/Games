@@ -211,7 +211,14 @@ spawn exits (`Simulation.target`). Which faces appear is the roster of the momen
 models 10 are active, and every two minutes three of them leave and three others come in. Encounters draw from the
 same roster, so the zombies you see on the cameras are the ones you can meet. A model's kind decides its fight
 stats (`Zombies.kindOf`: the quick walkers are Runners, one in six of the rest Brutes, the others Walkers).
-Which houses hold zombies is rerolled every roster period (`Neighborhood.zombiesIn`).
+Zombies wait inside the other houses room by room (`HouseZombies`): each one is its own roll, so an untouched room has two
+chances of 10% (0 to 2), a turned-over room four of 25% (0 to 4), and a bloodstained room always holds three with two more at
+50% each (3 to 5). A room's zombies are different models, with at most one double. They shuffle about the room slowly;
+walking into one (`Simulation.touching`) is a one-on-one fight with it, and one put down stays down until a new game
+(`Neighborhood.zombies`). Running from a fight gives a few seconds to get clear. Health is set so a knife fight with one
+zombie takes three or four blows (Walker 40, Runner 34, Brute 38). The loot follows the danger (`Loot.roll`): untouched rooms
+as before, turned-over rooms hold more with sprays and shells in the mix, and everything in a bloodstained room holds two to
+four things from the best list (first aid sprays and kits, shells, bullets).
 
 ### Exploring a house
 

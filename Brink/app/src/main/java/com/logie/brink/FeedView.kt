@@ -58,6 +58,14 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** Zombies roam outside; only humans are inside. */
     private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
     private val roster = ZombieRoster(sprites.models.map { it.id })
+    /** The zombies of the house rooms: their own sprite set beside the player's. */
+    private val lurkSprites = if (explore) ZombieSprites(context.assets) else null
+    private val lurkers = ArrayList<Actor>()
+    /** Called with the model id of a room's zombie the player has walked into. */
+    var onBump: ((String) -> Unit)? = null
+    /** Seconds before a zombie can be bumped into again (after running from one). */
+    private var calm = 0f
+    private var bumped = false
     private fun tideTarget(): Int {
         val c = Calendar.getInstance()
         return ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f)
@@ -210,6 +218,29 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     private var onArrive: (() -> Unit)? = null
 
+    /** Puts the zombies with these model ids in the current room, away from the door, to shuffle about slowly. */
+    fun setZombies(ids: List<String>) {
+        lurkers.forEach { sim.actors.remove(it) }; lurkers.clear(); bumped = false; calm = 1f
+        val all = lurkSprites?.models ?: return
+        if (current < 0) return
+        val area = world.area(feeds[current].cam.area); val door = puppet?.pos ?: area.exits["door"]
+        for (id in ids) {
+            val model = all.firstOrNull { it.id == id } ?: continue
+            var best = area.nav.randomPoint(rnd)
+            if (door != null) repeat(10) { val p = area.nav.randomPoint(rnd); if (p.dist(door) > best.dist(door) && rnd.nextFloat() < 0.8f) best = p }
+            lurkers.add(sim.spawnAt(area.id, best, autonomous = true, model = model).also {
+                it.pace = 0.35f; it.timer = rnd.nextFloat() * 4f
+                val t = rnd.nextFloat() * 6.2832f; it.facing = Vec2(kotlin.math.cos(t), kotlin.math.sin(t))
+            })
+        }
+    }
+
+    /** Takes one zombie with model [id] out of the room (it has been put down). */
+    fun removeZombie(id: String) { lurkers.firstOrNull { it.model.id == id }?.let { sim.actors.remove(it); lurkers.remove(it) } }
+
+    /** Back from a fight: nothing can be bumped into for [seconds]. */
+    fun resume(seconds: Float) { bumped = false; calm = seconds; lastFrame = 0L }
+
     /** Walks the player's figure to [target] on the current room's floor, then calls [arrived] (at once when already
      *  there or when there is no way). A tap on the floor or a change of room before then cancels it. */
     fun walkTo(target: Vec2, arrived: () -> Unit) {
@@ -288,8 +319,18 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val now = SystemClock.uptimeMillis()
         // The property keeps living while the monitor is off: catch up on time spent away
         // (capped), in steps small enough for the walkers.
-        var behind = if (lastFrame == 0L) 0f else min(MAX_CATCH_UP, (now - lastFrame) / 1000f)
+        var behind = if (lastFrame == 0L) 0f else min(if (explore) 0.25f else MAX_CATCH_UP, (now - lastFrame) / 1000f)
         lastFrame = now
+        if (explore && !bumped) {
+            calm -= behind
+            val p = puppet
+            if (calm <= 0f && p != null) lurkers.firstOrNull { sim.touching(it, p) }?.let { z ->
+                bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
+                val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
+                post { onBump?.invoke(z.model.id) }
+            }
+        }
+        if (bumped) behind = 0f
         if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
         while (behind > 0f) { val dt = min(0.1f, behind); sim.update(dt); behind -= dt }
         if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
@@ -326,6 +367,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     private fun drawActor(canvas: Canvas, feed: Feed, s: Sighting) {
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
+        val sprites = if (lurkSprites != null && a in lurkers) lurkSprites else this.sprites
         val foot = s.view.foot; val head = s.view.head
         val up = head - foot; val len = up.length()
         if (len < 3f) return

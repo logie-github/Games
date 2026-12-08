@@ -145,12 +145,20 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
 
     /** What is left in the searched things of other houses, by "house/room/dot"; rolled the first time one is opened. */
     private val stashes = HashMap<String, MutableList<ItemType>>()
-    fun stash(house: MapHouse, roomId: Int, dotId: String, name: String, ransacked: Boolean): MutableList<ItemType> =
+    fun stash(house: MapHouse, roomId: Int, dotId: String, name: String, state: RoomState): MutableList<ItemType> =
         stashes.getOrPut("${house.id}/$roomId/$dotId") {
-            Loot.roll(Random(seed * 7_919L + house.id * 1_000_003L + roomId * 131L + dotId.hashCode()), name, ransacked).toMutableList()
+            Loot.roll(Random(seed * 7_919L + house.id * 1_000_003L + roomId * 131L + dotId.hashCode()), name, state).toMutableList()
         }
 
-    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear() }
+    /** The zombies still in a room of another house (their model ids), by "house/room"; rolled the first time the room
+     *  is entered, and one fewer for each put down, until a new game. */
+    private val lurkers = HashMap<String, MutableList<String>>()
+    fun zombies(house: MapHouse, roomId: Int, state: RoomState, ids: List<String>): MutableList<String> =
+        lurkers.getOrPut("${house.id}/$roomId") {
+            HouseZombies.roll(Random(seed * 104_729L + house.id * 1_000_003L + roomId * 977L), state, ids).toMutableList()
+        }
+
+    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
     fun houseAt(p: Vec2, margin: Float = 4f): MapHouse? = houses.filter { it.contains(p, margin) }.minByOrNull { hypot(it.cx - p.x, it.cy - p.y) }

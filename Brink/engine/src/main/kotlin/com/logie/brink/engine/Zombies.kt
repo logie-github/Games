@@ -7,9 +7,34 @@ import kotlin.random.Random
 
 /** What a zombie is like in a fight. */
 enum class ZombieKind(val label: String, val hp: Int, val atk: Int, val speed: Int, val defense: Int) {
-    WALKER("Walker", 26, 5, 5, 0),
-    RUNNER("Runner", 18, 6, 13, 0),
-    BRUTE("Brute", 52, 10, 3, 2),
+    // Health is set for a fight of three or four knife blows (10 to 15 each, less the defence).
+    WALKER("Walker", 40, 5, 5, 0),
+    RUNNER("Runner", 34, 6, 13, 0),
+    BRUTE("Brute", 38, 10, 3, 2),
+}
+
+/**
+ * The zombies standing about in a room of another house. Every one is its own roll: an untouched room has two
+ * chances of 10%, a turned-over one four of 25%, and a bloodstained room always holds three with two more at 50%
+ * each. A room's zombies are different models, but for one that may appear twice.
+ */
+object HouseZombies {
+    fun count(rnd: Random, state: RoomState): Int = when (state) {
+        RoomState.TIDY -> (0 until 2).count { rnd.nextFloat() < 0.10f }
+        RoomState.RANSACKED -> (0 until 4).count { rnd.nextFloat() < 0.25f }
+        RoomState.BLOODY -> 3 + (0 until 2).count { rnd.nextFloat() < 0.50f }
+    }
+
+    /** The models of the zombies in a room in [state], drawn from [ids]. */
+    fun roll(rnd: Random, state: RoomState, ids: List<String>): List<String> {
+        val n = count(rnd, state)
+        if (ids.isEmpty() || n == 0) return emptyList()
+        val picks = ids.shuffled(rnd).take(n).toMutableList()
+        while (picks.size < n) picks.add(ids[rnd.nextInt(ids.size)])
+        // now and then one of a bigger group is the double of another
+        if (n >= 3 && rnd.nextFloat() < 0.25f) picks[n - 1] = picks[0]
+        return picks
+    }
 }
 
 object Zombies {

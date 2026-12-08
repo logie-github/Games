@@ -68,6 +68,9 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         invalidate()
     }
 
+    /** Shuts the search panel and drops the walk in hand (a fight got in the way). */
+    fun closePanel() { shown = null; message = null; heading = null; pressed = null; invalidate() }
+
     /** What the open panel offers: the things still inside, each a button that takes it. */
     private var found: List<ItemType> = emptyList()
 
@@ -130,6 +133,8 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         canvas.drawText("HOUSE ${visit.house.number}   ${visit.summary}".uppercase(), u * 1f, u * 1.6f, text)
         text.color = FG; text.textSize = u * 1.7f
         canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text)
+        val lurking = visit.zombies.size
+        if (lurking > 0) { text.color = DANGER; text.textSize = u * 0.8f; canvas.drawText(if (lurking == 1) "1 ZOMBIE IN THE ROOM" else "$lurking ZOMBIES IN THE ROOM", u * 1f, u * 4.7f, text) }
         text.clearShadowLayer()
 
         stroke.strokeWidth = u * 0.05f
@@ -183,6 +188,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         const val SHEET = 0xF016141F.toInt()
         const val FG = 0xFFE8E6F0.toInt()
         const val DIM = 0xFF9A96B0.toInt()
+        const val DANGER = 0xFFE06060.toInt()
         const val PANEL = 0xB416141F.toInt()
         const val PANEL_DOWN = 0xE02A2740.toInt()
         const val EDGE_COLOR = 0xFF5A5780.toInt()

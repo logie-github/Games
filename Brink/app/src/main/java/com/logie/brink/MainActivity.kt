@@ -8,6 +8,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.logie.brink.engine.Battle
+import com.logie.brink.engine.BattleState
+import com.logie.brink.engine.Enemy
+import com.logie.brink.engine.Zombies
 import com.logie.brink.engine.Game
 import com.logie.brink.engine.HouseVisit
 import com.logie.brink.engine.Journey
@@ -58,7 +61,7 @@ class MainActivity : Activity() {
         val epoch = roster.epochAt(System.currentTimeMillis())
         val now = Calendar.getInstance()
         val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
-            now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60f, game.neighborhood.zombiesIn(house, epoch))
+            now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60f, inside = 0)   // the ones inside are met room by room
         lateinit var walk: ExpeditionView
         walk = ExpeditionView(this, game, journey,
             onFight = { enemies, done ->
@@ -76,13 +79,28 @@ class MainActivity : Activity() {
 
     /** Inside [house]: its rooms that have a view, one at a time, until the player leaves for the base. */
     private fun enter(house: MapHouse) {
-        val visit = HouseVisit.of(game.neighborhood, house, houseDots)
+        val zombieModels = ZombieSprites(assets).models
+        val visit = HouseVisit.of(game.neighborhood, house, houseDots, zombieModels.map { it.id })
         if (visit == null) { busy = null; show(baseLayer); return }
         val layer = FrameLayout(this)
         (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
         layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
-        layer.addView(HouseView(this, visit, game.inventory, onRoomChanged = { houseRooms.select(it) },
-            walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { busy = null; show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        val menu = HouseView(this, visit, game.inventory, onRoomChanged = { houseRooms.select(it); houseRooms.setZombies(visit.zombies) },
+            walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; busy = null; show(baseLayer) }
+        layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
+        // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
+        houseRooms.onBump = { id ->
+            val kind = Zombies.kindOf(zombieModels.first { it.id == id })
+            val fight = BattleView(this, game, Battle(game.player, game.inventory, listOf(Enemy(kind, id, kind.label)))) { result ->
+                if (result == BattleState.LOST) { houseRooms.onBump = null; game.collapse(); busy = null; show(baseLayer) }
+                else {
+                    if (result == BattleState.WON) { visit.killed(id); houseRooms.removeZombie(id) }
+                    houseRooms.resume(if (result == BattleState.WON) 0.5f else 4f)
+                    menu.closePanel(); busy = layer; show(layer)
+                }
+            }
+            busy = fight; show(fight)
+        }
         busy = layer; show(layer)
     }
 

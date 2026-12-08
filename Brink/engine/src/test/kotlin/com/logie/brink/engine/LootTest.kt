@@ -18,7 +18,7 @@ class LootTest {
             repeat(v.rooms.size) { for (f in v.room.fixtures) { val c = v.contents(f); things++; if (c.isEmpty()) empty++; found += c }; v.step(1) }
         }
         assertTrue(things > 50)
-        assertTrue(empty in things / 5..things * 3 / 5, "$empty of $things empty")
+        assertTrue(empty in things / 8..things * 3 / 5, "$empty of $things empty")
         assertTrue(found.any { it.kind == ItemKind.AMMO }); assertTrue(found.any { it.kind == ItemKind.HEAL }); assertTrue(Items.batteries in found)
     }
 
@@ -43,10 +43,56 @@ class LootTest {
         assertEquals(before, fresh.contents(f))
     }
 
-    @Test fun `medicine cabinets hold medicine and a turned over room holds less`() {
+    @Test fun `medicine cabinets hold medicine and the worse the room the better the haul`() {
         val rnd = Random(3)
         assertTrue(List(300) { Loot.roll(rnd, "Medicine Cabinet") }.flatten().all { it.kind == ItemKind.HEAL || it == Items.antiseptic })
-        val tidy = List(2000) { Loot.roll(rnd, "Dresser").size }.sum(); val picked = List(2000) { Loot.roll(rnd, "Dresser", ransacked = true).size }.sum()
-        assertTrue(picked * 2 < tidy)
+        fun haul(state: RoomState) = List(2000) { Loot.roll(rnd, "Dresser", state) }
+        val tidy = haul(RoomState.TIDY); val wrecked = haul(RoomState.RANSACKED); val bloody = haul(RoomState.BLOODY)
+        assertTrue(tidy.sumOf { it.size } < wrecked.sumOf { it.size } && wrecked.sumOf { it.size } < bloody.sumOf { it.size })
+        assertTrue(bloody.all { it.size in 2..4 })
+        fun sprays(l: List<List<ItemType>>) = l.flatten().count { it.heal >= 100 }
+        assertTrue(sprays(tidy) < sprays(wrecked) && sprays(wrecked) < sprays(bloody))
+    }
+
+    @Test fun `rooms hold zombies by their state and each is a different one`() {
+        val ids = (1..36).map { "z$it" }; val rnd = Random(9)
+        fun groups(state: RoomState) = List(4000) { HouseZombies.roll(rnd, state, ids) }
+        val tidy = groups(RoomState.TIDY); val wrecked = groups(RoomState.RANSACKED); val bloody = groups(RoomState.BLOODY)
+        assertTrue(tidy.all { it.size in 0..2 } && wrecked.all { it.size in 0..4 } && bloody.all { it.size in 3..5 })
+        assertEquals(0.2, tidy.sumOf { it.size } / 4000.0, 0.03); assertEquals(1.0, wrecked.sumOf { it.size } / 4000.0, 0.06); assertEquals(4.0, bloody.sumOf { it.size } / 4000.0, 0.06)
+        for (g in tidy + wrecked + bloody) assertTrue(g.size - g.toSet().size <= 1, "$g")
+        assertTrue(bloody.any { it.size != it.toSet().size })
+    }
+
+    @Test fun `a zombie put down stays down until a new game`() {
+        val n = hood(); val ids = (1..36).map { "z$it" }
+        for (h in n.houses) {
+            val v = HouseVisit.of(n, h, dots, ids) ?: continue
+            repeat(v.rooms.size) {
+                if (v.zombies.isNotEmpty()) {
+                    val before = v.zombies.toList(); v.killed(before[0])
+                    assertEquals(before.drop(1), v.zombies)
+                    val again = HouseVisit.of(n, h, dots, ids)!!; while (again.room.roomId != v.room.roomId) again.step(1)
+                    assertEquals(before.drop(1), again.zombies)
+                    n.reroll(42L)
+                    val fresh = HouseVisit.of(n, h, dots, ids)!!; while (fresh.room.roomId != v.room.roomId) fresh.step(1)
+                    assertEquals(before, fresh.zombies); return
+                }
+                v.step(1)
+            }
+        }
+        error("no zombies anywhere")
+    }
+
+    @Test fun `a fight with one zombie takes about three or four blows`() {
+        for (kind in ZombieKind.values()) {
+            var turns = 0
+            for (seed in 0 until 400) {
+                val p = Player("T"); val inv = Inventory().apply { add(Items.knife); toggleEquip(0) }
+                val b = Battle(p, inv, listOf(Enemy(kind, "m", kind.label)), Random(seed)); b.start()
+                while (b.state == BattleState.COMMAND) { p.health = 100; b.attack(0); turns++ }
+            }
+            assertTrue(turns / 400f in 3f..4.3f, "$kind ${turns / 400f}")
+        }
     }
 }

@@ -28,14 +28,26 @@ object Loot {
         }
     }
 
-    /** What a thing named [name] holds: often nothing, usually one or two items; a [ransacked] room has been picked over. */
-    fun roll(rnd: Random, name: String, ransacked: Boolean = false): List<ItemType> {
+    /** The best of it, whatever the furniture: what is left in the bloodstained rooms nobody came back from. */
+    private val epic = listOf(spray to 5, Items.firstAid to 3, shells to 4, bullets to 4, Items.litFlashlight to 1, Items.bandage to 2)
+
+    /**
+     * What a thing named [name] holds. In an untouched room: often nothing, usually one or two items. A turned-over
+     * room is more dangerous and pays better (more of it, with sprays and shells in the mix); a bloodstained room
+     * always holds two to four things from the best list.
+     */
+    fun roll(rnd: Random, name: String, state: RoomState = RoomState.TIDY): List<ItemType> {
         val v = rnd.nextFloat()
-        val count = if (ransacked) (if (v < RANSACKED_EMPTY) 0 else 1) else when { v < EMPTY -> 0; v < 0.75f -> 1; v < 0.95f -> 2; else -> 3 }
-        val t = table(name); val total = t.sumOf { it.second }
+        val count = when (state) {
+            RoomState.TIDY -> when { v < EMPTY -> 0; v < 0.75f -> 1; v < 0.95f -> 2; else -> 3 }
+            RoomState.RANSACKED -> when { v < RANSACKED_EMPTY -> 0; v < 0.55f -> 1; v < 0.85f -> 2; else -> 3 }
+            RoomState.BLOODY -> when { v < 0.5f -> 2; v < 0.85f -> 3; else -> 4 }
+        }
+        val t = when (state) { RoomState.TIDY -> table(name); RoomState.RANSACKED -> table(name) + listOf(spray to 2, shells to 2, bullets to 2); RoomState.BLOODY -> epic }
+        val total = t.sumOf { it.second }
         return List(count) { var k = rnd.nextInt(total); t.first { k -= it.second; k < 0 }.first }
     }
 
     const val EMPTY = 0.35f
-    const val RANSACKED_EMPTY = 0.7f
+    const val RANSACKED_EMPTY = 0.2f
 }

@@ -25,6 +25,8 @@ class Actor(val id: Int, var model: ActorModel, var area: Area, var pos: Vec2) {
     var autonomous = true
     /** Seconds left before the actor heads for the edge of the property for good (when the simulation churns). */
     var lifespan = Float.MAX_VALUE
+    /** How fast this one walks, as a share of the simulation's speed. */
+    var pace = 1f
     var leaving = false
     /** The seat being walked to or occupied, and the baked pose that goes with it while seated. */
     var seat: Seat? = null
@@ -92,10 +94,17 @@ class Simulation(
         }
     }
 
-    fun spawnAt(areaId: String, p: Vec2, autonomous: Boolean): Actor {
+    fun spawnAt(areaId: String, p: Vec2, autonomous: Boolean, model: ActorModel? = null): Actor {
         val area = world.area(areaId)
-        return Actor(nextId++, pickModel(), area, area.nav.snap(p)).also { it.autonomous = autonomous; actors.add(it) }
+        return Actor(nextId++, model ?: pickModel(), area, area.nav.snap(p)).also { it.autonomous = autonomous; actors.add(it) }
     }
+
+    /** True when [a] and [b] stand in the same area close enough to bump into each other. */
+    fun touching(a: Actor, b: Actor): Boolean =
+        a.visible && b.visible && a.area === b.area && a.pos.dist(b.pos) < bodyUnits(a.area, a.pos) * TOUCH
+
+    /** Stops [a] where it stands. */
+    fun halt(a: Actor) { if (a.state == ActorState.WALKING) { a.path.clear(); a.targetExit = null; a.state = ActorState.IDLE; a.timer = 1f } }
 
     /** Actors [cam] can see, farthest from the lens first (painter's order). */
     fun visibleIn(cam: Camera): List<Sighting> {
@@ -210,7 +219,7 @@ class Simulation(
     }
 
     private fun walk(a: Actor, dt: Float) {
-        var budget = speed / Camera.BODY_M * bodyUnits(a.area, a.pos) * dt
+        var budget = speed * a.pace / Camera.BODY_M * bodyUnits(a.area, a.pos) * dt
         a.phase = (a.phase + dt / a.model.walkSeconds) % 1f
         while (budget > 0f && a.path.isNotEmpty()) {
             val t = a.path.first(); val d = t - a.pos; val len = d.length()
@@ -233,5 +242,9 @@ class Simulation(
             world.isSpawn(a.area.id, exit) -> { a.state = ActorState.GONE; a.timer = 4f + rnd.nextFloat() * 10f }
             else -> { a.state = ActorState.IDLE; a.timer = 1f + rnd.nextFloat() * 5f }
         }
+    }
+    companion object {
+        /** Bumping distance, in body heights. */
+        const val TOUCH = 0.4f
     }
 }

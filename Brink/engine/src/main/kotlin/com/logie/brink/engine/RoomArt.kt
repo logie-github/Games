@@ -261,14 +261,21 @@ class VisitRoom(val roomId: Int, val name: String, val art: RoomArt, val fixture
 
 /** A walk through the rooms of [house] that have art. What state each room is in (most untouched, some turned over,
  *  a few bloodstained) and which look it wears come from the neighbourhood's seed, so they hold until a new game. */
-class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan, private val neighborhood: Neighborhood? = null) {
+class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan, private val neighborhood: Neighborhood? = null,
+                 private val zombieIds: List<String> = emptyList()) {
+    /** The zombies still in the current room, by model id. */
+    val zombies: List<String> get() = neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds) ?: emptyList()
+
+    /** One zombie of the current room with model [id] has been put down. */
+    fun killed(id: String) { neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds)?.remove(id) }
+
     /** What is still in [f], a searchable thing of the current room. */
     fun contents(f: Fixture): List<ItemType> =
-        neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition == RoomState.RANSACKED) ?: emptyList()
+        neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition) ?: emptyList()
 
     /** Moves the [index]th thing in [f] into [bag]; false (and nothing moves) when the bag is full. */
     fun take(f: Fixture, index: Int, bag: Inventory): Boolean {
-        val stash = neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition == RoomState.RANSACKED) ?: return false
+        val stash = neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition) ?: return false
         val item = stash.getOrNull(index) ?: return false
         if (!bag.add(item)) return false
         stash.removeAt(index); return true
@@ -303,7 +310,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
         }
 
         /** Null when the house has no plan or none of its rooms has art yet. */
-        fun of(n: Neighborhood, house: MapHouse, dots: Map<String, List<Fixture>>): HouseVisit? {
+        fun of(n: Neighborhood, house: MapHouse, dots: Map<String, List<Fixture>>, zombieIds: List<String> = emptyList()): HouseVisit? {
             val plan = n.plan(house) ?: return null
             val seed = n.seed * 1_000_003L + house.id
             val (ransacked, bloody) = states(plan, seed)
@@ -313,7 +320,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
                 VisitRoom(r.id, if (same.size > 1) "${r.kind.label} ${same.indexOf(r) + 1}" else r.kind.label, a, dots[a.id].orEmpty())
             }
-            return if (out.isEmpty()) null else HouseVisit(house, out, plan, n)
+            return if (out.isEmpty()) null else HouseVisit(house, out, plan, n, zombieIds)
         }
 
         const val BLOODY = 0.15f
