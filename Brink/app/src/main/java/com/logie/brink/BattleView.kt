@@ -72,7 +72,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; color = Color.WHITE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type; color = Ui.FG }
     private val sprite = Paint().apply { isFilterBitmap = false }
     private val flashWhite = Paint().apply { isFilterBitmap = false; colorFilter = PorterDuffColorFilter(0xCCFFFFFF.toInt(), PorterDuff.Mode.SRC_ATOP) }
     private val flashRed = Paint().apply { isFilterBitmap = false; colorFilter = PorterDuffColorFilter(0x99FF2020.toInt(), PorterDuff.Mode.SRC_ATOP) }
@@ -164,7 +164,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         goalPlayer = e.playerHp.toFloat()
         for (i in goalEnemy.indices) goalEnemy[i] = e.enemyHp[i].toFloat()
         when (e.type) {
-            BattleEvent.Type.HIT, BattleEvent.Type.CRIT -> popups.add(Popup(e.amount.toString(), e.target, now, if (e.type == BattleEvent.Type.CRIT) 0xFFFFE060.toInt() else Color.WHITE))
+            BattleEvent.Type.HIT, BattleEvent.Type.CRIT -> popups.add(Popup(e.amount.toString(), e.target, now, if (e.type == BattleEvent.Type.CRIT) 0xFFFFE060.toInt() else Ui.FG))
             BattleEvent.Type.MISS -> popups.add(Popup("MISS", e.target, now, 0xFFB0B0C0.toInt()))
             BattleEvent.Type.HEAL -> popups.add(Popup("+${e.amount}", -1, now, 0xFF70F090.toInt()))
             BattleEvent.Type.DOWN -> if (e.target in fadeStart.indices) fadeStart[e.target] = now
@@ -308,32 +308,26 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     }
 
     private fun drawPopups(c: Canvas, now: Long) {
-        text.textAlign = Paint.Align.CENTER; text.textSize = u * 1.3f; text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        text.textAlign = Paint.Align.CENTER; text.textSize = u * 1.3f; text.typeface = Ui.typeBold
         for (p in popups) {
             val t = (now - p.start) / 900f
             val (x, y) = if (p.enemy >= 0) enemyFoot(p.enemy).let { it.first to it.second - fieldH * 0.26f } else playerFoot.let { it.first to it.second - fieldH * 0.28f }
             text.color = 0xFF000000.toInt(); c.drawText(p.text, x + 2f, y - t * u * 2.2f + 2f, text)
             text.color = p.color; text.alpha = (255 * (1f - t * t)).toInt(); c.drawText(p.text, x, y - t * u * 2.2f, text); text.alpha = 255
         }
-        text.typeface = Typeface.MONOSPACE
+        text.typeface = Ui.type
     }
 
     private fun drawMessage(c: Canvas) {
         if (message.isEmpty() || (event == null && menu != Menu.NONE)) return
         val r = RectF(width * 0.12f, u * 0.5f, width * 0.88f, u * 2.6f)
         window(c, r)
-        text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.95f; text.color = Color.WHITE
+        text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.95f; text.color = Ui.FG
         c.drawText(message, r.centerX(), r.centerY() + u * 0.33f, text)
     }
 
-    /** The classic blue window: a gradient from bright to dark blue inside a pale border. */
-    private fun window(c: Canvas, r: RectF) {
-        fill.shader = LinearGradient(0f, r.top, 0f, r.bottom, 0xFF2830B8.toInt(), 0xFF080C50.toInt(), Shader.TileMode.CLAMP)
-        c.drawRoundRect(r, u * 0.45f, u * 0.45f, fill); fill.shader = null
-        stroke.strokeWidth = u * 0.18f; stroke.color = 0xFFE8ECFF.toInt(); c.drawRoundRect(r, u * 0.45f, u * 0.45f, stroke)
-        stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF6068C8.toInt()
-        c.drawRoundRect(RectF(r.left + u * 0.2f, r.top + u * 0.2f, r.right - u * 0.2f, r.bottom - u * 0.2f), u * 0.3f, u * 0.3f, stroke)
-    }
+    /** A window in the menus' look ([Ui]): black, in a bevelled frame. */
+    private fun window(c: Canvas, r: RectF) = Ui.sheet(c, r, u)
 
     private fun drawWindows(c: Canvas) {
         text.textSize = u * 0.9f
@@ -350,7 +344,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             val row = alive.indexOf(i)
             val y = wz.top + pad * 0.6f + row * rowH
             nameRects[i].set(wz.left, y, wz.right, y + rowH)
-            text.color = if (menu == Menu.TARGET && target == i) 0xFFFFE060.toInt() else Color.WHITE
+            text.color = if (menu == Menu.TARGET && target == i) 0xFF8FB87A.toInt() else Ui.FG
             c.drawText((if (menu == Menu.TARGET && target == i) "► " else "  ") + label(i), wz.left + pad, y + rowH * 0.7f, text)
         }
         // --- the commands
@@ -364,12 +358,12 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                         val r = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + i * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (i + 1) * h)
                         rowRects.add(r)
                         val disabled = i == 2 && battle.usableItems.isEmpty()
-                        text.color = if (disabled) 0xFF8088B8.toInt() else if (i == cmd) 0xFFFFE060.toInt() else Color.WHITE
+                        text.color = if (disabled) 0xFF55564E.toInt() else if (i == cmd) 0xFF8FB87A.toInt() else Ui.FG
                         c.drawText((if (i == cmd) "► " else "  ") + n, wc.left + pad, r.centerY() + u * 0.3f, text)
                     }
                 }
                 Menu.TARGET -> {
-                    text.color = 0xFFC8D0FF.toInt(); text.textSize = u * 0.75f
+                    text.color = 0xFF8C8A7C.toInt(); text.textSize = u * 0.75f
                     c.drawText("Tap a target,", wc.left + pad, wc.top + pad * 1.6f, text)
                     c.drawText("again to strike", wc.left + pad, wc.top + pad * 2.6f, text)
                     c.drawText("(here: back)", wc.left + pad, wc.top + pad * 3.8f, text)
@@ -381,11 +375,11 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                     for ((i, slot) in items.withIndex().take(3)) {
                         val r = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + i * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (i + 1) * h)
                         rowRects.add(r)
-                        text.color = Color.WHITE; text.textSize = u * 0.8f
+                        text.color = Ui.FG; text.textSize = u * 0.8f
                         c.drawText(game.inventory.slots[slot]?.name ?: "", wc.left + pad, r.centerY() + u * 0.28f, text)
                     }
                     val back = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + items.size.coerceAtMost(3) * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (items.size.coerceAtMost(3) + 1) * h)
-                    rowRects.add(back); text.color = 0xFFC8D0FF.toInt(); text.textSize = u * 0.8f
+                    rowRects.add(back); text.color = 0xFF8C8A7C.toInt(); text.textSize = u * 0.8f
                     c.drawText("Back", wc.left + pad, back.centerY() + u * 0.28f, text); text.textSize = u * 0.9f
                 }
                 Menu.NONE -> {}
@@ -393,27 +387,27 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         }
         // --- the player
         val wp = windowRects[2]; window(c, wp)
-        text.color = Color.WHITE; text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.95f
+        text.color = Ui.FG; text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.95f
         c.drawText(game.player.name, wp.left + pad, wp.top + pad * 1.5f, text)
-        text.textAlign = Paint.Align.RIGHT; text.color = 0xFFC8D0FF.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.5f, text); text.textAlign = Paint.Align.LEFT
-        text.textSize = u * 0.8f; text.color = 0xFFC8D0FF.toInt()
+        text.textAlign = Paint.Align.RIGHT; text.color = 0xFF8C8A7C.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.5f, text); text.textAlign = Paint.Align.LEFT
+        text.textSize = u * 0.8f; text.color = 0xFF8C8A7C.toInt()
         c.drawText("HP", wp.left + pad, wp.top + pad * 2.9f, text)
-        text.textAlign = Paint.Align.RIGHT; text.color = Color.WHITE
+        text.textAlign = Paint.Align.RIGHT; text.color = Ui.FG
         val hp = shownPlayer.toInt().coerceIn(0, game.player.maxHealth)
         c.drawText("$hp / ${game.player.maxHealth}", wp.right - pad, wp.top + pad * 2.9f, text)
         val bar = RectF(wp.left + pad, wp.top + pad * 3.4f, wp.right - pad, wp.top + pad * 3.4f + u * 0.5f)
-        fill.color = 0xFF10143C.toInt(); c.drawRect(bar, fill)
+        fill.color = 0xFF10120F.toInt(); c.drawRect(bar, fill)
         val frac = (shownPlayer / game.player.maxHealth).coerceIn(0f, 1f)
         fill.color = if (frac > 0.5f) 0xFF60E070.toInt() else if (frac > 0.25f) 0xFFE8C040.toInt() else 0xFFE05050.toInt()
         c.drawRect(bar.left, bar.top, bar.left + bar.width() * frac, bar.bottom, fill)
-        text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF9CE0FF.toInt()
+        text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF8FB87A.toInt()
         if (battle.guarding) c.drawText("Bracing", wp.left + pad, bar.bottom + u * 1.1f, text)
 
         // a pointer over the chosen zombie
         if (menu == Menu.TARGET && event == null) {
             val r = enemyRects[target]
             path.reset(); path.moveTo(r.centerX(), r.top - u * 0.1f); path.lineTo(r.centerX() - u * 0.6f, r.top - u * 1.1f); path.lineTo(r.centerX() + u * 0.6f, r.top - u * 1.1f); path.close()
-            fill.color = 0xFFFFE060.toInt(); c.drawPath(path, fill)
+            fill.color = 0xFF8FB87A.toInt(); c.drawPath(path, fill)
         }
     }
 
@@ -425,10 +419,10 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             BattleState.LOST -> "YOU FELL" to 0xFFE05050.toInt()
             else -> "ESCAPED" to 0xFFA0D0FF.toInt()
         }
-        text.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); text.textAlign = Paint.Align.CENTER; text.textSize = u * 3.2f
+        text.typeface = Ui.typeBold; text.textAlign = Paint.Align.CENTER; text.textSize = u * 3.2f
         text.color = 0xFF000000.toInt(); c.drawText(title, width / 2f + 3f, fieldH * 0.45f + 3f, text)
         text.color = color; text.alpha = (255 * t).toInt(); c.drawText(title, width / 2f, fieldH * 0.45f, text); text.alpha = 255
-        text.typeface = Typeface.MONOSPACE; text.textSize = u * 0.9f; text.color = Color.WHITE
+        text.typeface = Ui.type; text.textSize = u * 0.9f; text.color = Ui.FG
         if (now - endedAt > 600L && (now / 500) % 2 == 0L) c.drawText("tap to continue", width / 2f, fieldH * 0.45f + u * 2.2f, text)
     }
 

@@ -28,7 +28,7 @@ class StanceView(context: Context, private val face: PromptView.Face, private va
     private var done = false
     private var start = 0L
     private var u = 1f
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.typeBold }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val pixels = Paint().apply { isFilterBitmap = false }
@@ -58,16 +58,16 @@ class StanceView(context: Context, private val face: PromptView.Face, private va
         val now = SystemClock.uptimeMillis(); if (start == 0L) start = now
         c.drawColor(0xB0000000.toInt())
         for ((r, label, colour) in listOf(Triple(left, "HOSTILE", RED), Triple(right, "FRIENDLY", GREEN))) {
-            fill.color = if (pressed === r) (colour and 0x00FFFFFF) or 0x66000000 else 0xD016141F.toInt(); c.drawRoundRect(r, u * 0.4f, u * 0.4f, fill)
-            stroke.strokeWidth = u * 0.12f; stroke.color = colour; c.drawRoundRect(r, u * 0.4f, u * 0.4f, stroke)
+            fill.color = if (pressed === r) (colour and 0x00FFFFFF) or 0x66000000 else 0xE0000000.toInt(); c.drawRect(r, fill)
+            stroke.strokeWidth = u * 0.12f; stroke.color = colour; c.drawRect(r, stroke)
             text.textAlign = Paint.Align.CENTER; text.color = colour; text.textSize = u * 1.5f
             c.drawText(label, r.centerX(), r.centerY() + u * 0.5f, text)
         }
         if (seconds != null) {
             val leftS = seconds - (now - start) / 1000f
             val cx = width / 2f; val cy = left.centerY(); val rad = u * 2.6f
-            fill.color = 0xD016141F.toInt(); c.drawCircle(cx, cy, rad, fill)
-            stroke.strokeWidth = u * 0.3f; stroke.color = 0xFF3A3850.toInt(); c.drawCircle(cx, cy, rad, stroke)
+            fill.color = 0xE0000000.toInt(); c.drawCircle(cx, cy, rad, fill)
+            stroke.strokeWidth = u * 0.3f; stroke.color = 0xFF2A2E28.toInt(); c.drawCircle(cx, cy, rad, stroke)
             stroke.color = if (leftS < 1f) RED else FG
             c.drawArc(cx - rad, cy - rad, cx + rad, cy + rad, -90f, 360f * (leftS / seconds).coerceIn(0f, 1f), false, stroke)
             text.color = stroke.color; text.textSize = u * 2.8f
@@ -75,7 +75,7 @@ class StanceView(context: Context, private val face: PromptView.Face, private va
             if (leftS <= 0f) { post { finish(null) }; return }
         }
         // the speaker and the line
-        fill.color = 0xFF24222E.toInt(); c.drawRect(head, fill)
+        fill.color = 0xFF10120F.toInt(); c.drawRect(head, fill)
         val s = face.sprites; val body = s.bodyPx("low")
         s.frame(0, false, 0f, src)
         val side = body * 0.38f; val fx = src.left + s.anchorX; val topY = src.top + s.anchorY - body * 1.03f
@@ -86,7 +86,7 @@ class StanceView(context: Context, private val face: PromptView.Face, private va
         dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
         c.drawBitmap(s.atlas(face.model, "low", face.look), src, dst, pixels)
         c.restore()
-        stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF5A5780.toInt(); c.drawRect(head, stroke)
+        stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF6E7468.toInt(); c.drawRect(head, stroke)
         text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = u * 0.8f
         c.drawText(title.uppercase(), head.right + u * 0.9f, head.top + u * 1.0f, text)
         text.color = FG; text.textSize = u * 1.05f
@@ -106,9 +106,9 @@ class StanceView(context: Context, private val face: PromptView.Face, private va
     }
 
     private companion object {
-        const val FG = 0xFFE8E6F0.toInt()
-        const val DIM = 0xFF9A96B0.toInt()
-        const val RED = 0xFFE06060.toInt()
-        const val GREEN = 0xFF60D080.toInt()
+        const val FG = 0xFFD8D4C4.toInt()
+        const val DIM = 0xFF8C8A7C.toInt()
+        const val RED = 0xFFC0392B.toInt()
+        const val GREEN = 0xFF8FB87A.toInt()
     }
 }

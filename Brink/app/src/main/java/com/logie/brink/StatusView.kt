@@ -54,8 +54,8 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
-    private val bold = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type }
+    private val bold = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.typeBold }
     private val path = Path()
 
     // ---- design-grid rectangles ----
@@ -563,14 +563,14 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
     private companion object {
         const val MAP_MAX_ZOOM = 8f
         const val ROUTE = 0xFFFF9A3C.toInt()
-        const val BG = 0xFF0B0A10.toInt()
-        const val FG = 0xFFE8E6F0.toInt()
-        const val DIM = 0xFF8D89A6.toInt()
-        const val FAINT = 0xFF4A465C.toInt()
-        const val FRAME = 0xFF3B394A.toInt()
-        const val FRAME_HI = 0xFF5A5770.toInt()
-        const val SCREEN = 0xFF14122A.toInt()
-        const val PANEL_HI = 0xFF2A2750.toInt()
+        const val BG = 0xFF050505.toInt()
+        const val FG = 0xFFD8D4C4.toInt()
+        const val DIM = 0xFF8C8A7C.toInt()
+        const val FAINT = 0xFF55564E.toInt()
+        const val FRAME = 0xFF3A3D38.toInt()
+        const val FRAME_HI = 0xFF8A9084.toInt()
+        const val SCREEN = 0xFF060806.toInt()
+        const val PANEL_HI = 0xFF1C2418.toInt()
     }
 }
 
@@ -601,7 +601,7 @@ object ItemIcons {
             "house_key" -> { c.rotate(-40f, cx, cy)
                 line.color = 0xFFC9A227.toInt(); line.strokeWidth = s * 0.07f; c.drawCircle(cx - 0.25f * s, cy, 0.14f * s, line)
                 box(-0.11f, -0.035f, 0.45f, 0.035f, 0xFFC9A227); box(0.3f, 0f, 0.36f, 0.14f, 0xFFC9A227); box(0.4f, 0f, 0.45f, 0.11f, 0xFFC9A227) }
-            else -> box(-0.25f, -0.25f, 0.25f, 0.25f, 0xFF8D89A6)
+            else -> box(-0.25f, -0.25f, 0.25f, 0.25f, 0xFF8C8A7C)
         }
         c.restore()
     }

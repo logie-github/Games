@@ -18,7 +18,7 @@ class StatsView(context: Context, private val player: Player, private val onBack
     private val backRect = RectF()
     private var pressed: RectF? = null
     private var u = 1f
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var left = 0f
@@ -46,9 +46,9 @@ class StatsView(context: Context, private val player: Player, private val onBack
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(0xFF0E0D14.toInt())
-        text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.7f
-        c.drawText(player.name, left, u * 2.6f, text)
+        c.drawColor(0xFF050505.toInt())
+        text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
+        c.drawText(player.name, left, u * 2.6f, text); text.typeface = Ui.type
         text.textSize = u * 0.9f; text.color = DIM
         fit(c, if (player.toNext == 0) "LEVEL ${player.level}  (TOP)   EXP ${player.xp}" else "LEVEL ${player.level}   EXP ${player.xp}   NEXT LEVEL IN ${player.toNext}", left, u * 4.1f)
         text.color = if (player.points > 0) GOLD else DIM
@@ -60,12 +60,11 @@ class StatsView(context: Context, private val player: Player, private val onBack
             text.color = DIM; text.textSize = u * 0.65f; fit(c, s.effect, left, y + u * 0.45f)
             // the bar, out of the most a stat can be
             val bl = left + u * 11f; val br = right - u * 6f
-            fill.color = 0xFF1C1A28.toInt(); c.drawRect(bl, y - u * 1.0f, br, y - u * 0.3f, fill)
-            fill.color = if (v >= Growth.MAX_STAT) GOLD else 0xFF6C78D8.toInt(); c.drawRect(bl, y - u * 1.0f, bl + (br - bl) * v / Growth.MAX_STAT, y - u * 0.3f, fill)
+            fill.color = 0xFF10120F.toInt(); c.drawRect(bl, y - u * 1.0f, br, y - u * 0.3f, fill)
+            fill.color = if (v >= Growth.MAX_STAT) GOLD else 0xFF8FB87A.toInt(); c.drawRect(bl, y - u * 1.0f, bl + (br - bl) * v / Growth.MAX_STAT, y - u * 0.3f, fill)
             text.textAlign = Paint.Align.RIGHT; text.color = FG; text.textSize = u * 1.1f; c.drawText("$v", right - u * 3f, y - u * 0.25f, text)
             val r = plus[i]; val can = player.canRaise(s)
-            fill.color = if (pressed === r && can) 0xFF2A2740.toInt() else 0xFF16141F.toInt(); c.drawRoundRect(r, u * 0.22f, u * 0.22f, fill)
-            stroke.color = if (can) FG else 0xFF3A3850.toInt(); c.drawRoundRect(r, u * 0.22f, u * 0.22f, stroke)
+            Ui.panel(c, r, u, pressed === r && can); stroke.color = if (can) FG else 0xFF55564E.toInt()
             text.textAlign = Paint.Align.CENTER; text.color = stroke.color; c.drawText("+", r.centerX(), r.centerY() + u * 0.38f, text)
         }
         text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = u * 0.75f
@@ -86,8 +85,8 @@ class StatsView(context: Context, private val player: Player, private val onBack
     private fun pc(v: Float) = "${Math.round(v * 100)}%"
 
     private companion object {
-        const val FG = 0xFFE8E6F0.toInt()
-        const val DIM = 0xFF9A96B0.toInt()
-        const val GOLD = 0xFFE8C860.toInt()
+        const val FG = 0xFFD8D4C4.toInt()
+        const val DIM = 0xFF8C8A7C.toInt()
+        const val GOLD = 0xFFC8B060.toInt()
     }
 }

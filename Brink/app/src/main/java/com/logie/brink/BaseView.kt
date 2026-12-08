@@ -48,7 +48,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private var downX = 0f
     private var downY = 0f
 
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val arrow = Path()
@@ -196,8 +196,8 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         text.textAlign = Paint.Align.LEFT; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
         text.color = DIM; text.textSize = u * 0.8f
         canvas.drawText("BASE", u * 1f, u * 1.6f, text)
-        text.color = FG; text.textSize = u * 1.7f
-        canvas.drawText(walk.room.name.uppercase(), u * 1f, u * 3.5f, text)
+        text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
+        canvas.drawText(walk.room.name.uppercase(), u * 1f, u * 3.5f, text); text.typeface = Ui.type
         text.clearShadowLayer()
 
         stroke.strokeWidth = u * 0.05f
@@ -248,8 +248,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
 
         shown?.let { f ->
             fill.color = SHADE; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
-            fill.color = SHEET; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, fill)
-            stroke.color = EDGE_COLOR; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, stroke)
+            Ui.sheet(canvas, sheet, u)
             val pad = u * 0.9f
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
             canvas.drawText(f.name.uppercase(), sheet.left + pad, sheet.top + pad + u * 0.9f, text)
@@ -275,24 +274,23 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
 
     /** A translucent button, so the room shows through. */
     private fun panel(canvas: Canvas, r: RectF, down: Boolean) {
-        fill.color = if (down) PANEL_DOWN else PANEL; canvas.drawRoundRect(r, u * 0.22f, u * 0.22f, fill)
-        stroke.color = if (down) FG else EDGE_COLOR; canvas.drawRoundRect(r, u * 0.22f, u * 0.22f, stroke)
+        Ui.panel(canvas, r, u, down)
     }
 
     private companion object {
         const val PLATE_W = 1448f
         const val PLATE_H = 1086f
         const val SHADE = 0x99000000.toInt()
-        const val SHEET = 0xF016141F.toInt()
+        const val SHEET = 0xF6040404.toInt()
         const val FADE_OUT = 220f   // milliseconds
         const val FADE_HOLD = 120f
         const val FADE_IN = 300f
-        const val BG = 0xFF0B0A10.toInt()
-        const val FG = 0xFFE8E6F0.toInt()
-        const val DIM = 0xFF9A96B0.toInt()
-        const val FAINT = 0xFF6A6680.toInt()
-        const val PANEL = 0xB416141F.toInt()
-        const val PANEL_DOWN = 0xE02A2740.toInt()
-        const val EDGE_COLOR = 0xFF5A5780.toInt()
+        const val BG = 0xFF050505.toInt()
+        const val FG = 0xFFD8D4C4.toInt()
+        const val DIM = 0xFF8C8A7C.toInt()
+        const val FAINT = 0xFF55564E.toInt()
+        const val PANEL = 0xD8000000.toInt()
+        const val PANEL_DOWN = 0xF01E2A1A.toInt()
+        const val EDGE_COLOR = 0xFF6E7468.toInt()
     }
 }

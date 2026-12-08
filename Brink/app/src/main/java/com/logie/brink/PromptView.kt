@@ -28,7 +28,7 @@ class PromptView(context: Context, private val title: String, private val lines:
     private var wrapped: List<String> = emptyList()
     private var pressed = -1
     private var u = 1f
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -71,8 +71,7 @@ class PromptView(context: Context, private val title: String, private val lines:
 
     override fun onDraw(canvas: Canvas) {
         fill.color = 0x99000000.toInt(); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
-        fill.color = 0xF016141F.toInt(); canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, fill)
-        stroke.strokeWidth = u * 0.05f; stroke.color = EDGE; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, stroke)
+        Ui.sheet(canvas, sheet, u); stroke.strokeWidth = u * 0.05f
         val pad = u * 0.9f
         text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
         canvas.drawText(title.uppercase(), textLeft, sheet.top + pad + u * 0.9f, text)
@@ -81,15 +80,14 @@ class PromptView(context: Context, private val title: String, private val lines:
         wrapped.forEachIndexed { i, l -> canvas.drawText(l, textLeft, sheet.top + pad + u * 1.7f + (i + 0.8f) * u * 1.15f, text) }
         text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f; text.color = FG
         rects.forEachIndexed { i, r ->
-            fill.color = if (pressed == i) 0xE02A2740.toInt() else 0xB416141F.toInt(); canvas.drawRoundRect(r, u * 0.22f, u * 0.22f, fill)
-            stroke.color = if (pressed == i) FG else EDGE; canvas.drawRoundRect(r, u * 0.22f, u * 0.22f, stroke)
+            Ui.panel(canvas, r, u, pressed == i)
             canvas.drawText(options[i], r.centerX(), r.centerY() + u * 0.3f, text)
         }
     }
 
     /** The speaker's head and shoulders, cut from their standing frame facing the lens, rising and falling as they talk. */
     private fun drawHead(canvas: Canvas, f: Face) {
-        fill.color = 0xFF24222E.toInt(); canvas.drawRect(head, fill)
+        fill.color = 0xFF10120F.toInt(); canvas.drawRect(head, fill)
         val s = f.sprites; val body = s.bodyPx("low")
         s.frame(0, false, 0f, src)
         // the top 38% of the body, a square around the head
@@ -106,8 +104,8 @@ class PromptView(context: Context, private val title: String, private val lines:
     }
 
     private companion object {
-        const val FG = 0xFFE8E6F0.toInt()
-        const val DIM = 0xFFB4B0C8.toInt()
-        const val EDGE = 0xFF5A5780.toInt()
+        const val FG = 0xFFD8D4C4.toInt()
+        const val DIM = 0xFFA8A696.toInt()
+        const val EDGE = 0xFF6E7468.toInt()
     }
 }

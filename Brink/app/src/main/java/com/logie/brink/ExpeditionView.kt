@@ -42,7 +42,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
     private val map: Bitmap? = try { context.assets.open(AreaMap.IMAGE).use { BitmapFactory.decodeStream(it) } } catch (e: java.io.IOException) { null }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type }
     private val path = Path()
     private val route = journey.trip.route
     // cumulative length along the route in metres, so a distance walked becomes a point
@@ -96,7 +96,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
         // the status line
         text.textAlign = Paint.Align.LEFT; text.textSize = u * 1.3f; text.color = Color.WHITE
         canvas.drawText(when (phase) { Phase.ARRIVED -> "AT THE DOOR"; Phase.FELL -> "YOU WENT DOWN"; else -> "ON THE ROAD" }, u, u * 2f, text)
-        text.textSize = u * 0.8f; text.color = 0xFF9A96B0.toInt()
+        text.textSize = u * 0.8f; text.color = 0xFF8C8A7C.toInt()
         canvas.drawText("House ${journey.trip.house.number}", u, u * 3.3f, text)
         val left = (journey.metresLeft - (if (phase == Phase.WALKING) walked - legFrom else 0f)).coerceAtLeast(0f)
         if (phase == Phase.WALKING || phase == Phase.MEETING) canvas.drawText("${left.toInt()} m to go", u, u * 4.4f, text)
@@ -109,7 +109,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
             text.textAlign = Paint.Align.CENTER; text.textSize = u * 1.2f; text.color = Color.WHITE
             canvas.drawText(if (phase == Phase.ARRIVED) "You made it to House ${journey.trip.house.number}." else "You collapse. Someone drags you back to the base.",
                 width / 2f, height * 0.5f, text)
-            text.textSize = u * 0.8f; text.color = 0xFF9A96B0.toInt()
+            text.textSize = u * 0.8f; text.color = 0xFF8C8A7C.toInt()
             canvas.drawText(if (phase == Phase.ARRIVED) "Tap to go inside." else "Tap to continue.", width / 2f, height * 0.5f + u * 1.6f, text)
         }
         postInvalidateOnAnimation()

@@ -41,7 +41,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
     private var downY = 0f
     private var u = 1f
 
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.type }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val arrow = Path()
@@ -133,8 +133,8 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         val head = "HOUSE ${visit.house.number}   ${visit.summary}".uppercase()
         text.measureText(head).let { if (it > width - u * 2f) text.textSize *= (width - u * 2f) / it }       // narrow, upright screens
         canvas.drawText(head, u * 1f, u * 1.6f, text)
-        text.color = FG; text.textSize = u * 1.7f
-        canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text)
+        text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
+        canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text); text.typeface = Ui.type
         val lurking = visit.zombies.size
         if (lurking > 0) { text.color = DANGER; text.textSize = u * 0.8f; canvas.drawText(if (lurking == 1) "1 ZOMBIE IN THE ROOM" else "$lurking ZOMBIES IN THE ROOM", u * 1f, u * 4.7f, text) }
         visit.band?.let { b ->
@@ -166,8 +166,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
 
         shown?.let { f ->
             fill.color = SHADE; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
-            fill.color = SHEET; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, fill)
-            stroke.color = EDGE_COLOR; canvas.drawRoundRect(sheet, u * 0.3f, u * 0.3f, stroke)
+            Ui.sheet(canvas, sheet, u)
             val pad = u * 0.9f
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
             canvas.drawText(f.name.uppercase(), sheet.left + pad, sheet.top + pad + u * 0.9f, text)
@@ -184,20 +183,19 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
     }
 
     private fun panel(canvas: Canvas, r: RectF, down: Boolean) {
-        fill.color = if (down) PANEL_DOWN else PANEL; canvas.drawRoundRect(r, u * 0.22f, u * 0.22f, fill)
-        stroke.color = if (down) FG else EDGE_COLOR; canvas.drawRoundRect(r, u * 0.22f, u * 0.22f, stroke)
+        Ui.panel(canvas, r, u, down)
     }
 
     private companion object {
         const val PLATE_W = 1448f
         const val PLATE_H = 1086f
         const val SHADE = 0x99000000.toInt()
-        const val SHEET = 0xF016141F.toInt()
-        const val FG = 0xFFE8E6F0.toInt()
-        const val DIM = 0xFF9A96B0.toInt()
-        const val DANGER = 0xFFE06060.toInt()
-        const val PANEL = 0xB416141F.toInt()
-        const val PANEL_DOWN = 0xE02A2740.toInt()
-        const val EDGE_COLOR = 0xFF5A5780.toInt()
+        const val SHEET = 0xF6040404.toInt()
+        const val FG = 0xFFD8D4C4.toInt()
+        const val DIM = 0xFF8C8A7C.toInt()
+        const val DANGER = 0xFFC0392B.toInt()
+        const val PANEL = 0xD8000000.toInt()
+        const val PANEL_DOWN = 0xF01E2A1A.toInt()
+        const val EDGE_COLOR = 0xFF6E7468.toInt()
     }
 }
