@@ -30,6 +30,8 @@ class Survivor(val modelId: String, val adult: Boolean, var arms: Arms, val look
 class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>) {
     val members: MutableList<Survivor> = members.toMutableList()
     var mood = Mood.WARY
+    /** Taken to the base without a hand raised: they will never turn on the player there. */
+    var cowed = false
     /** How many times they have come back better prepared. */
     var returns = 0
     /** The house and room they are at home in; null once they have left it. */
@@ -115,6 +117,7 @@ object Survivors {
     private val shells = ItemCatalog.get("shotgun_shells")!!
     private val spray = ItemCatalog.get("first_aid_spray")!!
     internal fun made(rnd: Random) = pick(rnd, home)
+    internal fun prize(rnd: Random) = pick(rnd, better)
     private val home = listOf(Items.herb to 9, Items.painkillers to 3, bullets to 2, Items.antiseptic to 2, spray to 1, shells to 1)
     private val better = listOf(spray to 3, Items.firstAid to 2, shells to 3, bullets to 3, Items.herb to 3)
 
@@ -239,7 +242,9 @@ class Bands {
      * fits, the player eats and rests on it (half of full health back), each of them thinks 75 worse of the player,
      * and the band takes to the road: a good third of them to come back armed.
      */
-    fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults, resist: Boolean? = null): Parting? {
+    fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults, resist: Boolean? = null,
+                /** A perfect hand: something better comes with it, from wherever they had it hidden. */
+                bonus: Boolean = false): Parting? {
         if (resist ?: (rnd.nextFloat() < Survivors.EXPLOIT_FIGHT)) { provoked(b); return null }
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         // Adults are robbed of their share of what the band carries, and the player eats and rests on it; a child
@@ -248,6 +253,7 @@ class Bands {
         if (grown.isNotEmpty()) {
             for (item in b.shareOf(grown)) if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
             player.health += player.maxHealth / 2
+            if (bonus) Survivors.prize(rnd).let { if (bag.add(it)) given.add(it) else left.add(it) }
         }
         b.sour(-75, who); toRoad(b)
         if (rnd.nextFloat() < 0.35f) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) } else b.mood = Mood.WARY
@@ -259,12 +265,14 @@ class Bands {
      * fight (null). Otherwise each of them thinks 40 worse of the player (and any adult is weaker in a fight from now on), the
      * band drops one thing as it runs, and is on the road; one in five comes back armed.
      */
-    fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults, resist: Boolean? = null): Parting? {
+    fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults, resist: Boolean? = null,
+                /** A perfect hand: they drop two things as they run. */
+                bonus: Boolean = false): Parting? {
         if (resist ?: (rnd.nextFloat() < Survivors.DEGRADE_FIGHT)) { provoked(b); return null }
         for (m in who) m.broken++
         b.sour(-40, who)
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
-        hand(b, bag, given, left)
+        hand(b, bag, given, left); if (bonus) hand(b, bag, given, left)
         toRoad(b)
         if (rnd.nextFloat() < 0.2f) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) } else b.mood = Mood.WARY
         return Parting(given, left)
@@ -280,13 +288,13 @@ class Bands {
     /** Hostile: Enslave, after the fight with [who] is won. They are taken to the base and made to work: the whole
      *  family when all its adults were fought, otherwise the ones fought, as a band of their own. True when the
      *  whole band went. */
-    fun capture(b: Band, who: List<Survivor> = b.adults): Boolean {
+    fun capture(b: Band, who: List<Survivor> = b.adults, cowed: Boolean = false): Boolean {
         if (who.containsAll(b.adults)) {
-            leave(b); roaming.remove(b); residents.remove(b); if (b !in captives) captives.add(b); b.sour(-100); b.mood = Mood.HOSTILE
+            leave(b); roaming.remove(b); residents.remove(b); if (b !in captives) captives.add(b); b.sour(-100); b.mood = Mood.HOSTILE; b.cowed = cowed
             return true
         }
         b.members.removeAll(who); provoked(b)
-        captives.add(Band(nextId++, who, ArrayList()).also { it.sour(-100); it.mood = Mood.HOSTILE })
+        captives.add(Band(nextId++, who, ArrayList()).also { it.sour(-100); it.mood = Mood.HOSTILE; it.cowed = cowed })
         return false
     }
 
@@ -344,7 +352,7 @@ class Bands {
     }
 
     /** The captive band that turns on the player on this return, if any. */
-    fun revolt(rnd: Random): Band? = captives.firstOrNull { rnd.nextFloat() < Survivors.REVOLT }
+    fun revolt(rnd: Random): Band? = captives.firstOrNull { !it.cowed && rnd.nextFloat() < Survivors.REVOLT }
     /** A revolt that was not put down: they are out, armed, and on the road. */
     fun escaped(b: Band, rnd: Random) { captives.remove(b); if (b !in roaming) roaming.add(b); b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) }
 
@@ -383,4 +391,6 @@ object Nerve {
     fun marker(t: Float): Float { val p = (t / SWEEP) % 2f; return if (p <= 1f) p else 2f - p }
     fun over(t: Float) = t >= SWEEP * SWEEPS
     fun hit(at: Float, start: Float, width: Float) = at in start..(start + width)
+    /** The middle third of the zone is gold: stopped there, the result is the better one. */
+    fun perfect(at: Float, start: Float, width: Float) = at in (start + width / 3f)..(start + width * 2f / 3f)
 }

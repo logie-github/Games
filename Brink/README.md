@@ -384,6 +384,17 @@ after four sweeps, they fight. The zone widens with agility and intellect, narro
 adults aimed at, and is 0.9 of that for Degrade and 0.7 for Enslave. In a house only the room's name is written on the
 screen, and every bedroom is just "Bedroom".
 
+A second tap on the loadout screen picks somebody to go along (`Game.companion`). They are not drawn while exploring;
+in a fight they stand behind the leader, hit the weakest opponent each round on their own, take about a third of the
+blows, and earn half the experience. Down at 0 health, they stop until healed. Everybody left at the base gets 20
+health back on each return (`Game.rest`).
+
+The bag holds four things plus one for every two points of the leader's strength, up to its eight slots, and one more
+with a companion (`Game.carry`); what no longer fits when the party changes goes to the stash.
+
+The middle third of the timing bar's zone is gold. Stopped there: Exploit turns up one better item, Degrade makes them
+drop two things, and people taken by Enslave never revolt at the base (`Band.cowed`).
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

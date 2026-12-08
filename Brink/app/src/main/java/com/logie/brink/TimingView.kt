@@ -12,16 +12,17 @@ import kotlin.math.min
 
 /**
  * A steady hand: a marker sweeps a bar back and forth and a tap stops it. Stopped inside the marked zone ([zone], a
- * share of the bar) [onDone] gets true; stopped outside it, or left to run out, false. The result shows for a moment
+ * share of the bar) [onDone] gets true (and true again for its gold middle third); stopped outside it, or left to run out, false. The result shows for a moment
  * before the screen goes away.
  */
-class TimingView(context: Context, private val title: String, private val zone: Float, private val onDone: (hit: Boolean) -> Unit) : View(context) {
+class TimingView(context: Context, private val title: String, private val zone: Float, private val onDone: (hit: Boolean, perfect: Boolean) -> Unit) : View(context) {
     private val bar = RectF()
     private val part = RectF()
     private val zoneStart = (0.15f + Math.random().toFloat() * (0.85f - zone - 0.15f).coerceAtLeast(0f)).coerceAtMost(1f - zone)
     private var start = 0L
     private var stoppedAt = -1f
     private var hit = false
+    private var perfect = false
     private var stopTime = 0L
     private var done = false
     private var u = 1f
@@ -36,7 +37,7 @@ class TimingView(context: Context, private val title: String, private val zone: 
 
     private fun stop(at: Float, now: Long) {
         if (stoppedAt >= 0f) return
-        stoppedAt = at; hit = Nerve.hit(at, zoneStart, zone); stopTime = now
+        stoppedAt = at; hit = Nerve.hit(at, zoneStart, zone); perfect = hit && Nerve.perfect(at, zoneStart, zone); stopTime = now
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -55,17 +56,20 @@ class TimingView(context: Context, private val title: String, private val zone: 
         text.color = Ui.FG; text.textSize = u * 1.5f; text.typeface = Ui.title
         c.drawText(title.uppercase(), width / 2f, bar.top - u * 2.6f, text); text.typeface = Ui.typeBold
         text.color = Ui.DIM; text.textSize = u * 0.8f
-        c.drawText(if (stoppedAt < 0f) "TAP WHEN THE MARKER IS IN THE GREEN" else if (hit) "THEY GIVE WAY" else "THEY WILL NOT STAND FOR IT", width / 2f, bar.top - u * 1.1f, text)
+        c.drawText(if (stoppedAt < 0f) "TAP WHEN THE MARKER IS IN THE GREEN" else if (perfect) "THEY GIVE WAY COMPLETELY" else if (hit) "THEY GIVE WAY" else "THEY WILL NOT STAND FOR IT", width / 2f, bar.top - u * 1.1f, text)
         fill.color = 0xFF10120F.toInt(); c.drawRect(bar, fill)
         part.set(bar.left + bar.width() * zoneStart, bar.top, bar.left + bar.width() * (zoneStart + zone), bar.bottom)
         fill.color = if (stoppedAt >= 0f && !hit) 0xFF4A5A40.toInt() else Ui.PICK; c.drawRect(part, fill)
+        // the gold middle third: the better result
+        part.set(bar.left + bar.width() * (zoneStart + zone / 3f), bar.top, bar.left + bar.width() * (zoneStart + zone * 2f / 3f), bar.bottom)
+        fill.color = if (stoppedAt >= 0f && !perfect) 0xFF6A6038.toInt() else Ui.GOLD; c.drawRect(part, fill)
         Ui.frame(c, bar, u)
         val at = if (stoppedAt >= 0f) stoppedAt else Nerve.marker(t)
         val x = bar.left + bar.width() * at
         fill.color = if (stoppedAt < 0f) Ui.FG else if (hit) Ui.GOLD else Ui.DANGER
         c.drawRect(x - u * 0.16f, bar.top - u * 0.55f, x + u * 0.16f, bar.bottom + u * 0.55f, fill)
         if (stoppedAt >= 0f) {
-            if (now - stopTime >= SHOW) { if (!done) { done = true; val h = hit; post { onDone(h) } } } else postInvalidateOnAnimation()
+            if (now - stopTime >= SHOW) { if (!done) { done = true; val h = hit; val g = perfect; post { onDone(h, g) } } } else postInvalidateOnAnimation()
         } else postInvalidateOnAnimation()
     }
 

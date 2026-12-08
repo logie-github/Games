@@ -68,10 +68,10 @@ class MainActivity : Activity() {
     private fun startExpedition(house: MapHouse) {
         game.trip?.takeIf { it.house === house } ?: return
         // first: who goes, and what they carry
-        val pack = LoadoutView(this, game, onGo = { who ->
-            game.lead(who); rooms.hero = who.growth.id; houseRooms.hero = who.growth.id
+        val pack = LoadoutView(this, game, onGo = { who, second ->
+            game.lead(who, second); rooms.hero = who.growth.id; houseRooms.hero = who.growth.id
             setOut(house)
-        }, onBack = { busy = null; show(status) })
+        }, onBack = { rooms.hero = game.player.growth.id; busy = null; show(status) })
         busy = pack; show(pack)
     }
 
@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         lateinit var walk: ExpeditionView
         walk = ExpeditionView(this, game, journey,
             onFight = { enemies, done ->
-                val fight = BattleView(this, game, Battle(game.player, game.inventory, enemies)) { result -> busy = walk; show(walk); done(result) }
+                val fight = BattleView(this, game, game.fight(enemies)) { result -> busy = walk; show(walk); done(result) }
                 busy = fight; show(fight)
             },
             onArrive = { enter(house) },
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             val kind = Zombies.kindOf(zombieModels.first { it.id == id })
-            val fight = BattleView(this, game, Battle(game.player, game.inventory, listOf(Zombies.enemy(kind, id, visit.wave)))) { result ->
+            val fight = BattleView(this, game, game.fight(listOf(Zombies.enemy(kind, id, visit.wave)))) { result ->
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
                 else {
                     if (result == BattleState.WON) { visit.killed(id); houseRooms.removeZombie(id) }
@@ -139,7 +139,7 @@ class MainActivity : Activity() {
                 /** A fight with [targets] of the adults. Won, [captured] decides between beaten for good and taken to the base. */
                 fun fight(targets: List<com.logie.brink.engine.Survivor> = band.adults, captured: Boolean = false) {
                     val spoils = band.shareOf(targets.filter { it.adult })
-                    val view = BattleView(this, game, Battle(game.player, game.inventory, band.enemies(targets), spoils = spoils)) { result ->
+                    val view = BattleView(this, game, game.fight(band.enemies(targets), spoils = spoils)) { result ->
                         when (result) {
                             BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
                             BattleState.WON -> {
@@ -163,15 +163,15 @@ class MainActivity : Activity() {
                     }
                 }
                 /** The steady hand that settles a hostile choice short of a fight: [then] hears whether they gave way. */
-                fun nerve(act: Nerve.Act, label: String, targets: List<com.logie.brink.engine.Survivor>, then: (Boolean) -> Unit) {
+                fun nerve(act: Nerve.Act, label: String, targets: List<com.logie.brink.engine.Survivor>, then: (hit: Boolean, perfect: Boolean) -> Unit) {
                     lateinit var bar: TimingView
-                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets)) { hit -> layer.removeView(bar); then(hit) }
+                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets)) { hit, perfect -> layer.removeView(bar); then(hit, perfect) }
                     layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
                 }
                 fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
                     when (pick) {
                         0 -> aim("Attack", kids = true) { fight(it) }
-                        1 -> aim("Exploit", kids = true) { t -> nerve(Nerve.Act.EXPLOIT, "Exploit", t) { hit -> val p = bands.exploit(band, rnd, game.inventory, game.player, t, resist = !hit)
+                        1 -> aim("Exploit", kids = true) { t -> nerve(Nerve.Act.EXPLOIT, "Exploit", t) { hit, perfect -> val p = bands.exploit(band, rnd, game.inventory, game.player, t, resist = !hit, bonus = perfect)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
                             else {
                                 // What happens is not shown: the screen goes to black, and comes back on what it left behind.
@@ -184,15 +184,15 @@ class MainActivity : Activity() {
                                 }
                                 layer.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH)); busy = fade
                             } } }
-                        2 -> aim("Degrade", kids = true) { t -> nerve(Nerve.Act.DEGRADE, "Degrade", t) { hit -> val p = bands.degrade(band, rnd, game.inventory, t, resist = !hit)
+                        2 -> aim("Degrade", kids = true) { t -> nerve(Nerve.Act.DEGRADE, "Degrade", t) { hit, perfect -> val p = bands.degrade(band, rnd, game.inventory, t, resist = !hit, bonus = perfect)
                             if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
                             else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } } }
                         // cowed, they come without a fight; otherwise it is a fight, and the ones beaten are taken
-                        else -> aim("Enslave") { t -> nerve(Nerve.Act.ENSLAVE, "Enslave", t) { hit ->
+                        else -> aim("Enslave") { t -> nerve(Nerve.Act.ENSLAVE, "Enslave", t) { hit, perfect ->
                             if (!hit) note(say(Dialogue.hostile), "They will not go quietly.") { fight(t, captured = true) }
-                            else { val all = bands.capture(band, t)
+                            else { val all = bands.capture(band, t, cowed = perfect)
                                 if (all) away(band) else houseRooms.setPeople(band.members, false)
-                                note(say(Dialogue.broken), if (t.size == 1 && !all) "They are marched to the base and put to work. The rest will not forget it." else "They are marched to the base and put to work.") { back(0.5f) } }
+                                note(say(Dialogue.broken), if (perfect) "There is no fight left in them at all." else "", if (t.size == 1 && !all) "They are marched to the base and put to work. The rest will not forget it." else "They are marched to the base and put to work.") { back(0.5f) } }
                         } }
                     }
                 }
@@ -257,12 +257,12 @@ class MainActivity : Activity() {
     /** Back at the base from a house. People let go earlier may have been by: a band with a grudge tries the door, a
      *  friendly one leaves something. */
     private fun home() {
-        busy = null; show(baseLayer)
+        busy = null; show(baseLayer); game.rest()
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
         val raiders = bands.raid(rnd)
         if (raiders != null) {
             ask(baseLayer, "At the door", listOf("Somebody is forcing the door. It is people you let go, back with ${raiders.armed}."), listOf("Defend the base")) {
-                val view = BattleView(this, game, Battle(game.player, game.inventory, raiders.enemies(), spoils = raiders.loot)) { result ->
+                val view = BattleView(this, game, game.fight(raiders.enemies(), spoils = raiders.loot)) { result ->
                     busy = null; show(baseLayer)
                     if (result == BattleState.WON) { bands.beaten(raiders); tell(baseLayer, "Driven off", "They will not be back.") { busy = null } }
                     else {
@@ -279,7 +279,7 @@ class MainActivity : Activity() {
         val rebels = bands.revolt(rnd)
         if (rebels != null) {
             ask(baseLayer, "Revolt", listOf("${rebels.title}, the people you put to work, have got loose and are waiting for you."), listOf("Put it down")) {
-                val view = BattleView(this, game, Battle(game.player, game.inventory, rebels.enemies(), spoils = emptyList())) { result ->
+                val view = BattleView(this, game, game.fight(rebels.enemies(), spoils = emptyList())) { result ->
                     busy = null; show(baseLayer)
                     if (result == BattleState.WON) tell(baseLayer, "Put down", "They are back at work.") { busy = null }
                     else { bands.escaped(rebels, rnd); val taken = bands.plunder(rebels, game.inventory, rnd); if (result == BattleState.LOST) game.collapse()

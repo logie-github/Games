@@ -99,6 +99,8 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     val critChance get() = (0.10f + 0.004f * (stat(Stat.INTELLECT) - 5)).coerceAtLeast(0.02f)
     /** How much a healing item restores, and how much experience a fight pays, against the plain amounts. */
     val healing get() = 1f + 0.01f * (stat(Stat.INTELLECT) - 5)
+    /** How many of the bag's slots this one can fill: four, and one more for every two points of strength, up to eight. */
+    val carry get() = (4 + stat(Stat.STRENGTH) / 2).coerceIn(4, 8)
     val learning get() = 1f + 0.005f * (stat(Stat.INTELLECT) - 5)
     fun heals(item: ItemType) = (item.heal * healing).toInt()
     /** Experience still needed for the next level; 0 at the top. */
@@ -132,9 +134,13 @@ class Inventory(val capacity: Int = 8) {
         private set
     val equipped get() = slots.getOrNull(equippedSlot)
 
+    /** How many slots may be filled just now (whoever carries the bag may not manage all of it). */
+    var limit: () -> Int = { capacity }
+    val count get() = slots.count { it != null }
+
     fun add(item: ItemType): Boolean {
         val i = slots.indexOfFirst { it == null }
-        if (i < 0) return false
+        if (i < 0 || count >= limit()) return false
         slots[i] = item; return true
     }
 
@@ -197,9 +203,24 @@ class Game {
     /** The one the player controls: whoever was picked for the trip. */
     var player = party[0]
         private set
-    fun lead(p: Player) { if (p in party) player = p }
+    /** Whoever was picked to go along: fights beside the leader, is not seen while exploring, and carries a little. */
+    var companion: Player? = null
+        private set
+    /** Sets who goes: [p] in front and, if anybody, [second] with them. What the bag can no longer hold goes to the stash. */
+    fun lead(p: Player, second: Player? = null) {
+        if (p !in party) return
+        player = p; companion = second?.takeIf { it in party && it !== p }
+        while (inventory.count > carry) unpack(inventory.slots.indices.lastOrNull { inventory.slots[it] != null && it != inventory.equippedSlot } ?: inventory.slots.indexOfLast { it != null })
+    }
+    /** How much of the bag can be filled: by the leader's strength, and one slot more with somebody along. */
+    val carry: Int get() = minOf(inventory.capacity, player.carry + if (companion != null) 1 else 0)
+    /** The ones who stayed at the base get some of their health back; called on every return. */
+    fun rest() { for (p in party) if (p !== player && p !== companion) p.health += REST }
+    /** A fight for whoever is out: the leader, and the companion while they are on their feet. */
+    fun fight(enemies: List<Enemy>, spoils: List<ItemType>? = null): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
     val inventory = Inventory().apply {
         add(Items.knife); add(Items.flashlight); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
+        limit = { carry }
     }
     /** What is kept at the base: anything not packed for a trip. */
     val stash = ArrayList<ItemType>().apply { add(Items.herb); add(Items.herb); add(Items.painkillers); add(Items.antiseptic) }
@@ -213,7 +234,7 @@ class Game {
         GameFile("Supplies", "A green herb alone treats a wound. Combined with antiseptic, it does far more.\n\nWhat is not packed for a trip stays in the stash at the base."),
     )
 
-    companion object { const val COLLAPSE_HEALTH = 25 }
+    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20 }
 
     /** Uses the item in [slot] on the player. Returns the line to show. */
     fun use(slot: Int): String {

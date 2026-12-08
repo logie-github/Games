@@ -23,6 +23,8 @@ class BattleEvent(
     val text: String,
     val playerHp: Int,
     val enemyHp: List<Int>,
+    /** The companion's health, when there is one ([Battle.ALLY] as actor or target). */
+    val allyHp: Int = 0,
 ) {
     enum class Type { INTRO, HIT, CRIT, MISS, HEAL, GUARD, RUN_FAILED, RAN, DOWN, WON, LOST, FOUND }
 }
@@ -36,7 +38,10 @@ enum class BattleState { COMMAND, WON, LOST, FLED }
  */
 class Battle(private val player: Player, private val inventory: Inventory, val enemies: List<Enemy>, private val rnd: Random = Random.Default,
              /** What the beaten side was carrying; when given, it is the whole of the winnings. */
-             private val spoils: List<ItemType>? = null) {
+             private val spoils: List<ItemType>? = null,
+             /** Somebody fighting beside the player: acts on their own each round, and draws some of the blows. */
+             val ally: Player? = null) {
+    private val allyUp get() = ally != null && ally.health > 0
     private val people = enemies.isNotEmpty() && enemies.all { it.human }
     var state = BattleState.COMMAND
         private set
@@ -62,7 +67,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     val weaponPower get() = inventory.equipped?.takeIf { it.kind == ItemKind.WEAPON }?.power ?: FISTS
 
     private fun event(type: BattleEvent.Type, actor: Int, target: Int, amount: Int, text: String) {
-        log.add(BattleEvent(type, actor, target, amount, text, player.health, enemies.map { it.hp }))
+        log.add(BattleEvent(type, actor, target, amount, text, player.health, enemies.map { it.hp }, ally?.health ?: 0))
     }
 
     /** Starts the fight: the zombies quicker than the player get their go first. */
@@ -83,11 +88,11 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     private fun newRound() {
         round++
         // quickest first, ties broken at random; the player is -1
-        order = (listOf(-1) + living).sortedWith(compareByDescending<Int> { speedOf(it) }.thenBy { rnd.nextInt() })
+        order = (listOf(-1) + (if (allyUp) listOf(ALLY) else emptyList()) + living).sortedWith(compareByDescending<Int> { speedOf(it) }.thenBy { rnd.nextInt() })
         at = 0
     }
 
-    private fun speedOf(who: Int) = if (who < 0) playerSpeed else enemies[who].speed
+    private fun speedOf(who: Int) = if (who == ALLY) PLAYER_SPEED + ally!!.speedBonus else if (who < 0) playerSpeed else enemies[who].speed
 
     /** Runs the turns until it is the player's go again, or the fight is over. */
     private fun advance() {
@@ -96,6 +101,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
             val who = order[at]
             if (who == -1) return                                   // the player's turn: wait for a command
             at++
+            if (who == ALLY) { if (allyUp) allyAct(ally!!); continue }
             val e = enemies[who]
             if (!e.alive) continue
             enemyAct(who, e)
@@ -103,7 +109,28 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         }
     }
 
+    /** The companion picks the weakest one standing and hits it. */
+    private fun allyAct(a: Player) {
+        val target = living.minByOrNull { enemies[it].hp } ?: return
+        val e = enemies[target]
+        if (rnd.nextFloat() < 0.12f) { event(BattleEvent.Type.MISS, ALLY, target, 0, "${a.name} swings and misses the ${e.name}."); return }
+        val dmg = (ALLY_POWER + a.damageBonus + rnd.nextInt(0, 4) - e.defense).coerceAtLeast(1)
+        e.hp = (e.hp - dmg).coerceAtLeast(0)
+        event(BattleEvent.Type.HIT, ALLY, target, dmg, "${a.name} hits the ${e.name} for $dmg.")
+        if (!e.alive) event(BattleEvent.Type.DOWN, ALLY, target, 0, "The ${e.name} goes down.")
+        if (living.isEmpty()) win()
+    }
+
     private fun enemyAct(who: Int, e: Enemy) {
+        val a = ally
+        if (a != null && a.health > 0 && rnd.nextFloat() < ALLY_DRAW) {
+            if (rnd.nextFloat() < a.dodge) { event(BattleEvent.Type.MISS, who, ALLY, 0, "The ${e.name} lunges at ${a.name} and misses."); return }
+            val dmg = (e.atk + rnd.nextInt(-1, 3) - a.armour).coerceAtLeast(1)
+            a.health -= dmg
+            event(BattleEvent.Type.HIT, who, ALLY, dmg, "The ${e.name} ${e.verb} ${a.name} for $dmg.")
+            if (a.health <= 0) event(BattleEvent.Type.DOWN, who, ALLY, 0, "${a.name} goes down.")
+            return
+        }
         if (rnd.nextFloat() < player.dodge) { event(BattleEvent.Type.MISS, who, -1, 0, "The ${e.name} lunges and misses."); return }
         var dmg = e.atk + rnd.nextInt(-1, 3)
         dmg -= player.armour
@@ -179,6 +206,8 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
             event(BattleEvent.Type.FOUND, -2, -2, 0, "Gained $xp EXP.")
             if (ups > 0) event(BattleEvent.Type.FOUND, -2, -2, 0, "Level ${player.level}! ${Growth.POINTS * ups} points to spend.")
         }
+        if (xp > 0 && allyUp) { val share = xp / 2; val ups = ally!!.gain(share)
+            event(BattleEvent.Type.FOUND, -2, -2, 0, "${ally.name} gained $share EXP." + if (ups > 0) " Level ${ally.level}!" else "") }
         if (spoils != null) loot.addAll(spoils)
         else for (e in enemies) if (rnd.nextFloat() < DROP_CHANCE) DROPS[rnd.nextInt(DROPS.size)].let { loot.add(it) }
         for (item in loot) {
@@ -189,6 +218,11 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
 
     companion object {
         const val PLAYER_SPEED = 8
+        /** The companion, as an event's actor or target. */
+        const val ALLY = -3
+        const val ALLY_POWER = 6
+        /** The share of the blows that go the companion's way. */
+        const val ALLY_DRAW = 0.35f
         const val FISTS = 3
         const val CROWD = 1f / 6f
         const val DROP_CHANCE = 0.3f

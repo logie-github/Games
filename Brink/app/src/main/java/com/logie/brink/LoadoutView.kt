@@ -15,13 +15,16 @@ import com.logie.brink.engine.Player
 import kotlin.math.min
 
 /**
- * Before a trip: who goes, and what they take. The six of the party along the top (a tap picks one), the bag's eight
+ * Before a trip: who goes, and what they take. The six of the party along the top (the first tapped leads, a second goes along to fight beside them), the bag's eight
  * slots under them and the base's stash under that; a tap on a thing moves it from one to the other. GO sets out with
  * the one picked, BACK calls it off.
  */
-class LoadoutView(context: Context, private val game: Game, private val onGo: (Player) -> Unit, private val onBack: () -> Unit) : View(context) {
+class LoadoutView(context: Context, private val game: Game, private val onGo: (lead: Player, second: Player?) -> Unit, private val onBack: () -> Unit) : View(context) {
     private val humans = ZombieSprites(context.assets, "humans", "humans.json")
-    private var picked = game.player
+    private var picked: Player? = game.player
+    private var second: Player? = game.companion
+    /** The bag's limit follows who is picked as it changes, so what does not fit goes back to the stash at once. */
+    private fun apply() { picked?.let { game.lead(it, second) } }
     private val people = Array(game.party.size) { RectF() }
     private val bag = Array(game.inventory.capacity) { RectF() }
     private val stash = ArrayList<RectF>()
@@ -83,9 +86,19 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (P
                 if (p == null || !p.contains(e.x, e.y)) return true
                 note = ""
                 when {
-                    p === goRect -> if (picked.health <= 0) note = "${picked.name} is in no state to go." else onGo(picked)
+                    p === goRect -> { val who = picked
+                        if (who == null) note = "Pick who leads." else if (who.health <= 0) note = "${who.name} is in no state to go." else onGo(who, second) }
                     p === backRect -> onBack()
-                    people.indexOf(p) >= 0 -> picked = game.party[people.indexOf(p)]
+                    people.indexOf(p) >= 0 -> { val who = game.party[people.indexOf(p)]
+                        // a tap on somebody picked drops them; otherwise the first picked leads and the next goes with them
+                        when {
+                            who === picked -> { picked = second; second = null }
+                            who === second -> second = null
+                            picked == null -> picked = who
+                            who.health <= 0 -> note = "${who.name} is in no state to go."
+                            else -> second = who
+                        }
+                        apply() }
                     bag.indexOf(p) >= 0 -> game.unpack(bag.indexOf(p))
                     else -> { val k = stash.indexOf(p)
                         // the last cell pages through a stash too big to show at once
@@ -101,9 +114,9 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (P
     override fun onDraw(c: Canvas) {
         c.drawColor(Ui.BG)
         text.textAlign = Paint.Align.LEFT; text.color = Ui.FG; text.textSize = u * 1.6f; text.typeface = Ui.title
-        c.drawText("WHO GOES?", left, u * 2.4f, text); text.typeface = Ui.type
+        c.drawText("WHO GOES?", left, u * 2.4f, text); text.typeface = Ui.type; text.color = Ui.DIM; text.textSize = u * 0.7f; text.textAlign = Paint.Align.RIGHT; c.drawText("FIRST LEADS, SECOND GOES ALONG", right, u * 2.4f, text); text.textAlign = Paint.Align.LEFT; text.typeface = Ui.type
         game.party.forEachIndexed { i, p ->
-            val r = people[i]; val on = p === picked
+            val r = people[i]; val on = p === picked || p === second
             Ui.panel(c, r, u, on || pressed === r)
             // head and shoulders on the left of the card
             val hs = min(r.height() - u * 0.6f, r.width() * 0.45f)
@@ -119,11 +132,18 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (P
             text.color = Ui.DIM; fit(c, "LV ${p.level}", tx, r.top + u * 2.2f, u * 0.7f, room)
             text.color = when { p.health * 3 < p.maxHealth -> Ui.DANGER; p.health * 3 < p.maxHealth * 2 -> Ui.GOLD; else -> Ui.DIM }
             fit(c, "HP ${p.health}/${p.maxHealth}", tx, r.top + u * 3.1f, u * 0.7f, room)
+            if (on) { text.color = Ui.GOLD; fit(c, if (p === picked) "LEADS" else "GOES ALONG", tx, r.top + u * 4.0f, u * 0.65f, room) }
         }
         val inv = game.inventory
         text.textAlign = Paint.Align.LEFT; text.color = Ui.DIM; text.textSize = u * 0.8f
-        c.drawText("BAG  ${inv.slots.count { it != null }}/${inv.capacity}", left, bagY - u * 0.4f, text)
-        bag.forEachIndexed { i, r -> cell(c, r, inv.slots[i], inv.equippedSlot == i) }
+        c.drawText("BAG  ${inv.count}/${game.carry}   (STRENGTH DECIDES HOW MUCH)", left, bagY - u * 0.4f, text)
+        // as many boxes are open as can be carried; the rest are shut
+        var open = game.carry - inv.count
+        bag.forEachIndexed { i, r ->
+            if (inv.slots[i] != null) cell(c, r, inv.slots[i], inv.equippedSlot == i)
+            else if (open > 0) { open--; cell(c, r, null, false) }
+            else { fill.color = 0xFF0C0C0C.toInt(); c.drawRect(r, fill); text.textAlign = Paint.Align.CENTER; text.color = Ui.FAINT; c.drawText("X", r.centerX(), r.centerY() + u * 0.3f, text); text.textAlign = Paint.Align.LEFT; text.color = Ui.DIM }
+        }
         val pages = game.stash.size > stash.size
         c.drawText("STASH  ${game.stash.size}" + if (pages) "   (LAST BOX: MORE)" else "", left, stashY - u * 0.4f, text)
         stash.forEachIndexed { i, r ->

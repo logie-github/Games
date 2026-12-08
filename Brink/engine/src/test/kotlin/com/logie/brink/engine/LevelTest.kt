@@ -95,7 +95,11 @@ class LevelTest {
         val n = g.stash.size; val k = g.inventory.slots.indexOf(Items.knife)
         g.inventory.toggleEquip(k); g.unpack(k); assertNull(g.inventory.equipped); assertSame(Items.knife, g.stash.last())
         assertTrue(g.pack(g.stash.size - 1)); assertEquals(n, g.stash.size)
-        while (g.pack(0)) {}; assertTrue(g.inventory.slots.all { it != null }); assertTrue(g.stash.isNotEmpty())
+        assertEquals(7, g.carry)                                                                  // Ben: strength 7
+        while (g.pack(0)) {}; assertEquals(7, g.inventory.count); assertTrue(g.stash.isNotEmpty())
+        g.lead(g.party[5], g.party[1]); assertEquals(6, g.carry); assertEquals(6, g.inventory.count)   // Vera carries 5, and one for Jill along
+        assertSame(g.party[1], g.companion); g.lead(g.party[5]); assertNull(g.companion); assertEquals(5, g.inventory.count)
+        g.party[0].health = 10; g.party[5].health = 10; g.rest(); assertEquals(30, g.party[0].health); assertEquals(10, g.party[5].health)
         assertTrue((g.stash + g.inventory.slots.filterNotNull()).all { it.sprite != null })
         // the zone: wider for the quick, narrower against guns, narrowest for Enslave; children put up nothing
         val p = Player("t"); val bat = listOf(Survivor("a", true, Arms.BAT, 1)); val gun = listOf(Survivor("a", true, Arms.SHOTGUN, 1)); val kid = listOf(Survivor("k", false, Arms.FISTS, 1))
@@ -105,10 +109,28 @@ class LevelTest {
         val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.AGILITY)) {}
         assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, q, bat) > z); assertTrue(Nerve.zone(Nerve.Act.ENSLAVE, q, kid) <= Nerve.MAX); assertTrue(Nerve.zone(Nerve.Act.ENSLAVE, p, gun) >= Nerve.MIN)
         assertEquals(0f, Nerve.marker(0f)); assertEquals(1f, Nerve.marker(Nerve.SWEEP), 0.001f); assertEquals(0.5f, Nerve.marker(Nerve.SWEEP * 1.5f), 0.001f)
-        assertTrue(Nerve.hit(0.5f, 0.4f, 0.2f) && !Nerve.hit(0.7f, 0.4f, 0.2f)); assertTrue(Nerve.over(Nerve.SWEEP * Nerve.SWEEPS) && !Nerve.over(1f))
+        assertTrue(Nerve.hit(0.5f, 0.4f, 0.2f) && !Nerve.hit(0.7f, 0.4f, 0.2f)); assertTrue(Nerve.perfect(0.5f, 0.4f, 0.2f) && !Nerve.perfect(0.42f, 0.4f, 0.2f)); assertTrue(Nerve.over(Nerve.SWEEP * Nerve.SWEEPS) && !Nerve.over(1f))
         // the outcome can be decided from outside
         val bands = Bands(); val b = bands.family(3) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
         assertNull(bands.degrade(b, kotlin.random.Random(1), Inventory(), resist = true))
-        assertTrue(bands.exploit(b, kotlin.random.Random(1), Inventory(), p, resist = false) != null)
+        assertEquals(2, bands.exploit(b, kotlin.random.Random(1), Inventory(), p, resist = false, bonus = true)!!.given.size)
+        val c = bands.family(4) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
+        assertTrue(bands.capture(c, cowed = true)); assertNull(bands.revolt(always))
+    }
+
+    @Test fun somebodyAlongFightsToo() {
+        var won = 0; var hurt = 0; var helped = 0
+        for (seed in 0 until 200) {
+            val p = Player("t"); val a = Player("JILL", Growth.of("jill")); val inv = Inventory().apply { add(Items.knife); toggleEquip(0) }
+            val b = Battle(p, inv, listOf(Enemy(ZombieKind.WALKER, "m", "Walker"), Enemy(ZombieKind.WALKER, "n", "Walker")), Random(seed), ally = a)
+            val all = ArrayList(b.start()); var n = 0
+            while (b.state == BattleState.COMMAND && n++ < 60) all += b.attack(b.living[0])
+            if (b.state == BattleState.WON) won++
+            if (a.health < a.maxHealth) hurt++
+            if (all.any { it.actor == Battle.ALLY && it.type == BattleEvent.Type.HIT }) helped++
+            if (b.state == BattleState.WON && a.health > 0) assertEquals(b.xp / 2, a.xp)
+            assertTrue(all.all { it.allyHp in 0..a.maxHealth })
+        }
+        assertTrue(won > 180 && helped > 190 && hurt in 100..199, "$won $helped $hurt")
     }
 }

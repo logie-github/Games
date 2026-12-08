@@ -38,6 +38,9 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private val npcs by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
     private val looks = HashMap<Int, com.logie.brink.engine.Look>()
     private val playerModel = game.player.growth.id
+    private val ally = battle.ally
+    private var shownAlly = ally?.health ?: 0
+    private val allyFoot get() = width * 0.90f to fieldH * 0.66f
 
     private enum class Menu { COMMAND, TARGET, ITEM, NONE }
     private var menu = Menu.NONE
@@ -161,7 +164,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private fun nextEvent(now: Long) {
         val e = queue.removeFirstOrNull() ?: run { event = null; return }
         event = e; eventStart = now; message = e.text
-        goalPlayer = e.playerHp.toFloat()
+        goalPlayer = e.playerHp.toFloat(); shownAlly = e.allyHp
         for (i in goalEnemy.indices) goalEnemy[i] = e.enemyHp[i].toFloat()
         when (e.type) {
             BattleEvent.Type.HIT, BattleEvent.Type.CRIT -> popups.add(Popup(e.amount.toString(), e.target, now, if (e.type == BattleEvent.Type.CRIT) 0xFFFFE060.toInt() else Ui.FG))
@@ -282,6 +285,17 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             enemyRects[i].set(fx - 76f * sc, fy - 170f * sc, fx + 76f * sc, fy + 22f * sc)
             sprite.alpha = 255; flashWhite.alpha = 255
         }
+        // whoever came along stands behind and to the side
+        ally?.let { a ->
+            var (ax, ay) = allyFoot; val asc = scaleAt(ay) * 1.08f; var ap = sprite
+            if (ev != null) {
+                if (ev.actor == Battle.ALLY && ev.type in STRIKES) ax -= bump(now, 500L) * u * 5f
+                if (ev.target == Battle.ALLY && ev.type == BattleEvent.Type.HIT && now - eventStart in 120L..480L) { ax += sin((now - eventStart) * 0.09f) * u * 0.4f; ap = flashRed }
+            }
+            if (shownAlly <= 0) ap = flashRed
+            fill.color = 0x55000000; c.drawOval(ax - 40f * asc, ay - 6f * asc, ax + 40f * asc, ay + 8f * asc, fill)
+            drawSprite(c, humans, a.growth.id, 6, ax, ay, asc, ap, if (ev != null && ev.actor == Battle.ALLY && ev.type in STRIKES && now - eventStart < 560L) "attack" else null)
+        }
         // the player
         var (px, py) = playerFoot
         val sc = scaleAt(py) * 1.08f
@@ -311,7 +325,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         text.textAlign = Paint.Align.CENTER; text.textSize = u * 1.3f; text.typeface = Ui.typeBold
         for (p in popups) {
             val t = (now - p.start) / 900f
-            val (x, y) = if (p.enemy >= 0) enemyFoot(p.enemy).let { it.first to it.second - fieldH * 0.26f } else playerFoot.let { it.first to it.second - fieldH * 0.28f }
+            val (x, y) = if (p.enemy >= 0) enemyFoot(p.enemy).let { it.first to it.second - fieldH * 0.26f } else if (p.enemy == Battle.ALLY) allyFoot.let { it.first to it.second - fieldH * 0.28f } else playerFoot.let { it.first to it.second - fieldH * 0.28f }
             text.color = 0xFF000000.toInt(); c.drawText(p.text, x + 2f, y - t * u * 2.2f + 2f, text)
             text.color = p.color; text.alpha = (255 * (1f - t * t)).toInt(); c.drawText(p.text, x, y - t * u * 2.2f, text); text.alpha = 255
         }
@@ -402,6 +416,8 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         c.drawRect(bar.left, bar.top, bar.left + bar.width() * frac, bar.bottom, fill)
         text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF8FB87A.toInt()
         if (battle.guarding) c.drawText("Bracing", wp.left + pad, bar.bottom + u * 1.1f, text)
+        ally?.let { a -> text.textAlign = Paint.Align.RIGHT; text.color = if (shownAlly <= 0) 0xFFE05050.toInt() else 0xFF8C8A7C.toInt()
+            c.drawText(if (shownAlly <= 0) "${a.name} DOWN" else "${a.name} $shownAlly/${a.maxHealth}", wp.right - pad, bar.bottom + u * 1.1f, text); text.textAlign = Paint.Align.LEFT }
 
         // a pointer over the chosen zombie
         if (menu == Menu.TARGET && event == null) {
