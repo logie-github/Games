@@ -32,7 +32,8 @@ class Band(val id: Int, val members: List<Survivor>, val loot: MutableList<ItemT
 
     /** The adults as opponents; each return makes them a little tougher. */
     fun enemies(): List<Enemy> = adults.map {
-        Enemy(it.modelId, "survivor", Survivors.HP + 6 * returns, it.arms.atk, Survivors.SPEED, 0, human = true, lookSeed = it.lookSeed, verb = it.arms.verb)
+        Enemy(it.modelId, "survivor", Survivors.HP + 6 * returns, it.arms.atk, Survivors.SPEED, 0, human = true, lookSeed = it.lookSeed, verb = it.arms.verb,
+            xp = 4 + 2 * it.arms.ordinal + 3 * returns)
     }
     val armed: String get() = adults.maxByOrNull { it.arms.ordinal }?.arms?.label ?: Arms.FISTS.label
 }
@@ -62,6 +63,12 @@ object Survivors {
     /** The chance, on each return to the base, that a hostile band tries the door, or a friendly one left something. */
     const val RAID = 0.25f
     const val VISIT = 0.25f
+    /** The chance, on each later visit, that a house whose people are gone has been moved into by others. */
+    const val SETTLE = 0.15f
+
+    /** People from elsewhere who took over an emptied house: one or two adults, sometimes a child or two. */
+    fun newcomers(rnd: Random, ids: List<String>): List<Survivor> =
+        family(rnd, Household(1 + rnd.nextInt(2), rnd.nextInt(3)), 2f, 0f, 0f, ids).ifEmpty { family(rnd, Household(1, 0), 2f, 0f, 0f, ids) }
 
     private val bullets = ItemCatalog.get("hand_gun_bullets")!!
     private val shells = ItemCatalog.get("shotgun_shells")!!
@@ -115,6 +122,12 @@ class Bands {
     internal fun family(houseId: Int, roll: () -> Triple<List<Survivor>, List<ItemType>, Int>?): Band? {
         if (!home.containsKey(houseId)) home[houseId] = roll()?.let { (m, l, room) -> Band(nextId++, m, l.toMutableList()).also { it.houseId = houseId; it.roomId = room } }
         return home[houseId]
+    }
+
+    /** Forgets that [houseId]'s people are gone when [rnd] says others have moved in, so [family] rolls again. */
+    internal fun resettle(houseId: Int, rnd: Random): Boolean {
+        if (!home.containsKey(houseId) || home[houseId] != null || rnd.nextFloat() >= Survivors.SETTLE) return false
+        home.remove(houseId); return true
     }
 
     private fun leave(b: Band) { b.houseId?.let { home[it] = null }; b.houseId = null; b.roomId = null }

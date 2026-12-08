@@ -6,11 +6,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** What a zombie is like in a fight. */
-enum class ZombieKind(val label: String, val hp: Int, val atk: Int, val speed: Int, val defense: Int) {
+enum class ZombieKind(val label: String, val hp: Int, val atk: Int, val speed: Int, val defense: Int, val xp: Int) {
     // Health is set for a fight of three or four knife blows (10 to 15 each, less the defence).
-    WALKER("Walker", 40, 5, 5, 0),
-    RUNNER("Runner", 34, 6, 13, 0),
-    BRUTE("Brute", 38, 10, 3, 2),
+    WALKER("Walker", 40, 5, 5, 0, 10),
+    RUNNER("Runner", 34, 6, 13, 0, 14),
+    BRUTE("Brute", 38, 10, 3, 2, 20),
 }
 
 /**
@@ -35,9 +35,26 @@ object HouseZombies {
         if (n >= 3 && rnd.nextFloat() < 0.25f) picks[n - 1] = picks[0]
         return picks
     }
+
+    /** The chance, on each later visit, that a room cleared of zombies has been found by others. */
+    const val RETURN = 0.25f
+    /** Who wandered into a cleared room: the usual roll for its state, and one at least. */
+    fun newcomers(rnd: Random, state: RoomState, ids: List<String>): List<String> =
+        roll(rnd, state, ids).ifEmpty { if (ids.isEmpty()) emptyList() else listOf(ids[rnd.nextInt(ids.size)]) }
 }
 
 object Zombies {
+    /**
+     * A zombie of [kind] as an opponent. [wave] is how many times its room has been cleared and found again: each wave
+     * is a quarter tougher, hits one harder, and is worth half as much experience again.
+     */
+    fun enemy(kind: ZombieKind, modelId: String, wave: Int = 0): Enemy {
+        val w = wave.coerceIn(0, MAX_WAVE)
+        return Enemy(modelId, if (w == 0) kind.label else "Feral ${kind.label}", (kind.hp * (1f + 0.25f * w)).toInt(), kind.atk + w, kind.speed, kind.defense,
+            xp = (kind.xp * (1f + 0.5f * w)).toInt())
+    }
+    const val MAX_WAVE = 6
+
     /** The kind a baked zombie model stands for: the quick walkers are runners, one in six of the rest are brutes. */
     fun kindOf(model: ActorModel): ZombieKind = when {
         model.walkSeconds < 1.3f -> ZombieKind.RUNNER

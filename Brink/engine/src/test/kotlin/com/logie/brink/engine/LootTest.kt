@@ -72,7 +72,8 @@ class LootTest {
                 if (v.zombies.isNotEmpty()) {
                     val before = v.zombies.toList(); v.killed(before[0])
                     assertEquals(before.drop(1), v.zombies)
-                    val again = HouseVisit.of(n, h, dots, ids)!!; while (again.room.roomId != v.room.roomId) again.step(1)
+                    val never = object : Random() { override fun nextBits(bitCount: Int) = -1 ushr (32 - bitCount) }
+                    val again = HouseVisit.of(n, h, dots, ids, rnd = never)!!; while (again.room.roomId != v.room.roomId) again.step(1)
                     assertEquals(before.drop(1), again.zombies)
                     n.reroll(42L)
                     val fresh = HouseVisit.of(n, h, dots, ids)!!; while (fresh.room.roomId != v.room.roomId) fresh.step(1)

@@ -276,7 +276,9 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
     val zombies: List<String> get() = neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds) ?: emptyList()
 
     /** One zombie of the current room with model [id] has been put down. */
-    fun killed(id: String) { neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds)?.remove(id) }
+    fun killed(id: String) { neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds); neighborhood?.killed(house, room.roomId, id) }
+    /** How many times the current room has been cleared and found again by other zombies: they are tougher each time. */
+    val wave: Int get() = neighborhood?.wave(house, room.roomId) ?: 0
 
     /** What is still in [f], a searchable thing of the current room. */
     fun contents(f: Fixture): List<ItemType> =
@@ -333,10 +335,18 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
             if (out.isEmpty()) return null
             // The living keep to rooms the dead are not in: untouched ones first.
             val people = HashMap<Int, Band>()
+            // Rooms cleared on an earlier visit may have been found by other zombies since.
+            for (r in out) n.refill(house, r.roomId, r.art.condition, zombieIds, rnd)
             if (npcIds.isNotEmpty()) {
                 val free = out.filter { n.zombies(house, it.roomId, it.art.condition, zombieIds).isEmpty() }
                 fun share(c: RoomState) = out.count { it.art.condition == c } / out.size.toFloat()
+                // An emptied house may have new people in it: they come with what they carry, untouched.
+                val moved = n.bands.resettle(house.id, rnd)
                 val family = n.bands.family(house.id) {
+                    if (moved) {
+                        val members = Survivors.newcomers(rnd, npcIds); val at = free.randomOrNull(rnd)
+                        return@family if (members.isEmpty() || at == null) null else Triple(members, Survivors.loot(rnd, members.size, 1f, 0f, 0f), at.roomId)
+                    }
                     val r = Random(n.seed * 15_485_863L + house.id * 1_000_003L + 11)
                     val t = share(RoomState.TIDY); val ra = share(RoomState.RANSACKED); val b = share(RoomState.BLOODY)
                     val members = Survivors.family(r, plan.household, t, ra, b, npcIds)

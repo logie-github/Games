@@ -33,7 +33,7 @@ class BattleTest {
             while (b.state == BattleState.COMMAND && guard++ < 100) all += b.attack(b.living.first())
             assertTrue(b.state == BattleState.WON || b.state == BattleState.LOST, "seed $seed ended ${b.state}")
             for (e in all) {
-                assertTrue(e.playerHp in 0..Player.MAX_HEALTH && e.enemyHp.all { it >= 0 }, "seed $seed: $e")
+                assertTrue(e.playerHp in 0..p.maxHealth && e.enemyHp.all { it >= 0 }, "seed $seed: $e")
                 assertEquals(3, e.enemyHp.size)
             }
             if (b.state == BattleState.WON) assertTrue(b.enemies.none { it.alive } && p.health > 0 && all.last().type != BattleEvent.Type.LOST)

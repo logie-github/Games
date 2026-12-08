@@ -158,10 +158,30 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
             HouseZombies.roll(Random(seed * 104_729L + house.id * 1_000_003L + roomId * 977L), state, ids).toMutableList()
         }
 
+    /** How many times a room's zombies have been cleared and replaced, by "house/room". */
+    private val waves = HashMap<String, Int>()
+    fun wave(house: MapHouse, roomId: Int) = waves["${house.id}/$roomId"] ?: 0
+
+    /** A later visit: when the room's zombies have all been put down, others may have found their way in. They are
+     *  a wave tougher than the last lot. True when they have. */
+    fun refill(house: MapHouse, roomId: Int, state: RoomState, ids: List<String>, rnd: Random): Boolean {
+        val key = "${house.id}/$roomId"
+        val list = lurkers[key] ?: return false
+        if (list.isNotEmpty() || key !in cleared || rnd.nextFloat() >= HouseZombies.RETURN) return false
+        list.addAll(HouseZombies.newcomers(rnd, state, ids)); waves[key] = wave(house, roomId) + 1; cleared.remove(key)
+        return true
+    }
+    private val cleared = HashSet<String>()
+    /** One zombie of a room has been put down. */
+    fun killed(house: MapHouse, roomId: Int, id: String) {
+        val key = "${house.id}/$roomId"; val list = lurkers[key] ?: return
+        if (list.remove(id) && list.isEmpty()) cleared.add(key)
+    }
+
     /** The living: families at home and bands on the move. */
     val bands = Bands()
 
-    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bands.clear() }
+    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bands.clear(); waves.clear(); cleared.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
     fun houseAt(p: Vec2, margin: Float = 4f): MapHouse? = houses.filter { it.contains(p, margin) }.minByOrNull { hypot(it.cx - p.x, it.cy - p.y) }

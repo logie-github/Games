@@ -4,8 +4,10 @@ import kotlin.random.Random
 
 /** One opponent in a fight: a zombie, or a survivor ([human], drawn from the npcs set in the look of [lookSeed]). */
 class Enemy(val modelId: String, val name: String, val maxHp: Int, val atk: Int, val speed: Int, val defense: Int,
-            val human: Boolean = false, val lookSeed: Int = 0, val verb: String = "claws") {
-    constructor(kind: ZombieKind, modelId: String, name: String) : this(modelId, name, kind.hp, kind.atk, kind.speed, kind.defense)
+            val human: Boolean = false, val lookSeed: Int = 0, val verb: String = "claws",
+            /** Experience for putting it down. */
+            val xp: Int = 0) {
+    constructor(kind: ZombieKind, modelId: String, name: String) : this(modelId, name, kind.hp, kind.atk, kind.speed, kind.defense, xp = kind.xp)
     var hp = maxHp
     val alive get() = hp > 0
 }
@@ -51,7 +53,10 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     private val log = ArrayList<BattleEvent>()
 
     val living get() = enemies.indices.filter { enemies[it].alive }
-    val playerSpeed get() = PLAYER_SPEED
+    val playerSpeed get() = PLAYER_SPEED + player.dexterity
+    /** Experience the victory paid. */
+    var xp = 0
+        private set
     /** Heal items in the bag, by slot. */
     val usableItems get() = inventory.slots.indices.filter { inventory.slots[it]?.kind == ItemKind.HEAL }
     val weaponPower get() = inventory.equipped?.takeIf { it.kind == ItemKind.WEAPON }?.power ?: FISTS
@@ -82,7 +87,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         at = 0
     }
 
-    private fun speedOf(who: Int) = if (who < 0) PLAYER_SPEED else enemies[who].speed
+    private fun speedOf(who: Int) = if (who < 0) playerSpeed else enemies[who].speed
 
     /** Runs the turns until it is the player's go again, or the fight is over. */
     private fun advance() {
@@ -101,6 +106,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     private fun enemyAct(who: Int, e: Enemy) {
         if (rnd.nextFloat() < 0.12f) { event(BattleEvent.Type.MISS, who, -1, 0, "The ${e.name} lunges and misses."); return }
         var dmg = e.atk + rnd.nextInt(-1, 3)
+        dmg -= player.vitality
         if (guarding) dmg /= 2
         dmg = dmg.coerceAtLeast(1)
         player.health -= dmg
@@ -121,8 +127,8 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         val e = enemies[target]; guarding = false
         if (rnd.nextFloat() < 0.08f) event(BattleEvent.Type.MISS, -1, target, 0, "You swing and miss the ${e.name}.")
         else {
-            val crit = rnd.nextFloat() < 0.1f
-            var dmg = weaponPower + rnd.nextInt(0, weaponPower / 2 + 1) - e.defense
+            val crit = rnd.nextFloat() < player.critChance
+            var dmg = weaponPower + player.strength + rnd.nextInt(0, weaponPower / 2 + 1) - e.defense
             if (crit) dmg *= 2
             dmg = dmg.coerceAtLeast(1)
             e.hp = (e.hp - dmg).coerceAtLeast(0)
@@ -157,7 +163,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     fun run(): List<BattleEvent> {
         if (!ready()) return emptyList()
         guarding = false
-        val chance = (0.65f - 0.1f * living.count { enemies[it].speed > PLAYER_SPEED } - 0.05f * (living.size - 1)).coerceIn(0.15f, 0.8f)
+        val chance = (0.65f - 0.1f * living.count { enemies[it].speed > playerSpeed } - 0.05f * (living.size - 1)).coerceIn(0.15f, 0.8f)
         if (rnd.nextFloat() < chance) { state = BattleState.FLED; event(BattleEvent.Type.RAN, -1, -2, 0, "You break away.") ; return take() }
         event(BattleEvent.Type.RUN_FAILED, -1, -2, 0, "You can't get away!")
         return playerActed()
@@ -166,6 +172,13 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     private fun win() {
         state = BattleState.WON
         event(BattleEvent.Type.WON, -2, -2, 0, if (people) "They have had enough." else "The street is quiet again.")
+        // Experience: everything put down, and a sixth more for each opponent past the first, since a crowd is harder.
+        xp = (enemies.sumOf { it.xp } * (1f + CROWD * (enemies.size - 1))).toInt()
+        if (xp > 0) {
+            val ups = player.gain(xp)
+            event(BattleEvent.Type.FOUND, -2, -2, 0, "Gained $xp EXP.")
+            if (ups > 0) event(BattleEvent.Type.FOUND, -2, -2, 0, "Level ${player.level}! Max health ${player.maxHealth}.")
+        }
         if (spoils != null) loot.addAll(spoils)
         else for (e in enemies) if (rnd.nextFloat() < DROP_CHANCE) DROPS[rnd.nextInt(DROPS.size)].let { loot.add(it) }
         for (item in loot) {
@@ -177,6 +190,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     companion object {
         const val PLAYER_SPEED = 8
         const val FISTS = 3
+        const val CROWD = 1f / 6f
         const val DROP_CHANCE = 0.3f
         val DROPS = listOf(Items.bandage, Items.batteries, Items.painkillers)
     }

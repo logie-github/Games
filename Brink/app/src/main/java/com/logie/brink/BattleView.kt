@@ -394,14 +394,15 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val wp = windowRects[2]; window(c, wp)
         text.color = Color.WHITE; text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.95f
         c.drawText(game.player.name, wp.left + pad, wp.top + pad * 1.5f, text)
+        text.textAlign = Paint.Align.RIGHT; text.color = 0xFFC8D0FF.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.5f, text); text.textAlign = Paint.Align.LEFT
         text.textSize = u * 0.8f; text.color = 0xFFC8D0FF.toInt()
         c.drawText("HP", wp.left + pad, wp.top + pad * 2.9f, text)
         text.textAlign = Paint.Align.RIGHT; text.color = Color.WHITE
-        val hp = shownPlayer.toInt().coerceIn(0, Player.MAX_HEALTH)
-        c.drawText("$hp / ${Player.MAX_HEALTH}", wp.right - pad, wp.top + pad * 2.9f, text)
+        val hp = shownPlayer.toInt().coerceIn(0, game.player.maxHealth)
+        c.drawText("$hp / ${game.player.maxHealth}", wp.right - pad, wp.top + pad * 2.9f, text)
         val bar = RectF(wp.left + pad, wp.top + pad * 3.4f, wp.right - pad, wp.top + pad * 3.4f + u * 0.5f)
         fill.color = 0xFF10143C.toInt(); c.drawRect(bar, fill)
-        val frac = (shownPlayer / Player.MAX_HEALTH).coerceIn(0f, 1f)
+        val frac = (shownPlayer / game.player.maxHealth).coerceIn(0f, 1f)
         fill.color = if (frac > 0.5f) 0xFF60E070.toInt() else if (frac > 0.25f) 0xFFE8C040.toInt() else 0xFFE05050.toInt()
         c.drawRect(bar.left, bar.top, bar.left + bar.width() * frac, bar.bottom, fill)
         text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF9CE0FF.toInt()

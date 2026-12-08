@@ -261,6 +261,24 @@ hostile band has a 25% chance of forcing the door (lose or run and they take up 
 or the item in hand); otherwise a friendly band has a 25% chance of having left something. All of it lasts until a new
 game, in memory like the stashes.
 
+### Levels
+
+Each playable character has a `Growth` (after Final Fantasy VII: one shape of curve, each character at their own
+rate, and their own gains per level). Experience in all for level L is `rate * (6(L-1)^2 + 10(L-1))`: 16 for level 2
+and 2356 for level 20, the top, at Leon's rate of 1. A level adds health (5 to 8), strength (added to each blow),
+vitality (taken off each blow received), dexterity (turn order and running) and luck (critical chance). Only Leon is
+played for now; the other five of the humans set have their curves ready.
+
+Experience comes from winning fights (`Battle.xp`): Walker 10, Runner 14, Brute 20, plus a sixth for each opponent
+past the first. Survivors pay less (4, plus 2 per weapon step and 3 per return): they are met for what they carry.
+
+### Houses fill again
+
+On each later visit a room whose zombies were all put down has a 25% chance of having been found by others
+(`Neighborhood.refill`). Each such wave is a quarter tougher, hits one harder and pays half as much experience again
+("Feral", up to six waves). A house whose people were beaten or have left has a 15% chance per visit of new people
+having moved in (`Bands.resettle`), with a fresh load of things.
+
 ### Part-built characters (new zombies, NPCs)
 
 `tools/bake_parts.py` bakes static OBJ characters that are made of rigid body parts and have no skeleton or part

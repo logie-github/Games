@@ -274,7 +274,9 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
     private fun drawPlayer(c: Canvas) {
         panel(c, rPlayer)
         bold.textSize = 34f; bold.color = FG; bold.textAlign = Paint.Align.CENTER
-        c.drawText(game.player.name, rPlayer.centerX(), rPlayer.top + 56f, bold)
+        c.drawText(game.player.name, rPlayer.centerX(), rPlayer.top + 50f, bold)
+        bold.textSize = 20f; bold.color = DIM
+        c.drawText(game.player.let { if (it.toNext == 0) "LV ${it.level}  MAX" else "LV ${it.level}  NEXT ${it.toNext}" }, rPlayer.centerX(), rPlayer.top + 74f, bold)
         // Placeholder portrait: head and shoulders.
         val cx = rPlayer.centerX(); val top = rPlayer.top + 78f
         fill.color = PANEL_HI; c.drawRect(rPlayer.left + 22f, top, rPlayer.right - 22f, rPlayer.bottom - 22f, fill)

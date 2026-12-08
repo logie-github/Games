@@ -10,7 +10,6 @@ import android.widget.FrameLayout
 import com.logie.brink.engine.Battle
 import com.logie.brink.engine.BattleState
 import com.logie.brink.engine.Band
-import com.logie.brink.engine.Enemy
 import com.logie.brink.engine.ItemType
 import com.logie.brink.engine.Mood
 import com.logie.brink.engine.Zombies
@@ -94,7 +93,7 @@ class MainActivity : Activity() {
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             val kind = Zombies.kindOf(zombieModels.first { it.id == id })
-            val fight = BattleView(this, game, Battle(game.player, game.inventory, listOf(Enemy(kind, id, kind.label)))) { result ->
+            val fight = BattleView(this, game, Battle(game.player, game.inventory, listOf(Zombies.enemy(kind, id, visit.wave)))) { result ->
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
                 else {
                     if (result == BattleState.WON) { visit.killed(id); houseRooms.removeZombie(id) }
