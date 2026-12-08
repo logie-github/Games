@@ -19,8 +19,8 @@ for path in sorted(glob.glob(os.path.join(OUT, "c_zombi_*.png"))):
     for h in range(8):
         f = src.crop((STRIDE * bz.FW, h * bz.FH, (STRIDE + 1) * bz.FW, (h + 1) * bz.FH))
         k = LEAN * math.sin(math.radians(h * 45))            # row 2 walks frame-right, row 6 frame-left
-        # output (x, y) samples input (x - k * (AY - y), y): the feet stay put, the head goes forward
-        f = f.transform(f.size, Image.AFFINE, (1, k, -k * bz.AY, 0, 1, 0), Image.NEAREST)
+        # output (x, y) samples input (x - k * (AY / 2 - y), y): the head goes forward and the feet back about the waist, which keeps the figure inside its frame
+        f = f.transform(f.size, Image.AFFINE, (1, k, -k * bz.AY * 0.5, 0, 1, 0), Image.NEAREST)
         out.paste(f, (0, h * bz.FH))
     out.quantize(colors=96, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(path[:-4].rsplit("_", 1)[0] + "_pose_" + path[:-4].rsplit("_", 1)[1] + ".png", optimize=True)
 print("leaned")
