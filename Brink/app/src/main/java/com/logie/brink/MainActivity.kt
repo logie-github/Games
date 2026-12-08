@@ -138,11 +138,11 @@ class MainActivity : Activity() {
                     }
                     busy = view; show(view)
                 }
-                /** Which of the adults a hostile choice is aimed at: asked when there is more than one. */
-                fun aim(what: String, then: (List<com.logie.brink.engine.Survivor>) -> Unit) {
-                    val adults = band.adults
+                /** Whom a hostile choice is aimed at, asked when there is more than one: the adults, and for Degrade the children too. */
+                fun aim(what: String, kids: Boolean = false, then: (List<com.logie.brink.engine.Survivor>) -> Unit) {
+                    val adults = if (kids) band.adults + band.kids else band.adults
                     if (adults.size < 2) { then(adults); return }
-                    ask(layer, "$what whom?", listOf(who, band.summary + "."), listOf("All of them") + adults.mapIndexed { i, m -> "Adult ${i + 1}, with ${m.arms.label}" }, face) { pick ->
+                    ask(layer, "$what whom?", listOf(who, band.summary + "."), listOf("All of them") + adults.map { m -> if (m.adult) "Adult ${band.adults.indexOf(m) + 1}, with ${m.arms.label}" else "Child ${band.kids.indexOf(m) + 1}" }, face) { pick ->
                         then(if (pick == 0) adults else listOf(adults[pick - 1]))
                     }
                 }
@@ -152,7 +152,7 @@ class MainActivity : Activity() {
                         1 -> aim("Exploit") { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
                             else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "You take: ", "They had nothing to take."), "They are gone.") { back(0.5f) } } }
-                        2 -> aim("Degrade") { t -> val p = bands.degrade(band, rnd, game.inventory, t)
+                        2 -> aim("Degrade", kids = true) { t -> val p = bands.degrade(band, rnd, game.inventory, t)
                             if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
                             else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }
                         else -> aim("Enslave") { fight(it, captured = true) }

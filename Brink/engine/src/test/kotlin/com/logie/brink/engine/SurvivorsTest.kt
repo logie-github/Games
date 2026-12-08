@@ -138,19 +138,22 @@ class SurvivorsTest {
     @Test fun hostileChoices() {
         var fights = 0
         for (s in 0 until 1000) {
-            val bands = Bands(); val b = band(bands, 1); val bag = Inventory(); val p = Player("t"); p.health = 20
+            val bands = Bands(); val b = band(bands, 1); val bag = Inventory(); val p = Player("t"); p.health = 20; b.sour(90)
             val got = bands.exploit(b, Random(s), bag, p)
             if (got == null) { fights++; assertEquals(Mood.HOSTILE, b.mood); assertEquals(20, p.health); continue }
-            assertEquals(3, got.given.size); assertEquals(70, p.health); assertTrue(b.adults.all { it.disposition == -75 } && b.kids.all { it.disposition == 0 }); assertTrue(b in bands.roaming)
+            assertEquals(3, got.given.size); assertEquals(70, p.health); assertTrue(b.adults.all { it.disposition == 15 } && b.kids.all { it.disposition == 90 }); assertTrue(b in bands.roaming)
         }
         assertTrue(fights in 200..300, "fights $fights")
-        val bands = Bands(); val b = band(bands, 1); val hp = b.enemies()[0].maxHp
+        val bands = Bands(); val b = band(bands, 1); val hp = b.enemies()[0].maxHp; b.sour(60)
+        // a child can be the one insulted: it costs their good opinion and nothing else
+        run { val k = band(Bands(), 1); k.sour(60); var i = 0; while (Bands().degrade(k, Random(i), Inventory(), k.kids) == null) i++
+            assertEquals(20, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 60 && it.broken == 0 }); assertEquals(2, k.enemies().size) }
         // one of the two adults is picked out
         val one = listOf(b.adults[0])
         var s = 0; while (bands.degrade(b, Random(s), Inventory(), one) == null) s++
-        assertEquals(1, b.adults[0].broken); assertEquals(0, b.adults[1].broken); assertEquals(-40, b.adults[0].disposition); assertEquals(0, b.adults[1].disposition)
+        assertEquals(1, b.adults[0].broken); assertEquals(0, b.adults[1].broken); assertEquals(20, b.adults[0].disposition); assertEquals(60, b.adults[1].disposition)
         assertTrue(b.enemies(one)[0].maxHp < hp || b.returns > 0); assertEquals(1, b.enemies(one).size)
-        assertTrue(!bands.capture(b, one)); assertEquals(1, b.adults.size); assertEquals(1, bands.captives.size); assertEquals(-100, bands.captives[0].disposition)
+        assertTrue(!bands.capture(b, one)); assertEquals(1, b.adults.size); assertEquals(1, bands.captives.size); assertEquals(0, bands.captives[0].disposition)
         assertTrue(bands.felled(b, b.adults)); assertTrue(b !in bands.roaming)
         assertTrue((0 until 50).any { bands.produce(Random(it), Inventory()) != null })
         val rebel = (0 until 200).firstNotNullOf { bands.revolt(Random(it)) }
@@ -162,7 +165,7 @@ class SurvivorsTest {
 
     @Test fun friendlyChoices() {
         val bands = Bands(); val b = band(bands, 1)
-        assertTrue(!bands.recruit(b))
+        assertTrue(!bands.recruit(b)); b.sour(-500); assertEquals(0, b.disposition); b.sour(500); assertEquals(100, b.disposition); b.sour(-100)
         bands.talk(b, Random(1)); assertEquals(25, b.disposition)
         var gave = 0; var got = 0
         for (s in 0 until 400) {

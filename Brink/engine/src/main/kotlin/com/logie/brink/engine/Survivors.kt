@@ -19,9 +19,9 @@ enum class Mood { WARY, FRIENDLY, HOSTILE }
 /** One living person met in the houses: a baked figure from the npcs set in a look rolled from [lookSeed]. Children
  *  stay out of fights. */
 class Survivor(val modelId: String, val adult: Boolean, var arms: Arms, val lookSeed: Int) {
-    /** How this person stands towards the player, -100 to 100. Kept per person; little reads it yet. */
+    /** What this person thinks of the player, 0 (a stranger, or worse) to 100. Kept per person. */
     var disposition = 0
-        set(v) { field = v.coerceIn(-100, 100) }
+        set(v) { field = v.coerceIn(0, 100) }
     /** How often their nerve has been broken: each time they are weaker in a fight. */
     var broken = 0
 }
@@ -248,8 +248,8 @@ class Bands {
     }
 
     /**
-     * Hostile: Degrade, of [who] among the adults. Their nerve is broken with threats. Three times in ten they snap and
-     * fight (null). Otherwise each of them is weaker in any fight from now on and thinks 40 worse of the player, the
+     * Hostile: Degrade, of [who]: any of the family, children included. They are insulted and threatened. Three times in ten they snap and
+     * fight (null). Otherwise each of them thinks 40 worse of the player (and any adult is weaker in a fight from now on), the
      * band drops one thing as it runs, and is on the road; one in five comes back armed.
      */
     fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults): Parting? {

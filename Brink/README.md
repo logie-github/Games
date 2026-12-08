@@ -281,15 +281,15 @@ past the first. Survivors pay less (4, plus 2 per weapon step and 3 per return):
 
 ### Meeting survivors
 
-A band is a family (`Band.surname`, adults and children; each `Survivor` has a `disposition`, -100 to 100, towards the
-player, which little reads yet). Meeting one opens a `StanceView`: HOSTILE on the left, FRIENDLY on the right, and
+A band is a family (`Band.surname`, adults and children; each `Survivor` has a `disposition`, 0 to 100, towards the
+player). Meeting one opens a `StanceView`: HOSTILE on the left, FRIENDLY on the right, and
 below them the speaker's talking head (their standing frame facing the lens, cut to head and shoulders, bobbing) with
 a line from `Dialogue` that fits the family (no talk of children when none are there, no "we" from someone alone).
 When they walked up to the player (`Band.approaches`) there is a 3 second countdown in the middle; when it runs out
 the choice is theirs (people with a grudge attack, the rest slip out). The choice opens a menu (`Bands`):
 
-With more than one adult, a hostile choice first asks whom it is aimed at: all of them, or one adult. Children are
-never the target.
+With more than one person to pick from, a hostile choice first asks whom it is aimed at: all of them, or one. Attack,
+Exploit and Enslave pick among the adults; Degrade (insults and threats) can be aimed at a child as well.
 
 - **Hostile / Attack**: the fight with those picked; winning pays their share of what the band carried. All beaten,
   the band is not met again; otherwise the rest stay and hold it against the player.
@@ -297,7 +297,7 @@ never the target.
   half of full health comes back, their disposition -75, and the band takes to the road (35% to come back armed).
 - **Hostile / Degrade**: their nerve is broken. 30% they snap and fight. Otherwise those picked are weaker in every
   later fight (-8 health, -1 damage each time), their disposition -40, the band drops one thing and runs.
-- **Hostile / Enslave**: the fight first; won, those fought are taken to the base (disposition -100; the whole family
+- **Hostile / Enslave**: the fight first; won, those fought are taken to the base (disposition to 0; the whole family
   when all its adults were fought). Each return to the base, each captive band has a 50% chance of having made an item
   and a 15% chance of revolting.
 - **Friendly / Talk**: disposition +25; the unsure come round half the time.
