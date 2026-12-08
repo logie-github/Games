@@ -201,10 +201,22 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val i = feeds.indexOfFirst { it.cam.id == id }   // -1 for a room with no shot
         if (i != current) { current = i; staticUntil = 0L }
         if (explore) {
+            onArrive = null
             // the player comes in at the room's door
             puppet?.let { sim.actors.remove(it) }
             puppet = if (i < 0) null else world.area(feeds[i].cam.area).exits["door"]?.let { sim.spawnAt(feeds[i].cam.area, it, autonomous = false) }
         }
+    }
+
+    private var onArrive: (() -> Unit)? = null
+
+    /** Walks the player's figure to [target] on the current room's floor, then calls [arrived] (at once when already
+     *  there or when there is no way). A tap on the floor or a change of room before then cancels it. */
+    fun walkTo(target: Vec2, arrived: () -> Unit) {
+        val p = puppet
+        if (p == null) { arrived(); return }
+        val t = p.area.nav.snap(target)
+        if (hypot(p.pos.x - t.x, p.pos.y - t.y) < 0.3f || !sim.walkTo(p, t)) { onArrive = null; arrived() } else onArrive = arrived
     }
 
     /** Sends the figure the player steers to the ground under a screen point, putting one there if there is none. */
@@ -213,6 +225,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val n = unlens(x, y)
         val px = Vec2((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height)
         if (floorOnly && !cam.sees(px, 60f)) return
+        onArrive = null
         val target = world.area(cam.area).nav.snap(cam.toArea(px))
         val p = puppet
         if (p == null || p.area.id != cam.area) {
@@ -279,6 +292,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         lastFrame = now
         if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
         while (behind > 0f) { val dt = min(0.1f, behind); sim.update(dt); behind -= dt }
+        if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
 
         canvas.drawColor(0xFF0B0A10.toInt())
         if (current < 0) { if (showLayers) drawTimeButtons(canvas); postInvalidateOnAnimation(); return }   // a room with no shot

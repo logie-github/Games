@@ -33,7 +33,7 @@ SETS = {
         "andy": dict(fixed=True, obj=P + "Andy_Holland/AndyHolland.obj", m=1.62), "ark": dict(obj=P + "Ark_Thompson/ArkThompson.obj"),
         "aya": dict(obj=P + "Aya_Brea_Jacket/aya_jacket.obj", m=1.68), "cheryl": dict(bare=True, one=True, obj=P + "Cheryl_Mason/Cheryl.obj", m=1.2, skirt=True),
         "cop": dict(obj=P + "Cop/cop.obj"), "eve": dict(fixed=True, one=True, obj=P + "Eve/eve.obj", m=1.4, skirt=True),
-        "harry": dict(obj=P + "Harry_Mason/Harry Mason/Harry.obj"), "jodie": dict(bare=True, obj=P + "Jodie_Bouquet/Jodie.obj", m=1.68, skirt=True),
+        "harry": dict(obj=P + "Harry_Mason/Harry Mason/Harry.obj"), "jodie": dict(fixed=True, obj=P + "Jodie_Bouquet/Jodie.obj", m=1.68, skirt=True),
         "lily": dict(obj=P + "Lily_Klein/LilyKlein.obj", m=1.4), "lott": dict(obj=P + "Lott_Klein/LottKlein.obj", m=1.52),
         "kaufmann": dict(obj=P + "Michael_Kaufmann/Kaufmann.obj"),
     }),

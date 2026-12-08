@@ -17,11 +17,13 @@ import kotlin.math.min
 /**
  * The menu over a room of a house being explored (a [FeedView] of assets/house_rooms underneath, which
  * [onRoomChanged] points at the room's view): the house and room names, a dot on each thing that can be searched,
- * arrows on the left and right edges to the house's other rooms, and Leave in the bottom-left. Touches that hit
+ * (tapping one walks the player to it first, then opens it), arrows on the left and right edges to the house's other rooms, and Leave in the bottom-left. Touches that hit
  * no button fall through to the room, where a tap on the floor walks the player there.
  */
 class HouseView(context: Context, private val visit: HouseVisit, private val onRoomChanged: (artId: String) -> Unit,
-                private val onLeave: () -> Unit) : View(context) {
+                private val walkTo: (Fixture, () -> Unit) -> Unit, private val onLeave: () -> Unit) : View(context) {
+    /** The dot the player is walking to; its panel opens on arrival. */
+    private var heading: Fixture? = null
     private class Dot(val fixture: Fixture, val cx: Float, val cy: Float, val hit: RectF)
     private val dots = ArrayList<Dot>()
     private val prevRect = RectF()
@@ -56,7 +58,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
         // The room's picture is 4:3, fitted to the screen the way FeedView draws it.
         val s = min(width / PLATE_W, height / PLATE_H)
         val left = (width - PLATE_W * s) / 2f; val top = (height - PLATE_H * s) / 2f
-        dots.clear(); shown = null; message = null
+        dots.clear(); shown = null; message = null; heading = null
         for (f in visit.room.fixtures) {
             val cx = left + f.x * PLATE_W * s; val cy = top + f.y * PLATE_H * s; val r = u * 1.0f
             dots.add(Dot(f, cx, cy, RectF(cx - r, cy - r, cx + r, cy + r)))
@@ -90,7 +92,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
                     ?: nextRect.takeIf { many && it.contains(e.x, e.y) }
                     ?: leaveRect.takeIf { it.contains(e.x, e.y) }
                 invalidate()
-                if (pressed == null) return false      // the floor belongs to the room underneath
+                if (pressed == null) { heading = null; return false }      // the floor belongs to the room underneath
             }
             MotionEvent.ACTION_CANCEL -> { pressed = null; invalidate() }
             MotionEvent.ACTION_UP -> {
@@ -104,7 +106,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
                 }
                 val dot = dots.firstOrNull { it.hit === p }
                 when {
-                    dot != null -> openPanel(dot.fixture)
+                    dot != null -> { val f = dot.fixture; heading = f; invalidate(); walkTo(f) { if (heading === f) { heading = null; openPanel(f) } } }
                     p === prevRect -> { visit.step(-1); layout() }
                     p === nextRect -> { visit.step(1); layout() }
                     p === leaveRect -> onLeave()
@@ -117,7 +119,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
     override fun onDraw(canvas: Canvas) {
         text.textAlign = Paint.Align.LEFT; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
         text.color = DIM; text.textSize = u * 0.8f
-        canvas.drawText("HOUSE ${visit.house.number}", u * 1f, u * 1.6f, text)
+        canvas.drawText("HOUSE ${visit.house.number}   ${visit.summary}".uppercase(), u * 1f, u * 1.6f, text)
         text.color = FG; text.textSize = u * 1.7f
         canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text)
         text.clearShadowLayer()
@@ -131,7 +133,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
         }
 
         for (d in dots) {
-            val down = pressed === d.hit; val r = u * 0.55f
+            val down = pressed === d.hit || heading === d.fixture; val r = u * 0.55f
             fill.color = if (down) PANEL_DOWN else PANEL; canvas.drawCircle(d.cx, d.cy, r, fill)
             stroke.color = if (down) FG else EDGE_COLOR; canvas.drawCircle(d.cx, d.cy, r, stroke)
             fill.color = FG; canvas.drawCircle(d.cx, d.cy, u * 0.16f, fill)

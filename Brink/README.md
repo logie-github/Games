@@ -213,6 +213,18 @@ same roster, so the zombies you see on the cameras are the ones you can meet. A 
 stats (`Zombies.kindOf`: the quick walkers are Runners, one in six of the rest Brutes, the others Walkers).
 Which houses hold zombies is rerolled every roster period (`Neighborhood.zombiesIn`).
 
+### Exploring a house
+
+Arriving at a house opens its rooms that have art, one at a time (`HouseVisit`): living rooms (family rooms
+wear the same 24 looks), bathrooms and ensuites, and kids' bedrooms. Which rooms a house has comes from its
+plan, which follows from the size of its footprint; a house has kids' rooms exactly when kids lived there
+(`Plan.household`), and the header shows the plan and household ("3 bed, 2 bath - 2 adults, 1 kid"). Living
+rooms have no ransacked or bloody looks yet, so they wear tidy ones in every state.
+
+Each dot in `dots.json` carries `stand`, the floor spot to use it from (the open floor cell that looks nearest
+to the dot in the picture, worked out by `build_house_rooms.py`). Tapping a dot walks the player there
+(`FeedView.walkTo`) and opens its panel on arrival; tapping the floor meanwhile cancels it.
+
 ### Part-built characters (new zombies, NPCs)
 
 `tools/bake_parts.py` bakes static OBJ characters that are made of rigid body parts and have no skeleton or part
@@ -232,7 +244,7 @@ skin, green top, blue bottom). `npcs.json` lists the skin tones (`white`, `brown
 bottom colours by name, and each model's average brightness of those three parts. `ZombieSprites.atlas(model,
 pitch, Look(skin, top, bottom))` recolours on load: a pixel becomes the new colour times its own brightness over
 its part's average, so folds and shading stay. Skin is found from the face's colour; the garment split is by
-body part (a dress is one garment). Cain, Andy and Eve keep their one look (`fixed`), because their textures
+body part (a dress is one garment). Cain, Andy, Eve and Jodie keep their one look (`fixed`), because their textures
 do not separate cleanly. `python3 tools/bake_parts.py npcs ROOT --looks OUT.png` draws a sheet of looks.
 
 Fight poses: `POSE_SPECS` in `bake_humans.py` has two standing presets, `attack` (a step and a straight arm) and

@@ -81,7 +81,8 @@ class MainActivity : Activity() {
         val layer = FrameLayout(this)
         (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
         layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
-        layer.addView(HouseView(this, visit, onRoomChanged = { houseRooms.select(it) }) { busy = null; show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        layer.addView(HouseView(this, visit, onRoomChanged = { houseRooms.select(it) },
+            walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { busy = null; show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
         busy = layer; show(layer)
     }
 

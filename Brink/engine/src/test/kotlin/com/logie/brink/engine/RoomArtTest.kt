@@ -64,6 +64,8 @@ class RoomArtTest {
             val far = area.nav.randomPoint(java.util.Random(a.id.hashCode().toLong()))
             assertTrue(area.nav.path(door, far) != null, "${a.id} path")
             for (f in dots.getValue(a.id)) { assertTrue(f.x in 0.02f..0.98f && f.y in 0.02f..0.98f, "${a.id} ${f.id}"); total++ }
+            // each dot has a spot on the floor to use it from, which the door can reach
+            for (f in dots.getValue(a.id)) { val st = f.stand!!; assertTrue(area.nav.isOpen(st), "${a.id} ${f.id} stand"); assertTrue(area.nav.path(door, st) != null, "${a.id} ${f.id} reach") }
             assertEquals(dots.getValue(a.id).size, dots.getValue(a.id).map { it.id }.toSet().size)
         }
         assertTrue(total >= 50)
@@ -72,15 +74,22 @@ class RoomArtTest {
     @Test fun housesWithKidsRoomsCanBeVisited() {
         val dots = HouseVisit.parseDots(File("../app/src/main/assets/house_rooms/dots.json").readText())
         val n = Neighborhood.parse(File("../app/src/main/assets/map/houses.json").readText(), null, 42L)
-        var visits = 0; val states = HashSet<RoomState>()
+        var visits = 0; var withKids = 0; val states = HashSet<RoomState>()
         for (h in n.houses) {
             val v = HouseVisit.of(n, h, dots) ?: continue
             visits++
             assertEquals(v.rooms.map { it.art.id }, HouseVisit.of(n, h, dots)!!.rooms.map { it.art.id })
             v.rooms.forEach { states += it.art.condition }
             val first = v.room; repeat(v.rooms.size) { v.step(1) }; assertTrue(first === v.room)
+            // every house has a living room to walk into; kids' rooms are there exactly when kids lived there
+            val kinds = v.rooms.map { v.plan.room(it.roomId).kind }
+            assertTrue(RoomKind.LIVING in kinds, "house ${h.id} living room")
+            assertEquals(v.plan.household.kids > 0, RoomKind.KIDS in kinds)
+            assertTrue(if (v.plan.household.kids > 0) "kid" in v.summary && "no kids" !in v.summary else "no kids" in v.summary)
+            withKids += if (v.plan.household.kids > 0) 1 else 0
         }
         assertTrue(visits > 3)
+        assertTrue(withKids in 1 until visits, "some houses have kids, some do not")
         assertEquals(RoomState.values().toSet(), states)
     }
 }

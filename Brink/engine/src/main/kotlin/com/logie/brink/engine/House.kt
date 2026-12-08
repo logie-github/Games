@@ -9,7 +9,9 @@ class Exit(val side: Side, val to: Room)
 /** Something in a room the player can use: a dot on the room's shot at ([x], [y]) (fractions of the picture's
  *  width and height) that opens a panel titled [name] with a [note] and [actions]. The actions are placeholders
  *  for now: each is a button label and the line shown when it is pressed. */
-class Fixture(val id: String, val name: String, val x: Float, val y: Float, val note: String, val actions: List<Pair<String, String>>)
+class Fixture(val id: String, val name: String, val x: Float, val y: Float, val note: String, val actions: List<Pair<String, String>>,
+              /** Where on the room's floor (its walk area's coordinates) somebody stands to use it, when the room can be walked. */
+              val stand: Vec2? = null)
 
 /** A room of the base. [exits] are its doorways, each side listed top to bottom (or left to right);
  *  [doors] is the same as plain rooms. */

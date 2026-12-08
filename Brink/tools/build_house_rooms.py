@@ -92,7 +92,7 @@ def build(refit=False):
     for r in ROOMS:
         L = lenses[r["id"]] = Lens(fit[r["id"]])
         walk = [[list(p) for p in poly] for poly in r["walk"]]; holes = [[list(p) for p in poly] for poly in r["holes"]]
-        cams.append(dict(id=r["id"], name="BATHROOM" if r["id"].startswith("bath_") else "KIDS' BEDROOM", image=r["id"] + ".webp", width=L.w, height=L.ht, area=r["id"],
+        cams.append(dict(id=r["id"], name="BATHROOM" if r["id"].startswith("bath_") else "LIVING ROOM" if r["id"].startswith("living_") else "KIDS' BEDROOM", image=r["id"] + ".webp", width=L.w, height=L.ht, area=r["id"],
                          ground=[float(v) for v in L.G.ravel()], proj=[float(v) for v in L.P.ravel()], eye=[0.0, 0.0, L.h], lean=1.0,
                          horizon=L.horizon, r=1.75 / L.h, nadir=None, sprites="mid", depthStretch=2.0, trueHeading=True,
                          walk=walk, holes=holes, occluders=[]))
@@ -108,7 +108,10 @@ def build(refit=False):
         c = np.c_[x0 + (ii + .5) * CELL, y0 + (jj + .5) * CELL]; e = c[np.argmin(((c - e) ** 2).sum(1))]
         areas.append(dict(id=r["id"], metric=True, cell=CELL, x0=float(x0), y0=float(y0), cols=int(cols), rows=int(rows), runs=rle(m),
                           exits=dict(door=[float(e[0]), float(e[1])]), seats=[]))
-        dots[r["id"]] = [dict(id=i, name=n, x=round(x / L.w, 4), y=round(y / L.ht, 4)) for i, n, x, y in r["dots"]]
+        # each dot also gets the floor spot to use it from: the open cell that looks nearest to it in the picture
+        px = np.array([L.pixel(tuple(p)) for p in c])
+        def stand(x, y): k = int(np.argmin(((px - [x, y]) ** 2).sum(1))); return [round(float(c[k][0]), 3), round(float(c[k][1]), 3)]
+        dots[r["id"]] = [dict(id=i, name=n, x=round(x / L.w, 4), y=round(y / L.ht, 4), stand=stand(x, y)) for i, n, x, y in r["dots"]]
     with open(os.path.join(OUT, "world.json"), "w") as f:
         json.dump(dict(cameras=cams, areas=areas, links=[], spawns=[r["id"] + ".door" for r in ROOMS], pitches=PITCHES), f, separators=(",", ":"))
     with open(os.path.join(OUT, "dots.json"), "w") as f: json.dump(dots, f, separators=(",", ":"))

@@ -100,14 +100,38 @@ object RoomArtCatalog {
         RoomArt("bath_bloody_curtain", "Bloody: torn shower curtain", RoomKind.BATH, RoomState.BLOODY),
         RoomArt("bath_bloody_footprints", "Bloody: boot prints from the shower", RoomKind.BATH, RoomState.BLOODY),
         RoomArt("bath_bloody_firstaid", "Bloody: first aid kit on the floor", RoomKind.BATH, RoomState.BLOODY),
+        RoomArt("living_blue_wall", "Blue walls and braided rug", RoomKind.LIVING),
+        RoomArt("living_basement_panel", "Wood panelling and recliner", RoomKind.LIVING),
+        RoomArt("living_patio_door", "Patio door and braided rug", RoomKind.LIVING),
+        RoomArt("living_sunken_fireplace", "Sunken room with fireplace", RoomKind.LIVING),
+        RoomArt("living_open_kitchen", "Open to the kitchen", RoomKind.LIVING),
+        RoomArt("living_rocking_chair", "Rocking chair and plaid sofa", RoomKind.LIVING),
+        RoomArt("living_corner_fireplace", "Corner fireplace", RoomKind.LIVING),
+        RoomArt("living_blinds_entry", "Front door and blinds", RoomKind.LIVING),
+        RoomArt("living_piano", "Upright piano", RoomKind.LIVING),
+        RoomArt("living_stair_entry", "Stairs and front door", RoomKind.LIVING),
+        RoomArt("living_under_stairs", "Den under the stairs", RoomKind.LIVING),
+        RoomArt("living_puzzle_table", "Card table and futon", RoomKind.LIVING),
+        RoomArt("living_drop_ceiling", "Basement with drop ceiling", RoomKind.LIVING),
+        RoomArt("living_desk_alcove", "Writing desk alcove", RoomKind.LIVING),
+        RoomArt("living_brick_hearth", "Brick hearth", RoomKind.LIVING),
+        RoomArt("living_bay_window", "Bay window", RoomKind.LIVING),
+        RoomArt("living_stereo", "Stereo and records", RoomKind.LIVING),
+        RoomArt("living_two_doorways", "Two doorways", RoomKind.LIVING),
+        RoomArt("living_pass_through", "Kitchen pass-through", RoomKind.LIVING),
+        RoomArt("living_front_door", "Front door and bench", RoomKind.LIVING),
+        RoomArt("living_basement_post", "Basement with post", RoomKind.LIVING),
+        RoomArt("living_radio_console", "Radio console", RoomKind.LIVING),
+        RoomArt("living_sectional_arch", "Sectional and arch", RoomKind.LIVING),
+        RoomArt("living_fish_tank", "Fish tank and patio door", RoomKind.LIVING),
     )
 
     fun of(kind: RoomKind, condition: RoomState = RoomState.TIDY) = all.filter { it.kind == kind && it.condition == condition }
     private fun conditionOf(id: Int, ransacked: Set<Int>, bloody: Set<Int>) =
         if (id in bloody) RoomState.BLOODY else if (id in ransacked) RoomState.RANSACKED else RoomState.TIDY
 
-    /** Ensuites wear the bathroom looks. */
-    fun artKind(kind: RoomKind) = if (kind == RoomKind.ENSUITE) RoomKind.BATH else kind
+    /** Ensuites wear the bathroom looks, family rooms the living room ones. */
+    fun artKind(kind: RoomKind) = when (kind) { RoomKind.ENSUITE -> RoomKind.BATH; RoomKind.FAMILY -> RoomKind.LIVING; else -> kind }
 
     fun byId(id: String) = all.firstOrNull { it.id == id }
 
@@ -117,7 +141,8 @@ object RoomArtCatalog {
         val rnd = Random(seed * 31 + 17)
         for (kind in plan.rooms.map { artKind(it.kind) }.distinct()) {
             for (cond in RoomState.values()) {
-                val looks = of(kind, cond); if (looks.isEmpty()) continue
+                // a kind with no turned-over or bloodstained looks yet (living rooms) wears its tidy ones in every state
+                val looks = of(kind, cond).ifEmpty { if (cond == RoomState.TIDY) emptyList() else of(kind) }; if (looks.isEmpty()) continue
                 var bag = looks.shuffled(rnd)
                 for (r in plan.rooms.filter { artKind(it.kind) == kind && conditionOf(it.id, ransacked, bloody) == cond }) {
                     if (bag.isEmpty()) bag = looks.shuffled(rnd)
@@ -134,7 +159,13 @@ class VisitRoom(val roomId: Int, val name: String, val art: RoomArt, val fixture
 
 /** A walk through the rooms of [house] that have art. What state each room is in (most untouched, some turned over,
  *  a few bloodstained) and which look it wears come from the neighbourhood's seed, so they hold until a new game. */
-class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>) {
+class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan) {
+    /** "3 bed, 2 bath - 2 adults, 1 kid": the house's size and who lived in it, which follows from its bedrooms. */
+    val summary: String get() {
+        val h = plan.household
+        fun n(count: Int, one: String, many: String) = "$count ${if (count == 1) one else many}"
+        return plan.summary + " - " + n(h.adults, "adult", "adults") + ", " + if (h.kids == 0) "no kids" else n(h.kids, "kid", "kids")
+    }
     var index = 0
         private set
     val room get() = rooms[index]
@@ -147,7 +178,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>) {
                 id as String to (list as List<*>).map {
                     val d = it as Map<*, *>
                     Fixture(d["id"] as String, d["name"] as String, (d["x"] as Double).toFloat(), (d["y"] as Double).toFloat(), "",
-                        listOf("Search" to "Nothing useful."))
+                        listOf("Search" to "Nothing useful."), (d["stand"] as List<*>?)?.let { s -> Vec2((s[0] as Double).toFloat(), (s[1] as Double).toFloat()) })
                 }
             }
 
@@ -168,7 +199,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>) {
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
                 VisitRoom(r.id, if (same.size > 1) "${r.kind.label} ${same.indexOf(r) + 1}" else r.kind.label, a, dots[a.id].orEmpty())
             }
-            return if (out.isEmpty()) null else HouseVisit(house, out)
+            return if (out.isEmpty()) null else HouseVisit(house, out, plan)
         }
 
         const val BLOODY = 0.15f
