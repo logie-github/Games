@@ -27,7 +27,7 @@ SETS = {
         "birdman": dict(obj=G + "Birdman/Birdman.obj"), "cain": dict(fixed=True, obj=G + "Cain/Cain.obj"),
         "crovic": dict(obj=G + "Crovic/Crovic.obj"), "drunk_man": dict(obj=G + "Drunk_Man/Drunk Man.obj"),
         "joule": dict(obj=G + "Joule/Joule.obj"), "lilia": dict(bare=True, one=True, obj=G + "Lilia/Lilia.obj", m=1.66, skirt=True),
-        "priest": dict(one=True, obj=G + "Priest/Priest.obj", skirt=True), "receptionist": dict(obj=G + "Receptionist/Receptionist.obj", m=1.68),
+        "priest": dict(own_clothes=True, one=True, obj=G + "Priest/Priest.obj", skirt=True), "receptionist": dict(obj=G + "Receptionist/Receptionist.obj", m=1.68),
         "rion": dict(obj=G + "Rion_Early/Rion Unused.obj", m=1.68), "suit_man": dict(obj=G + "Suit_Man/Suit Man.obj"),
         "suzan": dict(bare=True, obj=G + "Suzan/Suzan.obj", m=1.68, skirt=True), "terrorist": dict(obj=G + "Terrorist/Terrorist.obj"),
         "andy": dict(fixed=True, obj=P + "Andy_Holland/AndyHolland.obj", m=1.62), "ark": dict(obj=P + "Ark_Thompson/ArkThompson.obj"),
@@ -154,7 +154,8 @@ class PartsRig(bh.Rig):
                 m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5))) > 127
             out = np.zeros(im.shape, np.uint8); out[..., 3] = 255
             if spec.get("fixed"): self.cls[tx] = out; continue        # this figure keeps its one look
-            if g in ("top", "arm", "top-leg"): out[..., 1] = 255
+            if spec.get("own_clothes"): pass                         # skin tones only: the clothes stay as made
+            elif g in ("top", "arm", "top-leg"): out[..., 1] = 255
             elif g in ("bot", "bot-leg"): out[..., 2] = 255
             out[m] = (255, 0, 0, 255)
             self.cls[tx] = out

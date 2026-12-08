@@ -245,7 +245,7 @@ bottom colours by name, and each model's average brightness of those three parts
 pitch, Look(skin, top, bottom))` recolours on load: a pixel becomes the new colour times its own brightness over
 its part's average, so folds and shading stay. Skin is found from the face's colour; the garment split is by
 body part (a dress is one garment). Cain, Andy, Eve and Jodie keep their one look (`fixed`), because their textures
-do not separate cleanly. `python3 tools/bake_parts.py npcs ROOT --looks OUT.png` draws a sheet of looks.
+do not separate cleanly. The priest (`own_clothes`) keeps its robe as made and takes skin tones only. `python3 tools/bake_parts.py npcs ROOT --looks OUT.png` draws a sheet of looks.
 
 Fight poses: `POSE_SPECS` in `bake_humans.py` has two standing presets, `attack` (a step and a straight arm) and
 `defend` (forearms up), baked for every human and NPC as extra columns of their `_pose_` atlases, and `lunge`
