@@ -35,6 +35,11 @@ class Band(val id: Int, val members: List<Survivor>, val loot: MutableList<ItemT
         Enemy(it.modelId, "survivor", Survivors.HP + 6 * returns, it.arms.atk, Survivors.SPEED, 0, human = true, lookSeed = it.lookSeed, verb = it.arms.verb,
             xp = 4 + 2 * it.arms.ordinal + 3 * returns)
     }
+    /** Whether they come up to the player on sight: the ones with a score to settle or a friend to greet always, the
+     *  unsure ones about half the time. */
+    val approaches get() = mood != Mood.WARY || (members.firstOrNull()?.lookSeed ?: 0) and 1 == 0
+    /** The one who does the talking. */
+    val speaker get() = adults.firstOrNull() ?: members.first()
     val armed: String get() = adults.maxByOrNull { it.arms.ordinal }?.arms?.label ?: Arms.FISTS.label
 }
 

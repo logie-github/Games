@@ -32,25 +32,36 @@ object Items {
 
 enum class Condition { FINE, CAUTION, DANGER }
 
+/** The four things a character is made of. Each starts low and is raised with the points every level brings. */
+enum class Stat(val label: String, val effect: String) {
+    INTELLECT("Intellect", "Critical hits, healing, experience"),
+    AGILITY("Agility", "Turn order, dodging, running"),
+    STRENGTH("Strength", "Damage of every blow"),
+    STAMINA("Stamina", "Health, and blows shrugged off"),
+}
+
 /**
  * How a playable character grows, after the manner of Final Fantasy VII: everybody levels on the same shape of curve
- * (the experience for a level rises with its square) but each at their own [rate], and each level adds to health,
- * strength, vitality, dexterity and luck by that character's own amounts. Level 20 is the top.
+ * (the experience for a level rises with its square) but each at their own [rate], and each starts from their own
+ * [base] stats (intellect, agility, strength, stamina). Level 20 is the top.
  */
-class Growth(val id: String, val rate: Float, val hp: Int, val strength: Float, val vitality: Float, val dexterity: Float, val luck: Float) {
+class Growth(val id: String, val rate: Float, val base: List<Int>) {
     /** Experience in all needed to be at [level]. */
     fun total(level: Int): Int { val n = (level - 1).coerceIn(0, MAX_LEVEL - 1); return (rate * (6 * n * n + 10 * n)).toInt() }
 
     companion object {
         const val MAX_LEVEL = 20
-        /** The playable characters (the humans set). Quick learners are frailer; the sturdy ones learn slowly. */
+        /** Points to spend on stats for each level gained, and the most any stat can reach. */
+        const val POINTS = 5
+        const val MAX_STAT = 75
+        /** The playable characters (the humans set): 20 points each to begin with, laid out differently. */
         val all = listOf(
-            Growth("leon", 1.00f, 6, 0.50f, 0.20f, 0.25f, 0.005f),            // the all-rounder
-            Growth("jill", 0.95f, 5, 0.40f, 0.15f, 0.40f, 0.008f),            // quick and lucky
-            Growth("claire", 0.90f, 5, 0.45f, 0.15f, 0.35f, 0.006f),          // learns fastest
-            Growth("brad", 1.05f, 7, 0.45f, 0.25f, 0.20f, 0.004f),            // steady
-            Growth("ben", 1.15f, 8, 0.60f, 0.30f, 0.10f, 0.003f),             // the heavy hitter, slow to level
-            Growth("briefcase_woman", 1.00f, 5, 0.35f, 0.20f, 0.30f, 0.010f), // the luckiest
+            Growth("leon", 1.00f, listOf(5, 5, 5, 5)),               // the all-rounder
+            Growth("jill", 0.95f, listOf(5, 7, 4, 4)),               // quick
+            Growth("claire", 0.90f, listOf(6, 6, 4, 4)),             // learns fastest
+            Growth("brad", 1.05f, listOf(4, 5, 5, 6)),               // steady
+            Growth("ben", 1.15f, listOf(3, 3, 7, 7)),                // the heavy hitter, slow to level
+            Growth("briefcase_woman", 1.00f, listOf(8, 5, 3, 4)),    // the sharpest
         )
         fun of(id: String) = all.firstOrNull { it.id == id } ?: all[0]
     }
@@ -62,28 +73,51 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     /** Experience earned in all. */
     var xp = 0
         private set
-    val maxHealth get() = MAX_HEALTH + growth.hp * (level - 1)
+    private val stats = growth.base.toIntArray()
+    /** Points not yet spent. */
+    var points = 0
+        private set
+    fun stat(s: Stat) = stats[s.ordinal]
+    fun canRaise(s: Stat) = points > 0 && stats[s.ordinal] < Growth.MAX_STAT
+    /** Puts one point into [s]; false when there is none to spend or the stat is at its top. Stamina's extra health
+     *  is there at once. */
+    fun raise(s: Stat): Boolean {
+        if (!canRaise(s)) return false
+        val before = maxHealth
+        stats[s.ordinal]++; points--
+        health += maxHealth - before
+        return true
+    }
+
+    // What the stats come to. Every stat counts from 5, an ordinary person's.
+    val maxHealth get() = MAX_HEALTH + 2 * (stat(Stat.STAMINA) - 5)
     /** Added to every blow. */
-    val strength get() = (growth.strength * (level - 1)).toInt()
+    val damageBonus get() = Math.floorDiv(stat(Stat.STRENGTH) - 5, 5)
     /** Taken off every blow received. */
-    val vitality get() = (growth.vitality * (level - 1)).toInt()
+    val armour get() = (stat(Stat.STAMINA) - 5).coerceAtLeast(0) / 15
     /** Added to the turn-order speed. */
-    val dexterity get() = (growth.dexterity * (level - 1)).toInt()
-    val critChance get() = 0.10f + growth.luck * (level - 1)
+    val speedBonus get() = Math.floorDiv(stat(Stat.AGILITY) - 5, 5)
+    /** The chance a blow aimed at the player misses. */
+    val dodge get() = (0.12f + 0.003f * (stat(Stat.AGILITY) - 5)).coerceAtLeast(0.05f)
+    val critChance get() = (0.10f + 0.004f * (stat(Stat.INTELLECT) - 5)).coerceAtLeast(0.02f)
+    /** How much a healing item restores, and how much experience a fight pays, against the plain amounts. */
+    val healing get() = 1f + 0.01f * (stat(Stat.INTELLECT) - 5)
+    val learning get() = 1f + 0.005f * (stat(Stat.INTELLECT) - 5)
+    fun heals(item: ItemType) = (item.heal * healing).toInt()
     /** Experience still needed for the next level; 0 at the top. */
     val toNext get() = if (level >= Growth.MAX_LEVEL) 0 else growth.total(level + 1) - xp
 
-    /** Adds experience; returns how many levels it made. Each level's extra health is there at once. */
+    /** Adds experience; returns how many levels it made. Each level brings [Growth.POINTS] points to spend. */
     fun gain(amount: Int): Int {
         if (level >= Growth.MAX_LEVEL) return 0
         xp += amount.coerceAtLeast(0)
         var ups = 0
-        while (level < Growth.MAX_LEVEL && xp >= growth.total(level + 1)) { level++; ups++; health += growth.hp }
+        while (level < Growth.MAX_LEVEL && xp >= growth.total(level + 1)) { level++; ups++; points += Growth.POINTS }
         if (level >= Growth.MAX_LEVEL) xp = growth.total(Growth.MAX_LEVEL)
         return ups
     }
 
-    var health = MAX_HEALTH
+    var health = maxHealth
         set(v) { field = v.coerceIn(0, maxHealth) }
     val condition get() = when {
         health >= 67 -> Condition.FINE
@@ -180,7 +214,7 @@ class Game {
         return when {
             item.kind != ItemKind.HEAL -> "There is no use for the ${item.name} here."
             player.health >= player.maxHealth -> "No need to use the ${item.name} right now."
-            else -> { player.health += item.heal; inventory.remove(slot); "Used the ${item.name}." }
+            else -> { player.health += player.heals(item); inventory.remove(slot); "Used the ${item.name}." }
         }
     }
 }

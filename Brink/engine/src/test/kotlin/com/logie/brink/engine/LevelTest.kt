@@ -11,22 +11,32 @@ class LevelTest {
 
     @Test fun theCurveRisesWithTheSquareAndStopsAtTwenty() {
         for (g in Growth.all) {
+            assertEquals(20, g.base.sum(), g.id)
             val steps = (1 until Growth.MAX_LEVEL).map { g.total(it + 1) - g.total(it) }
             assertTrue(steps.zipWithNext().all { (a, b) -> b > a }, g.id)
             val p = Player("t", g); p.gain(1_000_000)
-            assertEquals(20, p.level); assertEquals(0, p.toNext); assertEquals(0, p.gain(50))
-            assertEquals(Player.MAX_HEALTH + 19 * g.hp, p.maxHealth)
+            assertEquals(20, p.level); assertEquals(0, p.toNext); assertEquals(0, p.gain(50)); assertEquals(95, p.points)
         }
         val leon = Growth.of("leon")
         assertEquals(16, leon.total(2)); assertEquals(2356, leon.total(20))
         assertTrue(Growth.of("claire").total(20) < leon.total(20) && leon.total(20) < Growth.of("ben").total(20))
     }
 
-    @Test fun levelsRaiseHealthAndStats() {
+    @Test fun everyLevelBringsFivePointsAndNoStatPassesSeventyFive() {
         val p = Player("t"); p.health = 50
-        assertEquals(1, p.gain(16)); assertEquals(2, p.level); assertEquals(106, p.maxHealth); assertEquals(56, p.health)
-        p.gain(p.growth.total(11) - p.xp)
-        assertEquals(11, p.level); assertEquals(5, p.strength); assertEquals(2, p.vitality); assertEquals(2, p.dexterity)
+        assertEquals(100, p.maxHealth); assertEquals(0, p.damageBonus); assertEquals(0, p.armour); assertEquals(0, p.speedBonus)
+        assertTrue(!p.raise(Stat.STRENGTH))
+        assertEquals(1, p.gain(16)); assertEquals(2, p.level); assertEquals(5, p.points)
+        assertTrue(p.raise(Stat.STAMINA)); assertEquals(102, p.maxHealth); assertEquals(52, p.health); assertEquals(4, p.points)
+        p.gain(1_000_000)
+        while (p.raise(Stat.STRENGTH)) {}
+        assertEquals(75, p.stat(Stat.STRENGTH)); assertEquals(14, p.damageBonus); assertEquals(24, p.points)
+        while (p.raise(Stat.INTELLECT)) {}
+        assertEquals(29, p.stat(Stat.INTELLECT)); assertEquals(0, p.points)
+        assertTrue(p.critChance > 0.19f && p.healing > 1.2f && p.learning > 1.1f)
+        assertEquals(37, p.heals(Items.bandage))
+        val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.AGILITY)) {}; while (q.raise(Stat.STAMINA)) {}
+        assertEquals(75, q.stat(Stat.AGILITY)); assertEquals(14, q.speedBonus); assertTrue(q.dodge > 0.3f); assertEquals(30, q.stat(Stat.STAMINA)); assertEquals(150, q.maxHealth)
     }
 
     @Test fun harderZombiesAndBiggerFightsPayMore() {

@@ -212,7 +212,11 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         return true
     }
 
+    /** Opens the character sheet (a tap on the player's panel). */
+    var onStats: (() -> Unit)? = null
+
     private fun tap(x: Float, y: Float) {
+        if (rPlayer.contains(x, y)) { onStats?.invoke(); return }
         for (i in 0..3) if (tabRect(i).contains(x, y)) {
             val t = Tab.values()[i]
             if (t == Tab.EXIT) { onExit(); return }
@@ -276,7 +280,7 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         bold.textSize = 34f; bold.color = FG; bold.textAlign = Paint.Align.CENTER
         c.drawText(game.player.name, rPlayer.centerX(), rPlayer.top + 50f, bold)
         bold.textSize = 20f; bold.color = DIM
-        c.drawText(game.player.let { if (it.toNext == 0) "LV ${it.level}  MAX" else "LV ${it.level}  NEXT ${it.toNext}" }, rPlayer.centerX(), rPlayer.top + 74f, bold)
+        c.drawText(game.player.let { if (it.points > 0) "LV ${it.level}  +${it.points} PTS" else if (it.toNext == 0) "LV ${it.level}  MAX" else "LV ${it.level}  NEXT ${it.toNext}" }, rPlayer.centerX(), rPlayer.top + 74f, bold)
         // Placeholder portrait: head and shoulders.
         val cx = rPlayer.centerX(); val top = rPlayer.top + 78f
         fill.color = PANEL_HI; c.drawRect(rPlayer.left + 22f, top, rPlayer.right - 22f, rPlayer.bottom - 22f, fill)

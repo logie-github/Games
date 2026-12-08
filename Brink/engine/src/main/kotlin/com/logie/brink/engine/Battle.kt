@@ -53,7 +53,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     private val log = ArrayList<BattleEvent>()
 
     val living get() = enemies.indices.filter { enemies[it].alive }
-    val playerSpeed get() = PLAYER_SPEED + player.dexterity
+    val playerSpeed get() = PLAYER_SPEED + player.speedBonus
     /** Experience the victory paid. */
     var xp = 0
         private set
@@ -104,9 +104,9 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
     }
 
     private fun enemyAct(who: Int, e: Enemy) {
-        if (rnd.nextFloat() < 0.12f) { event(BattleEvent.Type.MISS, who, -1, 0, "The ${e.name} lunges and misses."); return }
+        if (rnd.nextFloat() < player.dodge) { event(BattleEvent.Type.MISS, who, -1, 0, "The ${e.name} lunges and misses."); return }
         var dmg = e.atk + rnd.nextInt(-1, 3)
-        dmg -= player.vitality
+        dmg -= player.armour
         if (guarding) dmg /= 2
         dmg = dmg.coerceAtLeast(1)
         player.health -= dmg
@@ -128,7 +128,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         if (rnd.nextFloat() < 0.08f) event(BattleEvent.Type.MISS, -1, target, 0, "You swing and miss the ${e.name}.")
         else {
             val crit = rnd.nextFloat() < player.critChance
-            var dmg = weaponPower + player.strength + rnd.nextInt(0, weaponPower / 2 + 1) - e.defense
+            var dmg = weaponPower + player.damageBonus + rnd.nextInt(0, weaponPower / 2 + 1) - e.defense
             if (crit) dmg *= 2
             dmg = dmg.coerceAtLeast(1)
             e.hp = (e.hp - dmg).coerceAtLeast(0)
@@ -154,7 +154,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         if (!ready() || item == null || item.kind != ItemKind.HEAL) return emptyList()
         guarding = false
         val before = player.health
-        player.health += item.heal; inventory.remove(slot)
+        player.health += player.heals(item); inventory.remove(slot)
         event(BattleEvent.Type.HEAL, -1, -1, player.health - before, "You use the ${item.name}: ${player.health - before} health back.")
         return playerActed()
     }
@@ -173,11 +173,11 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         state = BattleState.WON
         event(BattleEvent.Type.WON, -2, -2, 0, if (people) "They have had enough." else "The street is quiet again.")
         // Experience: everything put down, and a sixth more for each opponent past the first, since a crowd is harder.
-        xp = (enemies.sumOf { it.xp } * (1f + CROWD * (enemies.size - 1))).toInt()
+        xp = (enemies.sumOf { it.xp } * (1f + CROWD * (enemies.size - 1)) * player.learning).toInt()
         if (xp > 0) {
             val ups = player.gain(xp)
             event(BattleEvent.Type.FOUND, -2, -2, 0, "Gained $xp EXP.")
-            if (ups > 0) event(BattleEvent.Type.FOUND, -2, -2, 0, "Level ${player.level}! Max health ${player.maxHealth}.")
+            if (ups > 0) event(BattleEvent.Type.FOUND, -2, -2, 0, "Level ${player.level}! ${Growth.POINTS * ups} points to spend.")
         }
         if (spoils != null) loot.addAll(spoils)
         else for (e in enemies) if (rnd.nextFloat() < DROP_CHANCE) DROPS[rnd.nextInt(DROPS.size)].let { loot.add(it) }

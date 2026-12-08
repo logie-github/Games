@@ -1,0 +1,86 @@
+package com.logie.brink
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.view.MotionEvent
+import android.view.View
+import com.logie.brink.engine.Growth
+import com.logie.brink.engine.Player
+import com.logie.brink.engine.Stat
+import kotlin.math.min
+
+/** The character sheet: level and experience, the four stats with a button each to put a point in, and what they come to. */
+class StatsView(context: Context, private val player: Player, private val onBack: () -> Unit) : View(context) {
+    private val plus = Array(Stat.values().size) { RectF() }
+    private val backRect = RectF()
+    private var pressed: RectF? = null
+    private var u = 1f
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var left = 0f
+    private var right = 0f
+    private fun rowY(i: Int) = u * (7.2f + i * 2.6f)
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        u = min(w, h) / 22f
+        val cw = min(w - u * 2f, u * 30f); left = (w - cw) / 2f; right = left + cw
+        for (i in plus.indices) plus[i].set(right - u * 2.2f, rowY(i) - u * 1.3f, right, rowY(i) + u * 0.5f)
+        backRect.set(left, h - u * 3f, left + u * 7f, h - u * 0.9f)
+    }
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pressed = plus.firstOrNull { it.contains(e.x, e.y) } ?: backRect.takeIf { it.contains(e.x, e.y) }; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { pressed = null; invalidate() }
+            MotionEvent.ACTION_UP -> {
+                val p = pressed; pressed = null; invalidate()
+                if (p == null || !p.contains(e.x, e.y)) return true
+                if (p === backRect) onBack() else player.raise(Stat.values()[plus.indexOf(p)])
+            }
+        }
+        return true
+    }
+
+    override fun onDraw(c: Canvas) {
+        c.drawColor(0xFF0E0D14.toInt())
+        text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.7f
+        c.drawText(player.name, left, u * 2.6f, text)
+        text.textSize = u * 0.9f; text.color = DIM
+        c.drawText(if (player.toNext == 0) "LEVEL ${player.level}  (TOP)   EXP ${player.xp}" else "LEVEL ${player.level}   EXP ${player.xp}   NEXT LEVEL IN ${player.toNext}", left, u * 4.1f, text)
+        text.color = if (player.points > 0) GOLD else DIM
+        c.drawText("POINTS TO SPEND: ${player.points}", left, u * 5.3f, text)
+        stroke.strokeWidth = u * 0.05f
+        Stat.values().forEachIndexed { i, s ->
+            val y = rowY(i); val v = player.stat(s)
+            text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.1f; c.drawText(s.label.uppercase(), left, y - u * 0.5f, text)
+            text.color = DIM; text.textSize = u * 0.65f; c.drawText(s.effect, left, y + u * 0.45f, text)
+            // the bar, out of the most a stat can be
+            val bl = left + u * 11f; val br = right - u * 6f
+            fill.color = 0xFF1C1A28.toInt(); c.drawRect(bl, y - u * 1.0f, br, y - u * 0.3f, fill)
+            fill.color = if (v >= Growth.MAX_STAT) GOLD else 0xFF6C78D8.toInt(); c.drawRect(bl, y - u * 1.0f, bl + (br - bl) * v / Growth.MAX_STAT, y - u * 0.3f, fill)
+            text.textAlign = Paint.Align.RIGHT; text.color = FG; text.textSize = u * 1.1f; c.drawText("$v", right - u * 3f, y - u * 0.25f, text)
+            val r = plus[i]; val can = player.canRaise(s)
+            fill.color = if (pressed === r && can) 0xFF2A2740.toInt() else 0xFF16141F.toInt(); c.drawRoundRect(r, u * 0.22f, u * 0.22f, fill)
+            stroke.color = if (can) FG else 0xFF3A3850.toInt(); c.drawRoundRect(r, u * 0.22f, u * 0.22f, stroke)
+            text.textAlign = Paint.Align.CENTER; text.color = stroke.color; c.drawText("+", r.centerX(), r.centerY() + u * 0.38f, text)
+        }
+        text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = u * 0.75f
+        val y = rowY(4) + u * 0.2f
+        c.drawText("HEALTH ${player.health}/${player.maxHealth}   DAMAGE +${player.damageBonus}   ARMOUR ${player.armour}   SPEED +${player.speedBonus}", left, y, text)
+        c.drawText("DODGE ${pc(player.dodge)}   CRITICAL ${pc(player.critChance)}   HEALING ${pc(player.healing)}   EXP ${pc(player.learning)}", left, y + u * 1.1f, text)
+        text.textSize = u * 1.05f; text.color = if (pressed === backRect) FG else DIM
+        c.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
+    }
+
+    private fun pc(v: Float) = "${Math.round(v * 100)}%"
+
+    private companion object {
+        const val FG = 0xFFE8E6F0.toInt()
+        const val DIM = 0xFF9A96B0.toInt()
+        const val GOLD = 0xFFE8C860.toInt()
+    }
+}

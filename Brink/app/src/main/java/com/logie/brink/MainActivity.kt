@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import com.logie.brink.engine.Battle
 import com.logie.brink.engine.BattleState
 import com.logie.brink.engine.Band
+import com.logie.brink.engine.Dialogue
 import com.logie.brink.engine.ItemType
 import com.logie.brink.engine.Mood
 import com.logie.brink.engine.Zombies
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
         feed = FeedView(this) { show(baseLayer) }
         rooms = FeedView(this, "rooms", background = true) { }
         status = StatusView(this, game, onGo = { startExpedition(it) }) { show(baseLayer) }
+        status.onStats = { StatsView(this, game.player) { show(status) }.also { statsSheet = it; show(it) } }
         base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) },
             onRoomChanged = { rooms.select(it) })
         baseLayer = FrameLayout(this).apply {
@@ -54,6 +56,7 @@ class MainActivity : Activity() {
 
     /** Set while a walk or a fight is on, so Back does not drop out of it. */
     private var busy: View? = null
+    private var statsSheet: View? = null
 
     /** Walks the planned trip to [house]: the journey is rolled from the zombies about right now, and every meeting is a battle. */
     private fun startExpedition(house: MapHouse) {
@@ -87,7 +90,7 @@ class MainActivity : Activity() {
         val layer = FrameLayout(this)
         (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
         layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
-        val menu = HouseView(this, visit, game.inventory, onRoomChanged = { houseRooms.select(it); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty()) },
+        val menu = HouseView(this, visit, game.inventory, onRoomChanged = { houseRooms.select(it); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
@@ -122,26 +125,31 @@ class MainActivity : Activity() {
             if (band == null) houseRooms.resume(1f)
             else {
                 val n = band.members.size; val who = if (n == 1) "A survivor" else "$n survivors"
+                val face = band.speaker.let { PromptView.Face(npcSprites, it.modelId, npcSprites.rollLook(it.modelId, kotlin.random.Random(it.lookSeed.toLong()))) }
+                fun say(line: String) = "\u201C$line\u201D"
+                fun walkAway() { houseRooms.standDown(); back(4f) }
+                val hello = say(Dialogue.greeting(band.mood))
                 when (band.mood) {
-                    Mood.HOSTILE -> ask(layer, "They came back", listOf("You have met before. This time they carry ${band.armed}, and they are not here to talk."), listOf("Defend yourself")) { fight(band) }
-                    Mood.FRIENDLY -> ask(layer, "A friendly face", listOf("$who you have met before. They lower their hands when they see who it is."), listOf("Greet them", "Fight", "Walk away")) { pick ->
+                    Mood.HOSTILE -> ask(layer, "They came back", listOf(hello, "They carry ${band.armed} now."), listOf("Defend yourself"), face) { fight(band) }
+                    Mood.FRIENDLY -> ask(layer, who, listOf(hello), listOf("Greet them", "Fight", "Walk away"), face) { pick ->
                         when (pick) {
-                            0 -> { val p = bands.greet(band, game.inventory); away(band); tell(layer, "Shared", handed(p.given, p.left, "They share what they can spare: ", "They have nothing to spare today, and wish you well.")) { back(0.5f) } }
+                            0 -> { val p = bands.greet(band, game.inventory); away(band)
+                                ask(layer, who, listOf(say(Dialogue.thanks[3]), handed(p.given, p.left, "They share: ", "They have nothing to spare today.")), listOf("OK"), face) { back(0.5f) } }
                             1 -> fight(band)
-                            else -> back(4f)
+                            else -> walkAway()
                         }
                     }
-                    Mood.WARY -> ask(layer, who, listOf("${if (n == 1) "Somebody is" else "People are"} still living here. They back against the wall, armed with ${band.armed}, and wait to see what you do."),
-                        listOf("Fight", "Give them something", "Let them go")) { pick ->
+                    Mood.WARY -> ask(layer, who, listOf(hello, "Armed with ${band.armed}."), listOf("Fight", "Give them something", "Let them go"), face) { pick ->
                         when (pick) {
                             0 -> fight(band)
                             1 -> {
                                 val item = bands.give(band, game.inventory)
-                                if (item == null) tell(layer, "Nothing to give", "There is nothing in your bag that would help them.") { back(4f) }
-                                else { away(band); tell(layer, "A kindness", "You hand over the ${item.name}. They take it, thank you, and slip out. They will remember it.") { back(0.5f) } }
+                                if (item == null) tell(layer, "Nothing to give", "There is nothing in your bag that would help them.") { walkAway() }
+                                else { away(band); ask(layer, who, listOf(say(Dialogue.thanks.random()), "You hand over the ${item.name}. They slip out."), listOf("OK"), face) { back(0.5f) } }
                             }
                             else -> { val p = bands.release(band, kotlin.random.Random.Default, game.inventory); away(band)
-                                tell(layer, "Let go", handed(p.given, p.left, "On the way out they press something into your hands: ", "They slip out past you without a word.")) { back(0.5f) } }
+                                val line = if (p.given.isNotEmpty() || p.left.isNotEmpty()) Dialogue.thanks.random() else Dialogue.parting.random()
+                                ask(layer, who, listOf(say(line), handed(p.given, p.left, "They hand you: ", "They slip out past you.")), listOf("OK"), face) { back(0.5f) } }
                         }
                     }
                 }
@@ -150,12 +158,13 @@ class MainActivity : Activity() {
         busy = layer; show(layer)
     }
 
-    private val npcIds by lazy { ZombieSprites(assets, "npcs", "npcs.json").models.map { it.id } }
+    private val npcSprites by lazy { ZombieSprites(assets, "npcs", "npcs.json") }
+    private val npcIds by lazy { npcSprites.models.map { it.id } }
 
     /** A sheet with choices over [over]; it goes away when one is picked. */
-    private fun ask(over: FrameLayout, title: String, lines: List<String>, options: List<String>, onPick: (Int) -> Unit) {
+    private fun ask(over: FrameLayout, title: String, lines: List<String>, options: List<String>, face: PromptView.Face? = null, onPick: (Int) -> Unit) {
         lateinit var prompt: PromptView
-        prompt = PromptView(this, title, lines, options) { over.removeView(prompt); onPick(it) }
+        prompt = PromptView(this, title, lines, options, face) { over.removeView(prompt); onPick(it) }
         over.addView(prompt, FrameLayout.LayoutParams(MATCH, MATCH))
         busy = prompt
     }
@@ -202,6 +211,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
         if (busy?.isShown == true) return
+        if (statsSheet?.isShown == true) { show(status); return }
         if (feed.isShown || status.isShown) show(baseLayer) else super.onBackPressed()
     }
 

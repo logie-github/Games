@@ -261,16 +261,30 @@ hostile band has a 25% chance of forcing the door (lose or run and they take up 
 or the item in hand); otherwise a friendly band has a 25% chance of having left something. All of it lasts until a new
 game, in memory like the stashes.
 
-### Levels
+### Levels and stats
 
 Each playable character has a `Growth` (after Final Fantasy VII: one shape of curve, each character at their own
-rate, and their own gains per level). Experience in all for level L is `rate * (6(L-1)^2 + 10(L-1))`: 16 for level 2
-and 2356 for level 20, the top, at Leon's rate of 1. A level adds health (5 to 8), strength (added to each blow),
-vitality (taken off each blow received), dexterity (turn order and running) and luck (critical chance). Only Leon is
-played for now; the other five of the humans set have their curves ready.
+rate). Experience in all for level L is `rate * (6(L-1)^2 + 10(L-1))`: 16 for level 2 and 2356 for level 20, the top, at
+Leon's rate of 1. Only Leon is played for now; the other five of the humans set have their rates and starting stats ready.
+
+There are four stats (`Stat`), 20 points between them to begin with (Leon 5 each). Every level brings 5 points to
+spend (`Player.raise`), on the character sheet (`StatsView`: tap the player's panel on the status screen). No stat goes
+past 75. Counting from 5:
+
+- **Strength**: +1 damage per 5 points.
+- **Stamina**: +2 health per point; 1 off every blow received per 15 points.
+- **Agility**: +1 turn-order speed per 5 points (also running); +0.3% dodge per point on the base 12%.
+- **Intellect**: +0.4% critical chance per point on the base 10%; healing items +1% per point; experience +0.5% per point.
 
 Experience comes from winning fights (`Battle.xp`): Walker 10, Runner 14, Brute 20, plus a sixth for each opponent
 past the first. Survivors pay less (4, plus 2 per weapon step and 3 per return): they are met for what they carry.
+
+### Talking to survivors
+
+Meeting a band opens a `PromptView` with a talking head: the speaker's standing frame facing the lens, cut to head and
+shoulders, bobbing. The line is picked from `Dialogue` (50 lines: 20 wary, 10 friendly, 10 hostile, 5 thanks, 5
+parting). Bands that approach (`Band.approaches`: hostile and friendly always, wary ones about half the time) send
+one adult walking up to the player once the player is in front of them, so the talk can start from their side.
 
 ### Houses fill again
 

@@ -244,8 +244,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     }
 
     /** Puts these survivors in the current room, standing about. */
-    fun setPeople(people: List<Survivor>) {
-        folk.keys.forEach { sim.actors.remove(it) }; folk.clear()
+    fun setPeople(people: List<Survivor>, approach: Boolean = false) {
+        folk.keys.forEach { sim.actors.remove(it) }; folk.clear(); comer = null; chase = 0f
         val set = folkSprites ?: return
         if (current < 0) return
         val area = world.area(feeds[current].cam.area); val door = puppet?.pos ?: area.exits["door"]
@@ -255,9 +255,16 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             if (door != null) repeat(10) { val p = area.nav.randomPoint(rnd); if (p.dist(door) > best.dist(door) && rnd.nextFloat() < 0.8f) best = p }
             val a = sim.spawnAt(area.id, best, autonomous = true, model = model).also { it.pace = 0.3f; it.timer = 2f + rnd.nextFloat() * 6f }
             if (door != null) { val d = door - best; val l = d.length(); if (l > 1e-3f) a.facing = d * (1f / l) }
+            if (approach && s.adult && comer == null) comer = a
             folk[a] = Folk(set.rollLook(s.modelId, kotlin.random.Random(s.lookSeed.toLong())), if (s.adult) 1f else 0.72f)
         }
     }
+
+    /** The survivor who walks up to the player once they have seen them, if this room's people do that. */
+    private var comer: Actor? = null
+    private var chase = 0f
+    /** The room's people stop coming over (the player walked away from the talk). */
+    fun standDown() { comer?.pace = 0.3f; comer = null }
 
     /** Takes one zombie with model [id] out of the room (it has been put down). */
     fun removeZombie(id: String) { lurkers.firstOrNull { it.model.id == id }?.let { sim.actors.remove(it); lurkers.remove(it) } }
@@ -352,6 +359,13 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
                 val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
                 post { onBump?.invoke(z.model.id) }
+            }
+            // Someone who has the player in front of them comes over; once started they keep coming.
+            val c = comer
+            if (!bumped && calm <= 0f && p != null && c != null) {
+                chase -= behind
+                val d = p.pos - c.pos
+                if (chase <= 0f && (c.pace > 0.5f || c.facing.x * d.x + c.facing.y * d.y > 0f)) { c.pace = 0.8f; sim.walkTo(c, p.pos); chase = 0.6f }
             }
             if (!bumped && calm <= 0f && p != null) folk.keys.firstOrNull { sim.touching(it, p) }?.let { z ->
                 bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
