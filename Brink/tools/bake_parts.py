@@ -24,8 +24,8 @@ G = "npc/"; P = "npc2/"
 SETS = {
     "zombies": dict(out="zombies", index="zombies.json", pitch=bz.PITCH, poses=["lunge"], names=["attack"], models=dict(Z(i) for i in range(1, 7))),
     "npcs": dict(out="npcs", index="npcs.json", pitch=bh.PITCH, poses=bh.POSES, names=bh.POSES, looks=True, models={
-        "birdman": dict(obj=G + "Birdman/Birdman.obj"), "cain": dict(obj=G + "Cain/Cain.obj"),
-        "crovic": dict(fixed=True, obj=G + "Crovic/Crovic.obj"), "drunk_man": dict(obj=G + "Drunk_Man/Drunk Man.obj"),
+        "birdman": dict(obj=G + "Birdman/Birdman.obj"), "cain": dict(fixed=True, obj=G + "Cain/Cain.obj"),
+        "crovic": dict(obj=G + "Crovic/Crovic.obj"), "drunk_man": dict(obj=G + "Drunk_Man/Drunk Man.obj"),
         "joule": dict(obj=G + "Joule/Joule.obj"), "lilia": dict(bare=True, one=True, obj=G + "Lilia/Lilia.obj", m=1.66, skirt=True),
         "priest": dict(one=True, obj=G + "Priest/Priest.obj", skirt=True), "receptionist": dict(obj=G + "Receptionist/Receptionist.obj", m=1.68),
         "rion": dict(obj=G + "Rion_Early/Rion Unused.obj", m=1.68), "suit_man": dict(obj=G + "Suit_Man/Suit Man.obj"),
