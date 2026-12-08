@@ -47,15 +47,15 @@ class BattleTest {
     }
 
     @Test fun healingBringsHealthBackAndSpendsTheItem() {
-        val (b, p, inv) = fight(5, ZombieKind.WALKER) { pl, i -> pl.health = 40; i.add(Items.bandage) }
+        val (b, p, inv) = fight(5, ZombieKind.WALKER) { pl, i -> pl.health = 40; i.add(Items.herb) }
         b.start()
-        val slot = inv.slots.indexOf(Items.bandage)
+        val slot = inv.slots.indexOf(Items.herb)
         assertEquals(listOf(slot), b.usableItems)
         val before = p.health
         val ev = b.useItem(slot)
         assertTrue(ev.first().type == BattleEvent.Type.HEAL)
         assertTrue(p.health > before - 15, "the bandage should outweigh one walker's claws")
-        assertTrue(inv.slots.none { it === Items.bandage })
+        assertTrue(inv.slots.none { it === Items.herb })
         assertTrue(b.useItem(slot).isEmpty(), "the slot is empty now")
     }
 

@@ -11,7 +11,7 @@ class LootTest {
     private val dots = HouseVisit.parseDots(File("../app/src/main/assets/house_rooms/dots.json").readText())
     private fun hood(seed: Long = 42L) = Neighborhood.parse(File("../app/src/main/assets/map/houses.json").readText(), null, seed)
 
-    @Test fun `the houses hold ammo, medicine and batteries`() {
+    @Test fun `the houses hold ammo and medicine, all with a picture`() {
         val n = hood(); val found = ArrayList<ItemType>(); var things = 0; var empty = 0
         for (h in n.houses) {
             val v = HouseVisit.of(n, h, dots) ?: continue
@@ -19,7 +19,7 @@ class LootTest {
         }
         assertTrue(things > 50)
         assertTrue(empty in things / 8..things * 3 / 5, "$empty of $things empty")
-        assertTrue(found.any { it.kind == ItemKind.AMMO }); assertTrue(found.any { it.kind == ItemKind.HEAL }); assertTrue(Items.batteries in found)
+        assertTrue(found.any { it.kind == ItemKind.AMMO }); assertTrue(found.any { it.kind == ItemKind.HEAL }); assertTrue(Items.herb in found); assertTrue(found.all { it.sprite != null })
     }
 
     @Test fun `what is taken goes into the bag and stays gone until a new game`() {

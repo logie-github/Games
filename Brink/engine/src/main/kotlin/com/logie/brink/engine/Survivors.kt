@@ -115,8 +115,8 @@ object Survivors {
     private val shells = ItemCatalog.get("shotgun_shells")!!
     private val spray = ItemCatalog.get("first_aid_spray")!!
     internal fun made(rnd: Random) = pick(rnd, home)
-    private val home = listOf(Items.cannedFood to 6, Items.bandage to 3, Items.painkillers to 3, Items.batteries to 2, bullets to 2, Items.antiseptic to 2, spray to 1, shells to 1)
-    private val better = listOf(spray to 3, Items.firstAid to 2, shells to 3, bullets to 3, Items.cannedFood to 3)
+    private val home = listOf(Items.herb to 9, Items.painkillers to 3, bullets to 2, Items.antiseptic to 2, spray to 1, shells to 1)
+    private val better = listOf(spray to 3, Items.firstAid to 2, shells to 3, bullets to 3, Items.herb to 3)
 
     private fun pick(rnd: Random, t: List<Pair<ItemType, Int>>): ItemType { var k = rnd.nextInt(t.sumOf { it.second }); return t.first { k -= it.second; k < 0 }.first }
 
@@ -198,7 +198,7 @@ class Bands {
     }
 
     private fun hand(b: Band, bag: Inventory, given: MutableList<ItemType>, left: MutableList<ItemType>) {
-        val item = b.loot.firstOrNull { it === Items.cannedFood } ?: b.loot.firstOrNull() ?: return
+        val item = b.loot.firstOrNull { it === Items.herb } ?: b.loot.firstOrNull() ?: return
         if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
     }
 
@@ -239,17 +239,16 @@ class Bands {
      * fits, the player eats and rests on it (half of full health back), each of them thinks 75 worse of the player,
      * and the band takes to the road: a good third of them to come back armed.
      */
-    fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults): Parting? {
-        if (rnd.nextFloat() < Survivors.EXPLOIT_FIGHT) { provoked(b); return null }
+    fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults, resist: Boolean? = null): Parting? {
+        if (resist ?: (rnd.nextFloat() < Survivors.EXPLOIT_FIGHT)) { provoked(b); return null }
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         // Adults are robbed of their share of what the band carries, and the player eats and rests on it; a child
-        // only has candy to take.
+        // only has candy to take, which is no use to anybody.
         val grown = who.filter { it.adult }
         if (grown.isNotEmpty()) {
             for (item in b.shareOf(grown)) if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
             player.health += player.maxHealth / 2
         }
-        for (kid in who) if (!kid.adult) { if (bag.add(Items.candy)) given.add(Items.candy) else left.add(Items.candy) }
         b.sour(-75, who); toRoad(b)
         if (rnd.nextFloat() < 0.35f) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) } else b.mood = Mood.WARY
         return Parting(given, left)
@@ -260,8 +259,8 @@ class Bands {
      * fight (null). Otherwise each of them thinks 40 worse of the player (and any adult is weaker in a fight from now on), the
      * band drops one thing as it runs, and is on the road; one in five comes back armed.
      */
-    fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults): Parting? {
-        if (rnd.nextFloat() < Survivors.DEGRADE_FIGHT) { provoked(b); return null }
+    fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults, resist: Boolean? = null): Parting? {
+        if (resist ?: (rnd.nextFloat() < Survivors.DEGRADE_FIGHT)) { provoked(b); return null }
         for (m in who) m.broken++
         b.sour(-40, who)
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
@@ -311,7 +310,7 @@ class Bands {
      * think 50 better of the player and are friendly from then on.
      */
     fun share(b: Band, rnd: Random, bag: Inventory): Shared {
-        val theirs = b.loot.firstOrNull { it === Items.cannedFood } ?: b.loot.firstOrNull()
+        val theirs = b.loot.firstOrNull { it === Items.herb } ?: b.loot.firstOrNull()
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal }
         val give = if (slot == null) false else if (theirs == null) true else rnd.nextBoolean()
         b.mood = Mood.FRIENDLY; b.sour(Survivors.SHARE)
@@ -360,4 +359,28 @@ class Bands {
         val b = roaming.filter { it.mood == Mood.FRIENDLY && it.loot.isNotEmpty() }.firstOrNull { rnd.nextFloat() < Survivors.VISIT } ?: return null
         return greet(b, bag)
     }
+}
+
+/**
+ * The hostile choices short of a fight are settled by a steady hand: a marker sweeps a bar and has to be stopped inside
+ * a marked zone. Hit, they give way; missed, they fight. The zone is wider for a quick, sharp character and narrower
+ * the better armed the people are, and Enslave asks the most.
+ */
+object Nerve {
+    enum class Act(val ease: Float) { EXPLOIT(1f), DEGRADE(0.9f), ENSLAVE(0.7f) }
+    const val MIN = 0.07f
+    const val MAX = 0.45f
+    /** Seconds for the marker to cross the bar once, and how many crossings before the chance is gone. */
+    const val SWEEP = 0.85f
+    const val SWEEPS = 4
+    /** The zone's width as a share of the bar. Children put up nothing. */
+    fun zone(act: Act, player: Player, who: List<Survivor>): Float {
+        val arms = who.filter { it.adult }.maxOfOrNull { it.arms.ordinal } ?: -2
+        val w = 0.24f + 0.004f * (player.stat(Stat.AGILITY) - 5) + 0.003f * (player.stat(Stat.INTELLECT) - 5) - 0.03f * arms
+        return (w * act.ease).coerceIn(MIN, MAX)
+    }
+    /** Where the marker is (0..1 along the bar) [t] seconds in: back and forth. */
+    fun marker(t: Float): Float { val p = (t / SWEEP) % 2f; return if (p <= 1f) p else 2f - p }
+    fun over(t: Float) = t >= SWEEP * SWEEPS
+    fun hit(at: Float, start: Float, width: Float) = at in start..(start + width)
 }

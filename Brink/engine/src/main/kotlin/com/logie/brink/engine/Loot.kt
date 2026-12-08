@@ -4,7 +4,7 @@ import kotlin.random.Random
 
 /**
  * What is found in the things searched in other houses. Each kind of furniture has its own mix: medicine in bathroom
- * cabinets, batteries and bullets in drawers, a bit of everything in boxes and closets. What a given dot holds follows
+ * cabinets, bullets and pills in drawers, a bit of everything in boxes and closets. What a given dot holds follows
  * from the neighbourhood's seed, so it is the same each visit until it is taken.
  */
 object Loot {
@@ -12,10 +12,10 @@ object Loot {
     private val shells = ItemCatalog.get("shotgun_shells")!!
     private val spray = ItemCatalog.get("first_aid_spray")!!
 
-    private val medical = listOf(Items.bandage to 5, Items.painkillers to 5, Items.antiseptic to 4, spray to 1)
-    private val drawer = listOf(Items.batteries to 5, Items.painkillers to 3, bullets to 3, Items.flashlight to 2, Items.bandage to 2)
-    private val wardrobe = listOf(bullets to 4, shells to 3, Items.batteries to 3, Items.bandage to 2, Items.flashlight to 1)
-    private val general = listOf(Items.batteries to 4, Items.bandage to 3, bullets to 3, Items.antiseptic to 2, Items.painkillers to 2, shells to 2, Items.flashlight to 1)
+    private val medical = listOf(Items.herb to 5, Items.painkillers to 5, Items.antiseptic to 4, spray to 1)
+    private val drawer = listOf(Items.painkillers to 3, bullets to 3, Items.flashlight to 2, Items.herb to 2)
+    private val wardrobe = listOf(bullets to 4, shells to 3, Items.herb to 2, Items.flashlight to 1)
+    private val general = listOf(Items.herb to 3, bullets to 3, Items.antiseptic to 2, Items.painkillers to 2, shells to 2, Items.flashlight to 1)
 
     /** The mix for a piece of furniture, by its name on the dot. */
     fun table(name: String): List<Pair<ItemType, Int>> {
@@ -29,7 +29,7 @@ object Loot {
     }
 
     /** The best of it, whatever the furniture: what is left in the bloodstained rooms nobody came back from. */
-    private val epic = listOf(spray to 5, Items.firstAid to 3, shells to 4, bullets to 4, Items.litFlashlight to 1, Items.bandage to 2)
+    private val epic = listOf(spray to 5, Items.firstAid to 3, shells to 4, bullets to 4, Items.flashlight to 1, Items.herb to 2)
 
     /**
      * What a thing named [name] holds. In an untouched room: often nothing, usually one or two items. A turned-over

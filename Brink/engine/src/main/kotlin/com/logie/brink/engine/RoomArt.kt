@@ -330,7 +330,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
             val rooms = plan.rooms.filter { it.id in art }
             val out = rooms.map { r ->
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
-                VisitRoom(r.id, if (same.size > 1) "${r.kind.label} ${same.indexOf(r) + 1}" else r.kind.label, a, dots[a.id].orEmpty())
+                VisitRoom(r.id, if (r.kind.bedroom) "Bedroom" else r.kind.label, a, dots[a.id].orEmpty())
             }
             if (out.isEmpty()) return null
             // The living keep to rooms the dead are not in: untouched ones first.

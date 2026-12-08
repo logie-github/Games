@@ -131,6 +131,20 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private var current = if (interior) 0 else 2            // exterior starts on the porch feed
     private var showLayers = false
     private var puppet: Actor? = null  // tap-to-walk test figure, layers mode only
+    /** The model id of the character the player controls: the figure walked about a house's rooms, and the one who
+     *  is always in the base room being looked at. */
+    var hero: String? = null
+        set(v) { field = v; if (current >= 0) select(feeds[current].cam.id) }
+    private fun heroModel() = sprites.models.firstOrNull { it.id == hero }
+    /** Puts the controlled character in the base room on show, standing where they are put. */
+    private fun bringHero() {
+        if (!interior || explore || current < 0) return
+        val m = heroModel() ?: return; val area = world.area(feeds[current].cam.area)
+        val there = sim.actors.firstOrNull { it.model === m }
+        if (there != null && there.area === area) return
+        there?.let { sim.actors.remove(it) }
+        sim.spawnAt(area.id, area.nav.randomPoint(rnd), autonomous = false, model = m)
+    }
     private var lastFrame = 0L
     private var staticUntil = 0L
 
@@ -220,8 +234,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             onArrive = null
             // the player comes in at the room's door
             puppet?.let { sim.actors.remove(it) }
-            puppet = if (i < 0) null else world.area(feeds[i].cam.area).exits["door"]?.let { sim.spawnAt(feeds[i].cam.area, it, autonomous = false) }
-        }
+            puppet = if (i < 0) null else world.area(feeds[i].cam.area).exits["door"]?.let { sim.spawnAt(feeds[i].cam.area, it, autonomous = false, model = heroModel()) }
+        } else bringHero()
     }
 
     private var onArrive: (() -> Unit)? = null
@@ -305,7 +319,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val p = puppet
         if (p == null || p.area.id != cam.area) {
             p?.let { sim.actors.remove(it) }
-            puppet = sim.spawnAt(cam.area, target, autonomous = false)
+            puppet = sim.spawnAt(cam.area, target, autonomous = false, model = if (explore) heroModel() else null)
         } else sim.walkTo(p, target)
     }
 

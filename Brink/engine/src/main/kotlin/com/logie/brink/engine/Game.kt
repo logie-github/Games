@@ -12,21 +12,17 @@ class ItemType(val id: String, val name: String, val description: String, val ki
 
 object Items {
     val knife = ItemType("knife", "Knife", "A sturdy knife. Better than bare hands.", ItemKind.WEAPON, sprite = "knife", power = 10)
-    val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. The batteries are dead.", ItemKind.PART, sprite = "blue_flashlight")
-    val batteries = ItemType("batteries", "Batteries", "Two fresh AA batteries.", ItemKind.PART)
-    val litFlashlight = ItemType("flashlight_lit", "Flashlight (working)", "A flashlight with fresh batteries. Equip it to light the way.", ItemKind.TOOL, sprite = "blue_flashlight")
-    val bandage = ItemType("bandage", "Bandage", "A roll of gauze. Treats minor wounds.", ItemKind.HEAL, heal = 30)
+    val flashlight = ItemType("flashlight", "Flashlight", "A flashlight. Equip it to light the way.", ItemKind.TOOL, sprite = "blue_flashlight")
+    /** The everyday medicine and food of the houses. */
+    val herb = ItemCatalog.get("green_herb")!!
     val antiseptic = ItemType("antiseptic", "Antiseptic", "A bottle of antiseptic. Not much use on its own.", ItemKind.PART, sprite = "green_vial")
     val firstAid = ItemType("first_aid", "First Aid Kit", "Cleaned and dressed properly. Restores full health.", ItemKind.HEAL, heal = 100, sprite = "first_aid_spray")
     val painkillers = ItemType("painkillers", "Painkillers", "Takes the edge off. Restores a little health.", ItemKind.HEAL, heal = 15, sprite = "red_vial")
-    val cannedFood = ItemType("canned_food", "Canned Food", "A tin of beans, still sealed. Restores some health.", ItemKind.HEAL, heal = 25)
-    val candy = ItemType("candy", "Candy", "A few wrapped sweets. Restores a little health.", ItemKind.HEAL, heal = 8)
     val houseKey = ItemType("house_key", "House Key", "The key to the front door.", ItemKind.KEY, sprite = "brass_key")
 
     /** Unordered pairs that combine into something new. */
     private val recipes: Map<Set<String>, ItemType> = mapOf(
-        setOf(flashlight.id, batteries.id) to litFlashlight,
-        setOf(bandage.id, antiseptic.id) to firstAid,
+        setOf(herb.id, antiseptic.id) to firstAid,
     )
     fun combine(a: ItemType, b: ItemType): ItemType? = recipes[setOf(a.id, b.id)]
 }
@@ -46,7 +42,7 @@ enum class Stat(val label: String, val effect: String) {
  * (the experience for a level rises with its square) but each at their own [rate], and each starts from their own
  * [base] stats (intellect, agility, strength, stamina). Level 20 is the top.
  */
-class Growth(val id: String, val rate: Float, val base: List<Int>) {
+class Growth(val id: String, val rate: Float, val base: List<Int>, val name: String = id.replaceFirstChar { it.uppercase() }) {
     /** Experience in all needed to be at [level]. */
     fun total(level: Int): Int { val n = (level - 1).coerceIn(0, MAX_LEVEL - 1); return (rate * (6 * n * n + 10 * n)).toInt() }
 
@@ -62,7 +58,7 @@ class Growth(val id: String, val rate: Float, val base: List<Int>) {
             Growth("claire", 0.90f, listOf(6, 6, 4, 4)),             // learns fastest
             Growth("brad", 1.05f, listOf(4, 5, 5, 6)),               // steady
             Growth("ben", 1.15f, listOf(3, 3, 7, 7)),                // the heavy hitter, slow to level
-            Growth("briefcase_woman", 1.00f, listOf(8, 5, 3, 4)),    // the sharpest
+            Growth("briefcase_woman", 1.00f, listOf(8, 5, 3, 4), "Vera"),    // the sharpest
         )
         fun of(id: String) = all.firstOrNull { it.id == id } ?: all[0]
     }
@@ -196,15 +192,25 @@ class Game {
     /** Starts over: every house on the map is generated afresh. */
     fun newGame(seed: Long = kotlin.random.Random.nextLong()) { neighborhood.reroll(seed); trip = null }
     val walk = Walkthrough(house)
-    val player = Player("SURVIVOR")
+    /** Everybody who can go out, each with a level, stats and health of their own. */
+    val party = Growth.all.map { Player(it.name.uppercase(), it) }
+    /** The one the player controls: whoever was picked for the trip. */
+    var player = party[0]
+        private set
+    fun lead(p: Player) { if (p in party) player = p }
     val inventory = Inventory().apply {
-        add(Items.knife); add(Items.flashlight); add(Items.batteries)
-        add(Items.bandage); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
+        add(Items.knife); add(Items.flashlight); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
     }
+    /** What is kept at the base: anything not packed for a trip. */
+    val stash = ArrayList<ItemType>().apply { add(Items.herb); add(Items.herb); add(Items.painkillers); add(Items.antiseptic) }
+    /** Packs the stash's item at [index] into the bag; false when the bag is full. */
+    fun pack(index: Int): Boolean { val item = stash.getOrNull(index) ?: return false; if (!inventory.add(item)) return false; stash.removeAt(index); return true }
+    /** Leaves what is in the bag's [slot] at the base. */
+    fun unpack(slot: Int) { val item = inventory.slots.getOrNull(slot) ?: return; inventory.remove(slot); stash.add(item) }
     val files = listOf(
         GameFile("Camera System", "Six cameras cover the property: front door, side yard, porch, driveway, front yard and backyard.\n\nThe monitor is in the office. Tap the left or right edge of the screen to switch feeds. A red lamp means something is moving on that feed."),
         GameFile("House Rules", "The living room connects to almost everything. The bedroom is the only way to the master bath and the closet.\n\nKeep the doors shut. Check the cameras before going anywhere near a window."),
-        GameFile("Supplies", "A bandage alone treats a minor wound. Cleaned with antiseptic first, it does far more.\n\nThe flashlight is useless without batteries."),
+        GameFile("Supplies", "A green herb alone treats a wound. Combined with antiseptic, it does far more.\n\nWhat is not packed for a trip stays in the stash at the base."),
     )
 
     companion object { const val COLLAPSE_HEALTH = 25 }

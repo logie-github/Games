@@ -192,7 +192,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         const val FISTS = 3
         const val CROWD = 1f / 6f
         const val DROP_CHANCE = 0.3f
-        val DROPS = listOf(Items.bandage, Items.batteries, Items.painkillers)
+        val DROPS = listOf(Items.herb, Items.painkillers)
     }
 }
 

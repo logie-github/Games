@@ -37,7 +37,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private val humans = ZombieSprites(context.assets, "humans", "humans.json")
     private val npcs by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
     private val looks = HashMap<Int, com.logie.brink.engine.Look>()
-    private val playerModel = "leon"
+    private val playerModel = game.player.growth.id
 
     private enum class Menu { COMMAND, TARGET, ITEM, NONE }
     private var menu = Menu.NONE

@@ -177,7 +177,7 @@ monitor (Fine / Caution / Danger from health, with a heartbeat trace that speeds
 hurt), the equipped item, an 8-slot inventory, a message box and four tabs.
 
 - **ITEM** — tap a slot to select it; USE, EQUIP / UNEQUIP, COMBINE and CHECK appear beside
-  the grid. COMBINE then takes a second slot (flashlight + batteries, bandage + antiseptic).
+  the grid. COMBINE then takes a second slot (green herb + antiseptic).
   Tapping the equip panel puts the equipped item away.
 - **MAP** — AREA: the overhead neighbourhood picture (`assets/map/neighborhood.jpg`) with the
   base lot tinted green (`AreaMap` in `Game.kt`); drag to pan, pinch to zoom (up to 8x); HOUSE: schematic of the rooms and doorways
@@ -229,9 +229,9 @@ plan, which follows from the size of its footprint; a house has kids' rooms exac
 kind of room has tidy, ransacked and bloodstained looks.
 
 **Searching.** Each dot is a piece of furniture that can hold things (`engine/Loot.kt`): medicine cabinets, vanities
-and linen shelves hold bandages, painkillers, antiseptic and now and then a first aid spray; drawers and nightstands
-hold batteries, painkillers, handgun bullets and the odd flashlight; closets, wardrobes and dressers hold bullets,
-shotgun shells and batteries; boxes, cabinets and the rest a mix. About a third are empty, most of the others hold one
+and linen shelves hold green herbs, painkillers, antiseptic and now and then a first aid spray; drawers and nightstands
+hold painkillers, handgun bullets and the odd flashlight; closets, wardrobes and dressers hold bullets,
+shotgun shells and green herbs; boxes, cabinets and the rest a mix. About a third are empty, most of the others hold one
 or two things, and in a turned-over room seven in ten are empty. Opening a dot lists what is inside as Take buttons;
 a taken thing goes into the pack (8 slots) and stays gone from that house until a new game. What each dot holds
 follows from the neighbourhood's seed.
@@ -245,7 +245,7 @@ to the dot in the picture, worked out by `build_house_rooms.py`). Tapping a dot 
 The living follow the reverse of the zombies' rules (`Survivors`, `Bands`). Each member of a house's household
 (`Plan.household`) is its own roll: 50% in an untouched house, 25% in a turned-over one, 10% in a bloodstained one,
 blended by the share of rooms in each state; no adult, no family. What they carry grows with their number and with how
-untouched the house is (two things each, one, or 0.4), canned food first. They stand in a room without zombies, drawn
+untouched the house is (two things each, one, or 0.4), green herbs first. They stand in a room without zombies, drawn
 from the `npcs` set in rolled looks, children at 0.72 height. Walking into one opens a `PromptView` (the lines there are
 placeholders for dialogue):
 
@@ -291,7 +291,7 @@ the choice is theirs (people with a grudge attack, the rest slip out). The choic
 With more than one person to pick from, a hostile choice first asks whom it is aimed at: all of them, or one. Enslave
 picks among the adults; Attack, Exploit and Degrade can be aimed at a child as well (a child in a fight has 1 health
 and hits for about 1, and pays no experience or loot) (Exploit on a child steals
-their candy, an item that heals 8; Degrade is insults and threats).
+their candy, which is only said, no item changes hands; Degrade is insults and threats).
 
 - **Hostile / Attack**: the fight with those picked; winning pays their share of what the band carried. All beaten,
   the band is not met again; otherwise the rest stay and hold it against the player.
@@ -367,6 +367,22 @@ dialog asks for the final confirmation. Failures and a declined install are repo
 looked at on launch and again when the base screen returns after 15 minutes.
 
 State (rooms, health, inventory, files) lives in `engine/.../Game.kt`.
+
+## The party, the loadout and the steady hand
+
+Six characters can go out, each with a level, stats and health of their own (`Game.party`). GO on a planned trip first
+opens the loadout screen (`LoadoutView`): a tap picks who goes, and a tap on a thing moves it between the eight-slot
+bag and the stash kept at the base. Whoever is picked is the one controlled from then on: the figure walked about the
+rooms of a house, the fighter in a battle, and the person standing in whichever room of the base is on show.
+
+Every item has a picture from `assets/items`; the earlier drawn ones (batteries, bandage, canned food, candy) are gone.
+The flashlight works as found, and the green herb is the common medicine and food.
+
+Exploit, Degrade and Enslave are settled by a timing bar (`TimingView`, rules in `Nerve`): a marker sweeps back and
+forth and a tap stops it. Inside the green zone they give way (Enslave then takes them with no fight); outside it, or
+after four sweeps, they fight. The zone widens with agility and intellect, narrows with the best weapon among the
+adults aimed at, and is 0.9 of that for Degrade and 0.7 for Enslave. In a house only the room's name is written on the
+screen, and every bedroom is just "Bedroom".
 
 ## Controls
 

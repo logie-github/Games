@@ -129,19 +129,9 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
 
     override fun onDraw(canvas: Canvas) {
         text.textAlign = Paint.Align.LEFT; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
-        text.color = DIM; text.textSize = u * 0.8f
-        val head = "HOUSE ${visit.house.number}   ${visit.summary}".uppercase()
-        text.measureText(head).let { if (it > width - u * 2f) text.textSize *= (width - u * 2f) / it }       // narrow, upright screens
-        canvas.drawText(head, u * 1f, u * 1.6f, text)
+        // only the room's name: who is in it is there to be seen
         text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
-        canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text); text.typeface = Ui.type
-        val lurking = visit.zombies.size
-        if (lurking > 0) { text.color = DANGER; text.textSize = u * 0.8f; canvas.drawText(if (lurking == 1) "1 ZOMBIE IN THE ROOM" else "$lurking ZOMBIES IN THE ROOM", u * 1f, u * 4.7f, text) }
-        visit.band?.let { b ->
-            val n = b.members.size
-            text.color = if (b.mood == com.logie.brink.engine.Mood.HOSTILE) DANGER else FG; text.textSize = u * 0.8f
-            canvas.drawText(if (n == 1) "1 SURVIVOR IN THE ROOM" else "$n SURVIVORS IN THE ROOM", u * 1f, u * (if (lurking > 0) 5.8f else 4.7f), text)
-        }
+        canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 2.4f, text); text.typeface = Ui.type
         text.clearShadowLayer()
 
         stroke.strokeWidth = u * 0.05f

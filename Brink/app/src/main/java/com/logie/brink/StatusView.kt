@@ -590,10 +590,6 @@ object ItemIcons {
                 box(-0.45f, -0.09f, 0.15f, 0.09f, 0xFF30323C); box(0.15f, -0.16f, 0.38f, 0.16f, 0xFF50535F)
                 box(0.38f, -0.14f, 0.44f, 0.14f, if (id == "flashlight_lit") 0xFFFFE680 else 0xFF8A8D99)
                 if (id == "flashlight_lit") { fill.color = 0x55FFE680; c.drawCircle(cx + 0.5f * s, cy, 0.2f * s, fill) } }
-            "batteries" -> for (k in 0..1) { val o = -0.2f + k * 0.26f
-                box(o, -0.3f, o + 0.2f, 0.34f, 0xFF2E7D4A); box(o, -0.3f, o + 0.2f, -0.1f, 0xFFC9A227); box(o + 0.06f, -0.37f, o + 0.14f, -0.3f, 0xFFB0B3BD) }
-            "bandage" -> { fill.color = 0xFFE9E4D6.toInt(); c.drawCircle(cx - 0.1f * s, cy, 0.26f * s, fill)
-                box(-0.1f, 0.06f, 0.42f, 0.26f, 0xFFE9E4D6); fill.color = 0xFFB9B3A2.toInt(); c.drawCircle(cx - 0.1f * s, cy, 0.09f * s, fill) }
             "antiseptic" -> { box(-0.17f, -0.2f, 0.17f, 0.42f, 0xFF7A4A22); box(-0.08f, -0.4f, 0.08f, -0.2f, 0xFFE0E0E0); box(-0.17f, 0f, 0.17f, 0.24f, 0xFFEDE8DA) }
             "first_aid" -> { box(-0.4f, -0.26f, 0.4f, 0.32f, 0xFFE9E4D6); box(-0.12f, -0.36f, 0.12f, -0.26f, 0xFF8A8D99)
                 box(-0.06f, -0.14f, 0.06f, 0.2f, 0xFFD0342C); box(-0.17f, -0.03f, 0.17f, 0.09f, 0xFFD0342C) }

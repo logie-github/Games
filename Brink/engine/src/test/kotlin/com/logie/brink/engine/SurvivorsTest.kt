@@ -37,7 +37,7 @@ class SurvivorsTest {
         }
     }
 
-    private fun band(bands: Bands, house: Int, loot: List<ItemType> = listOf(Items.cannedFood, Items.bandage, Items.batteries)) =
+    private fun band(bands: Bands, house: Int, loot: List<ItemType> = listOf(Items.herb, Items.painkillers, Items.antiseptic)) =
         bands.family(house) { Triple(listOf(Survivor("a", true, Arms.BAT, 1), Survivor("b", true, Arms.FISTS, 2), Survivor("c", false, Arms.FISTS, 3)), loot, 0) }!!
 
     @Test fun releasedBandsRoamAndSomeComeBackArmed() {
@@ -47,7 +47,7 @@ class SurvivorsTest {
             val before = b.loot.size
             val p = bands.release(b, Random(s), bag)
             assertTrue(b in bands.roaming); assertNull(bands.home[5]); assertNull(b.houseId)
-            if (p.given.isNotEmpty()) { gifts++; assertEquals(Items.cannedFood, p.given[0]) }
+            if (p.given.isNotEmpty()) { gifts++; assertEquals(Items.herb, p.given[0]) }
             when (b.mood) {
                 Mood.HOSTILE -> { hostile++; assertEquals(1, b.returns); assertTrue(b.adults[0].arms.ordinal > Arms.BAT.ordinal); assertTrue(b.loot.size >= before - p.given.size + 2) }
                 Mood.FRIENDLY -> friendly++
@@ -61,7 +61,7 @@ class SurvivorsTest {
         val bands = Bands(); val b = band(bands, 1); val bag = Inventory().apply { add(Items.firstAid); add(Items.painkillers) }
         assertEquals(Items.painkillers, bands.give(b, bag))
         assertEquals(Mood.FRIENDLY, b.mood); assertTrue(b in bands.roaming)
-        assertEquals(listOf<ItemType>(Items.cannedFood), bands.greet(b, bag).given)
+        assertEquals(listOf<ItemType>(Items.herb), bands.greet(b, bag).given)
         val got = (0 until 200).mapNotNull { bands.visit(Random(it), Inventory()) }
         assertTrue(got.isNotEmpty())
         assertNull(Bands().give(band(Bands(), 2), Inventory()))
@@ -72,7 +72,7 @@ class SurvivorsTest {
         bands.release(b, Random(1), Inventory()); b.mood = Mood.HOSTILE
         val raids = (0 until 1000).count { bands.raid(Random(it)) === b }
         assertTrue(raids in 180..320, "raids $raids")
-        val bag = Inventory().apply { add(Items.knife); add(Items.houseKey); add(Items.bandage); add(Items.batteries); add(Items.painkillers); toggleEquip(0) }
+        val bag = Inventory().apply { add(Items.knife); add(Items.houseKey); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); toggleEquip(0) }
         val taken = bands.plunder(b, bag, Random(3))
         assertEquals(2, taken.size); assertTrue(Items.knife in bag.slots && Items.houseKey in bag.slots)
         bands.beaten(b); assertTrue(bands.roaming.isEmpty()); assertNull(bands.raid(Random(1)))
@@ -87,7 +87,7 @@ class SurvivorsTest {
             val fight = Battle(p, inv, b.enemies(), Random(s), b.loot); fight.start()
             var turns = 0
             while (fight.state == BattleState.COMMAND && turns++ < 60) fight.attack(fight.living.first())
-            if (fight.state == BattleState.WON) { won++; assertEquals(b.loot.toList(), fight.loot.toList()); assertTrue(Items.cannedFood in inv.slots); assertTrue(turns in 4..9, "turns $turns") }
+            if (fight.state == BattleState.WON) { won++; assertEquals(b.loot.toList(), fight.loot.toList()); assertTrue(Items.herb in inv.slots); assertTrue(turns in 4..9, "turns $turns") }
         }
         assertTrue(won > 150, "won $won")
     }
@@ -117,7 +117,7 @@ class SurvivorsTest {
         n.reroll(1L); assertTrue(n.bands.roaming.isEmpty())
     }
 
-    private fun solo(bands: Bands) = bands.family(9) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.bandage), 0) }!!
+    private fun solo(bands: Bands) = bands.family(9) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
 
     @Test fun nobodyMentionsChildrenWhoAreNotThere() {
         val alone = solo(Bands()); val family = band(Bands(), 1)
@@ -147,7 +147,7 @@ class SurvivorsTest {
         val bands = Bands(); val b = band(bands, 1); val hp = b.enemies()[0].maxHp; b.sour(60)
         run { val k = band(Bands(), 1); k.sour(90); val p = Player("t"); p.health = 20; var i = 0; var got: Parting? = null
             while (got == null) got = Bands().exploit(k, Random(i++), Inventory(), p, k.kids)
-            assertEquals(listOf<ItemType>(Items.candy), got.given); assertTrue(k.loot.size >= 3); assertEquals(20, p.health); assertEquals(15, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 90 }) }
+            assertTrue(got.given.isEmpty()); assertTrue(k.loot.size >= 3); assertEquals(20, p.health); assertEquals(15, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 90 }) }
         run { val k = band(Bands(), 1); val e = k.enemies(k.kids)[0]; assertEquals(1, e.maxHp); assertEquals(1, e.atk); assertEquals(0, e.xp); assertEquals(3, k.enemies(k.members).size)
             assertTrue(k.shareOf(emptyList()).isEmpty()); assertTrue(!Bands().felled(k, k.kids)); assertEquals(2, k.members.size) }
         // a child can be the one insulted: it costs their good opinion and nothing else
@@ -176,11 +176,11 @@ class SurvivorsTest {
         for (s in 0 until 400) {
             val x = band(Bands(), 1); val bag = Inventory().apply { add(Items.painkillers) }
             val r = Bands().share(x, Random(s), bag)
-            if (r.gave != null) { gave++; assertEquals(Items.painkillers, r.gave); assertTrue(Items.painkillers in x.loot) } else { got++; assertEquals(Items.cannedFood, r.got) }
+            if (r.gave != null) { gave++; assertEquals(Items.painkillers, r.gave); assertTrue(Items.painkillers in x.loot) } else { got++; assertEquals(Items.herb, r.got) }
             assertEquals(50, x.disposition); assertEquals(Mood.FRIENDLY, x.mood)
         }
         assertTrue(gave in 150..250 && got in 150..250, "$gave $got")
-        assertEquals(Items.cannedFood, bands.share(b, Random(1), Inventory()).got); assertEquals(75, b.disposition)
+        assertEquals(Items.herb, bands.share(b, Random(1), Inventory()).got); assertEquals(75, b.disposition)
         assertTrue(!bands.recruitable(b))
         bands.talk(b, Random(1)); assertTrue(bands.recruit(b)); assertTrue(b in bands.residents && bands.home[1] == null)
         val c = solo(bands)

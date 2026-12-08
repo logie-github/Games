@@ -13,6 +13,7 @@ import com.logie.brink.engine.Band
 import com.logie.brink.engine.Dialogue
 import com.logie.brink.engine.ItemType
 import com.logie.brink.engine.Mood
+import com.logie.brink.engine.Nerve
 import com.logie.brink.engine.Zombies
 import com.logie.brink.engine.Game
 import com.logie.brink.engine.HouseVisit
@@ -41,7 +42,7 @@ class MainActivity : Activity() {
         fun asset(name: String) = assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
         game.neighborhood = com.logie.brink.engine.Neighborhood.parse(asset("map/houses.json"), asset("map/nav.json"), seed)
         feed = FeedView(this) { show(baseLayer) }
-        rooms = FeedView(this, "rooms", background = true) { }
+        rooms = FeedView(this, "rooms", background = true) { }.apply { hero = game.player.growth.id }
         status = StatusView(this, game, onGo = { startExpedition(it) }) { show(baseLayer) }
         status.onStats = { StatsView(this, game.player) { show(status) }.also { statsSheet = it; show(it) } }
         base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) },
@@ -65,6 +66,16 @@ class MainActivity : Activity() {
 
     /** Walks the planned trip to [house]: the journey is rolled from the zombies about right now, and every meeting is a battle. */
     private fun startExpedition(house: MapHouse) {
+        game.trip?.takeIf { it.house === house } ?: return
+        // first: who goes, and what they carry
+        val pack = LoadoutView(this, game, onGo = { who ->
+            game.lead(who); rooms.hero = who.growth.id; houseRooms.hero = who.growth.id
+            setOut(house)
+        }, onBack = { busy = null; show(status) })
+        busy = pack; show(pack)
+    }
+
+    private fun setOut(house: MapHouse) {
         val trip = game.trip?.takeIf { it.house === house } ?: return
         val models = ZombieSprites(assets).models
         val roster = ZombieRoster(models.map { it.id })
@@ -151,10 +162,16 @@ class MainActivity : Activity() {
                         then(if (pick == 0) adults else listOf(adults[pick - 1]))
                     }
                 }
+                /** The steady hand that settles a hostile choice short of a fight: [then] hears whether they gave way. */
+                fun nerve(act: Nerve.Act, label: String, targets: List<com.logie.brink.engine.Survivor>, then: (Boolean) -> Unit) {
+                    lateinit var bar: TimingView
+                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets)) { hit -> layer.removeView(bar); then(hit) }
+                    layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
+                }
                 fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
                     when (pick) {
                         0 -> aim("Attack", kids = true) { fight(it) }
-                        1 -> aim("Exploit", kids = true) { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
+                        1 -> aim("Exploit", kids = true) { t -> nerve(Nerve.Act.EXPLOIT, "Exploit", t) { hit -> val p = bands.exploit(band, rnd, game.inventory, game.player, t, resist = !hit)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
                             else {
                                 // What happens is not shown: the screen goes to black, and comes back on what it left behind.
@@ -166,11 +183,17 @@ class MainActivity : Activity() {
                                     layer.removeView(fade)
                                 }
                                 layer.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH)); busy = fade
-                            } }
-                        2 -> aim("Degrade", kids = true) { t -> val p = bands.degrade(band, rnd, game.inventory, t)
+                            } } }
+                        2 -> aim("Degrade", kids = true) { t -> nerve(Nerve.Act.DEGRADE, "Degrade", t) { hit -> val p = bands.degrade(band, rnd, game.inventory, t, resist = !hit)
                             if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
-                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }
-                        else -> aim("Enslave") { fight(it, captured = true) }
+                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } } }
+                        // cowed, they come without a fight; otherwise it is a fight, and the ones beaten are taken
+                        else -> aim("Enslave") { t -> nerve(Nerve.Act.ENSLAVE, "Enslave", t) { hit ->
+                            if (!hit) note(say(Dialogue.hostile), "They will not go quietly.") { fight(t, captured = true) }
+                            else { val all = bands.capture(band, t)
+                                if (all) away(band) else houseRooms.setPeople(band.members, false)
+                                note(say(Dialogue.broken), if (t.size == 1 && !all) "They are marched to the base and put to work. The rest will not forget it." else "They are marched to the base and put to work.") { back(0.5f) } }
+                        } }
                     }
                 }
                 fun friendlyMenu() {

@@ -3,6 +3,8 @@ package com.logie.brink.engine
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class LevelTest {
@@ -34,7 +36,7 @@ class LevelTest {
         while (p.raise(Stat.INTELLECT)) {}
         assertEquals(29, p.stat(Stat.INTELLECT)); assertEquals(0, p.points)
         assertTrue(p.critChance > 0.19f && p.healing > 1.2f && p.learning > 1.1f)
-        assertEquals(37, p.heals(Items.bandage))
+        assertEquals(49, p.heals(Items.herb))
         val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.AGILITY)) {}; while (q.raise(Stat.STAMINA)) {}
         assertEquals(75, q.stat(Stat.AGILITY)); assertEquals(14, q.speedBonus); assertTrue(q.dodge > 0.3f); assertEquals(30, q.stat(Stat.STAMINA)); assertEquals(150, q.maxHealth)
     }
@@ -84,5 +86,29 @@ class LevelTest {
             if (moved.isNotEmpty()) { settled++; assertTrue(moved.first() !== b && moved.first().loot.isNotEmpty()) }
         }
         assertEquals(1, refilled); assertEquals(1, settled)
+    }
+
+    @Test fun thePartyTheStashAndTheSteadyHand() {
+        val g = Game(); assertEquals(6, g.party.size); assertSame(g.party[0], g.player); assertEquals("LEON", g.player.name)
+        g.lead(g.party[4]); assertEquals("ben", g.player.growth.id); g.lead(Player("x")); assertEquals("BEN", g.player.name)
+        g.party[0].health = 10; assertEquals(g.player.maxHealth, g.player.health)                 // each their own health
+        val n = g.stash.size; val k = g.inventory.slots.indexOf(Items.knife)
+        g.inventory.toggleEquip(k); g.unpack(k); assertNull(g.inventory.equipped); assertSame(Items.knife, g.stash.last())
+        assertTrue(g.pack(g.stash.size - 1)); assertEquals(n, g.stash.size)
+        while (g.pack(0)) {}; assertTrue(g.inventory.slots.all { it != null }); assertTrue(g.stash.isNotEmpty())
+        assertTrue((g.stash + g.inventory.slots.filterNotNull()).all { it.sprite != null })
+        // the zone: wider for the quick, narrower against guns, narrowest for Enslave; children put up nothing
+        val p = Player("t"); val bat = listOf(Survivor("a", true, Arms.BAT, 1)); val gun = listOf(Survivor("a", true, Arms.SHOTGUN, 1)); val kid = listOf(Survivor("k", false, Arms.FISTS, 1))
+        val z = Nerve.zone(Nerve.Act.EXPLOIT, p, bat)
+        assertTrue(z > Nerve.zone(Nerve.Act.EXPLOIT, p, gun) && z > Nerve.zone(Nerve.Act.DEGRADE, p, bat) && Nerve.zone(Nerve.Act.DEGRADE, p, bat) > Nerve.zone(Nerve.Act.ENSLAVE, p, bat))
+        assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, p, kid) > z)
+        val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.AGILITY)) {}
+        assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, q, bat) > z); assertTrue(Nerve.zone(Nerve.Act.ENSLAVE, q, kid) <= Nerve.MAX); assertTrue(Nerve.zone(Nerve.Act.ENSLAVE, p, gun) >= Nerve.MIN)
+        assertEquals(0f, Nerve.marker(0f)); assertEquals(1f, Nerve.marker(Nerve.SWEEP), 0.001f); assertEquals(0.5f, Nerve.marker(Nerve.SWEEP * 1.5f), 0.001f)
+        assertTrue(Nerve.hit(0.5f, 0.4f, 0.2f) && !Nerve.hit(0.7f, 0.4f, 0.2f)); assertTrue(Nerve.over(Nerve.SWEEP * Nerve.SWEEPS) && !Nerve.over(1f))
+        // the outcome can be decided from outside
+        val bands = Bands(); val b = bands.family(3) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
+        assertNull(bands.degrade(b, kotlin.random.Random(1), Inventory(), resist = true))
+        assertTrue(bands.exploit(b, kotlin.random.Random(1), Inventory(), p, resist = false) != null)
     }
 }
