@@ -16,6 +16,42 @@ class RoomArt(val id: String, val label: String, val kind: RoomKind, val conditi
  *  once per kind (until it has more rooms of the kind than looks) and keeps it until the next new game. */
 object RoomArtCatalog {
     val all = listOf(
+        RoomArt("garage_workbench", "Workbench and pegboard", RoomKind.GARAGE),
+        RoomArt("garage_mower", "Lawn mower and garden shelf", RoomKind.GARAGE),
+        RoomArt("garage_red_car", "Red car and folding chairs", RoomKind.GARAGE),
+        RoomArt("garage_blue_sedan", "Blue sedan and oil shelf", RoomKind.GARAGE),
+        RoomArt("garage_bikes", "Bicycles on a brick wall", RoomKind.GARAGE),
+        RoomArt("garage_minivan", "Minivan and a scooter", RoomKind.GARAGE),
+        RoomArt("garage_pickup", "Pickup and wall cabinet", RoomKind.GARAGE),
+        RoomArt("garage_laundry", "Washer, dryer and shelves", RoomKind.GARAGE),
+        RoomArt("garage_pingpong", "Ping-pong table and wagon", RoomKind.GARAGE),
+        RoomArt("garage_suv", "Green SUV and sports gear", RoomKind.GARAGE),
+        RoomArt("garage_canoe", "Canoe on sawhorses", RoomKind.GARAGE),
+        RoomArt("garage_freezer", "Chest freezer and bare joists", RoomKind.GARAGE),
+        RoomArt("garage_stroller", "White SUV, stroller and wagon", RoomKind.GARAGE),
+        RoomArt("garage_scooter", "Scooter and stacked tyres", RoomKind.GARAGE),
+        RoomArt("garage_potting", "Potting bench and wheelbarrow", RoomKind.GARAGE),
+        RoomArt("garage_hatchback", "Maroon hatchback and drying rack", RoomKind.GARAGE),
+        RoomArt("garage_gym", "Weight bench and mats", RoomKind.GARAGE),
+        RoomArt("garage_wagon", "Station wagon and utility sink", RoomKind.GARAGE),
+        RoomArt("garage_bloody_laundry", "Bloody: washer and spilled sheets", RoomKind.GARAGE, RoomState.BLOODY),
+        RoomArt("garage_bloody_workbench", "Bloody: workbench and pegboard", RoomKind.GARAGE, RoomState.BLOODY),
+        RoomArt("garage_bloody_sedan", "Bloody: sedan with the door open", RoomKind.GARAGE, RoomState.BLOODY),
+        RoomArt("garage_bloody_bike", "Bloody: bicycle by the door", RoomKind.GARAGE, RoomState.BLOODY),
+        RoomArt("garage_bloody_pickup", "Bloody: pickup bed under a blanket", RoomKind.GARAGE, RoomState.BLOODY),
+        RoomArt("garage_bloody_trail", "Bloody: trail from the steps", RoomKind.GARAGE, RoomState.BLOODY),
+        RoomArt("garage_wrecked_trailer", "Ransacked: trailer under a tarp", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_sewing", "Ransacked: sewing table and quilt", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_band", "Ransacked: amp, keyboard and rug", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_stairs", "Ransacked: cabinets and parts trays", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_van", "Ransacked: van with the seats out", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_freezer", "Ransacked: emptied chest freezer", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_camping", "Ransacked: camping gear", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_truck", "Ransacked: pickup and torn cabinet", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_shelf", "Ransacked: shelving fallen on the car", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_toolchest", "Ransacked: red tool chest", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_hatch", "Ransacked: hatchback stripped", RoomKind.GARAGE, RoomState.RANSACKED),
+        RoomArt("garage_wrecked_sports", "Ransacked: sports locker and bike", RoomKind.GARAGE, RoomState.RANSACKED),
         RoomArt("kids_bunk", "Bunk beds", RoomKind.KIDS),
         RoomArt("kids_iron_bed", "Iron bed and wardrobe", RoomKind.KIDS),
         RoomArt("kids_basement", "Basement bedroom", RoomKind.KIDS),
@@ -316,7 +352,9 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
 
         fun states(plan: Plan, seed: Long): Pair<Set<Int>, Set<Int>> {
             val rnd = Random(seed * 131 + 7); val ransacked = HashSet<Int>(); val bloody = HashSet<Int>()
-            for (r in plan.rooms) { val v = rnd.nextFloat(); if (v < BLOODY) bloody += r.id else if (v < BLOODY + RANSACKED) ransacked += r.id }
+            // One roll for the whole house: every room in it is tidy, ransacked or bloodstained together.
+            val v = rnd.nextFloat(); val ids = plan.rooms.map { it.id }
+            if (v < BLOODY) bloody += ids else if (v < BLOODY + RANSACKED) ransacked += ids
             return ransacked to bloody
         }
 
