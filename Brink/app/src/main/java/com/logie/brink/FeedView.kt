@@ -67,8 +67,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private val folkSprites = if (explore) ZombieSprites(context.assets, "npcs", "npcs.json") else null
     private class Folk(val look: Look, val scale: Float)
     private val folk = HashMap<Actor, Folk>()
-    /** Called when the player walks into one of the room's survivors. */
-    var onMeet: (() -> Unit)? = null
+    /** Called when the player and one of the room's survivors meet; the argument is true when they came to the player. */
+    var onMeet: ((approached: Boolean) -> Unit)? = null
     /** Called with the model id of a room's zombie the player has walked into. */
     var onBump: ((String) -> Unit)? = null
     /** Seconds before a zombie can be bumped into again (after running from one). */
@@ -370,7 +370,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             if (!bumped && calm <= 0f && p != null) folk.keys.firstOrNull { sim.touching(it, p) }?.let { z ->
                 bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
                 val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
-                post { onMeet?.invoke() }
+                val came = z === comer && z.pace > 0.5f
+                post { onMeet?.invoke(came) }
             }
         }
         if (bumped) behind = 0f

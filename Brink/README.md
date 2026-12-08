@@ -279,12 +279,30 @@ past 75. Counting from 5:
 Experience comes from winning fights (`Battle.xp`): Walker 10, Runner 14, Brute 20, plus a sixth for each opponent
 past the first. Survivors pay less (4, plus 2 per weapon step and 3 per return): they are met for what they carry.
 
-### Talking to survivors
+### Meeting survivors
 
-Meeting a band opens a `PromptView` with a talking head: the speaker's standing frame facing the lens, cut to head and
-shoulders, bobbing. The line is picked from `Dialogue` (50 lines: 20 wary, 10 friendly, 10 hostile, 5 thanks, 5
-parting). Bands that approach (`Band.approaches`: hostile and friendly always, wary ones about half the time) send
-one adult walking up to the player once the player is in front of them, so the talk can start from their side.
+A band is a family (`Band.surname`, adults and children; each `Survivor` has a `disposition`, -100 to 100, towards the
+player, which little reads yet). Meeting one opens a `StanceView`: HOSTILE on the left, FRIENDLY on the right, and
+below them the speaker's talking head (their standing frame facing the lens, cut to head and shoulders, bobbing) with
+a line from `Dialogue` that fits the family (no talk of children when none are there, no "we" from someone alone).
+When they walked up to the player (`Band.approaches`) there is a 3 second countdown in the middle; when it runs out
+the choice is theirs (people with a grudge attack, the rest slip out). The choice opens a menu (`Bands`):
+
+- **Hostile / Attack**: the fight; winning pays what they carried and they are not met again.
+- **Hostile / Exploit**: robbery under threat. 25% they fight instead. Otherwise everything they carry that fits is
+  taken, half of full health comes back, disposition -75, and they take to the road (35% to come back armed).
+- **Hostile / Degrade**: their nerve is broken. 30% they snap and fight. Otherwise they are weaker in every later
+  fight (-8 health, -1 damage each time), disposition -40, they drop one thing and run (20% to come back armed).
+- **Hostile / Enslave**: the fight first; won, they are taken to the base (disposition -100). Each return to the
+  base, each captive band has a 50% chance of having made an item and a 15% chance of revolting (a fight at the base;
+  lose or run and they escape armed with up to two things from the bag).
+- **Friendly / Talk**: disposition +10; the unsure come round half the time.
+- **Friendly / Share**: the player's least healing item for one of theirs; they turn friendly, disposition +30.
+- **Friendly / Recruit**: friendly people with disposition 20 or more move into the base: raids are half as likely
+  and they make an item on half the returns. Fighting beside the player comes later.
+- **Friendly / Flee**: the player walks away. People with a grudge cut the player off half the time.
+
+A friendly choice (other than Flee) with people who hold a grudge lands 30% of the time; otherwise they attack.
 
 ### Houses fill again
 

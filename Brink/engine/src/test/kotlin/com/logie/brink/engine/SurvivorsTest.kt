@@ -116,4 +116,52 @@ class SurvivorsTest {
         assertNotNull(n.bands.roaming.firstOrNull())
         n.reroll(1L); assertTrue(n.bands.roaming.isEmpty())
     }
+
+    private fun solo(bands: Bands) = bands.family(9) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.bandage), 0) }!!
+
+    @Test fun nobodyMentionsChildrenWhoAreNotThere() {
+        val alone = solo(Bands()); val family = band(Bands(), 1)
+        assertTrue(alone.kids.isEmpty() && family.kids.size == 1)
+        for (mood in Mood.values()) for (s in 0 until 300) {
+            alone.mood = mood
+            for (list in listOf(Dialogue.wary, Dialogue.friendly, Dialogue.hostile, Dialogue.thanks, Dialogue.parting, Dialogue.broken, Dialogue.joining, Dialogue.refusing)) {
+                val line = Dialogue.pick(list, alone, false, Random(s)).lowercase()
+                assertTrue("kid" !in line && "child" !in line && "knife down" !in line, line)
+                assertTrue(" we " !in " $line" && " us" !in line.replace("use", "") && "we'" !in line, line)
+            }
+        }
+        assertTrue((0 until 300).any { "kids" in Dialogue.pick(Dialogue.wary, family, false, Random(it)) })
+        assertTrue(Dialogue.all.size >= 50)
+        assertEquals("The ${family.surname} family", family.title); assertEquals("2 adults, 1 child", family.summary); assertEquals(alone.surname, alone.title)
+    }
+
+    @Test fun hostileChoices() {
+        var fights = 0
+        for (s in 0 until 1000) {
+            val bands = Bands(); val b = band(bands, 1); val bag = Inventory(); val p = Player("t"); p.health = 20
+            val got = bands.exploit(b, Random(s), bag, p)
+            if (got == null) { fights++; assertEquals(Mood.HOSTILE, b.mood); assertEquals(20, p.health); continue }
+            assertEquals(3, got.given.size); assertEquals(70, p.health); assertEquals(-75, b.disposition); assertTrue(b in bands.roaming)
+        }
+        assertTrue(fights in 200..300, "fights $fights")
+        val bands = Bands(); val b = band(bands, 1); val hp = b.enemies()[0].maxHp
+        var s = 0; while (bands.degrade(b, Random(s), Inventory()) == null) s++
+        assertEquals(1, b.broken); assertEquals(-40, b.disposition); assertTrue(b.enemies()[0].maxHp < hp || b.returns > 0)
+        bands.capture(b); assertTrue(b in bands.captives && b !in bands.roaming); assertEquals(-100, b.disposition)
+        assertTrue((0 until 50).any { bands.produce(Random(it), Inventory()) != null })
+        val rebel = (0 until 200).firstNotNullOf { bands.revolt(Random(it)) }
+        bands.escaped(rebel, Random(1)); assertTrue(bands.captives.isEmpty() && rebel in bands.roaming && rebel.mood == Mood.HOSTILE)
+    }
+
+    @Test fun friendlyChoices() {
+        val bands = Bands(); val b = band(bands, 1); val bag = Inventory().apply { add(Items.painkillers) }
+        assertTrue(!bands.recruit(b))
+        val (mine, back) = bands.share(b, bag)
+        assertEquals(Items.painkillers, mine); assertEquals(listOf<ItemType>(Items.cannedFood), back.given); assertEquals(Mood.FRIENDLY, b.mood); assertEquals(30, b.disposition)
+        assertTrue(bands.recruit(b)); assertTrue(b in bands.residents && bands.home[1] == null)
+        val c = solo(bands); bands.talk(c, Random(1)); assertEquals(10, c.disposition)
+        c.mood = Mood.HOSTILE
+        val calmed = (0 until 1000).count { c.mood = Mood.HOSTILE; bands.calm(c, Random(it)) }
+        assertTrue(calmed in 240..360, "calmed $calmed")
+    }
 }

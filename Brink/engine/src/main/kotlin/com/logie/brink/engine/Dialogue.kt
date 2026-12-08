@@ -2,74 +2,102 @@ package com.logie.brink.engine
 
 import kotlin.random.Random
 
-/** What survivors say when met. One line is picked for the moment; the lists are meant to be added to. */
+/** Something a survivor says. [kids] lines are only for families with children there, [many] for more than one
+ *  person, [knife] for when the player has a blade in hand. */
+class Line(val text: String, val kids: Boolean = false, val many: Boolean = false, val knife: Boolean = false)
+
+/** What survivors say when met. One line that fits the family is picked for the moment; the lists are meant to be added to. */
 object Dialogue {
     /** People at home, or unsure of the player. */
     val wary = listOf(
-        "Hey! You aren't supposed to be here.",
-        "Please, don't hurt us!",
-        "Stay back. I mean it.",
-        "This is our house. Get out.",
-        "We don't have anything. Just go.",
-        "Who are you? How did you get in?",
-        "Don't come any closer.",
-        "Are you bitten? Show me your arms.",
-        "Take what you want, just leave the kids alone.",
-        "I thought everyone on this street was dead.",
-        "Keep your voice down. They hear everything.",
-        "Is it only you? Is anyone else out there?",
-        "We've been quiet for weeks. Don't ruin it.",
-        "Put the knife down and we can talk.",
-        "I'm not afraid to use this.",
-        "You're alive. You're actually alive.",
-        "Did you close the door behind you? Did you?",
-        "There's nothing left in here worth dying for.",
-        "One more step and I swing.",
-        "We just want to be left alone.",
+        Line("Hey! You aren't supposed to be here."),
+        Line("Please, don't hurt us!", many = true),
+        Line("Please, don't hurt me!"),
+        Line("Stay back. I mean it."),
+        Line("This is our house. Get out.", many = true),
+        Line("We don't have anything. Just go.", many = true),
+        Line("Who are you? How did you get in?"),
+        Line("Don't come any closer."),
+        Line("Are you bitten? Show me your arms."),
+        Line("Take what you want, just leave the kids alone.", kids = true),
+        Line("I thought everyone on this street was dead."),
+        Line("Keep your voice down. They hear everything."),
+        Line("Is it only you? Is anyone else out there?"),
+        Line("We've been quiet for weeks. Don't ruin it.", many = true),
+        Line("Put the knife down and we can talk.", knife = true),
+        Line("I'm not afraid to use this."),
+        Line("You're alive. You're actually alive."),
+        Line("Did you close the door behind you? Did you?"),
+        Line("There's nothing left in here worth dying for."),
+        Line("One more step and I swing."),
+        Line("We just want to be left alone.", many = true),
     )
     /** People the player has been good to. */
     val friendly = listOf(
-        "It's you! Thank God, a friendly face.",
-        "We wondered if you'd made it.",
-        "You let us walk. We haven't forgotten.",
-        "Easy, everyone. This one is all right.",
-        "Good to see you still breathing.",
-        "Sit a minute. We have a little to spare.",
-        "The kids still talk about you.",
-        "We owe you. Take something for the road.",
-        "Careful out there. The street is worse at night.",
-        "If you ever need a door opened, knock twice.",
+        Line("It's you! Thank God, a friendly face."),
+        Line("We wondered if you'd made it.", many = true),
+        Line("You let us walk. We haven't forgotten.", many = true),
+        Line("Easy, everyone. This one is all right.", many = true),
+        Line("Good to see you still breathing."),
+        Line("Sit a minute. I have a little to spare."),
+        Line("The kids still talk about you.", kids = true),
+        Line("I owe you. Take something for the road."),
+        Line("Careful out there. The street is worse at night."),
+        Line("If you ever need a door opened, knock twice."),
     )
     /** People who came back with a score to settle. */
     val hostile = listOf(
-        "Remember us? We remember you.",
-        "You should have finished it when you had the chance.",
-        "Not so brave now, are you?",
-        "We want what you took. All of it.",
-        "Nobody walks away this time.",
-        "We found better than kitchen knives.",
-        "You made us beg. Your turn.",
-        "This street is ours now.",
-        "Hand over the bag and maybe you keep your teeth.",
-        "I told them you'd be here.",
+        Line("Remember us? We remember you.", many = true),
+        Line("Remember me? I remember you."),
+        Line("You should have finished it when you had the chance."),
+        Line("Not so brave now, are you?"),
+        Line("I want what you took. All of it."),
+        Line("Nobody walks away this time."),
+        Line("I found better than a kitchen knife."),
+        Line("You made us beg. Your turn.", many = true),
+        Line("This street is ours now.", many = true),
+        Line("Hand over the bag and maybe you keep your teeth."),
     )
     /** After being given something, or let go. */
     val thanks = listOf(
-        "Thank you. You don't know what this means.",
-        "Bless you. We won't forget this.",
-        "I didn't think there were people like you left.",
-        "Here. It isn't much, but take it.",
-        "We'll be gone by morning. Thank you.",
+        Line("Thank you. You don't know what this means."),
+        Line("Bless you. I won't forget this."),
+        Line("I didn't think there were people like you left."),
+        Line("Here. It isn't much, but take it."),
+        Line("The kids will eat tonight. Thank you.", kids = true),
     )
     /** Slipping out past the player, nothing given. */
     val parting = listOf(
-        "We're going. Don't follow us.",
-        "Come on. Move. Before they change their mind.",
-        "You won't see us again.",
-        "Just... stay there until we're out.",
-        "Fine. We're leaving. Keep it.",
+        Line("We're going. Don't follow us.", many = true),
+        Line("Come on. Move. Before they change their mind.", many = true),
+        Line("You won't see me again."),
+        Line("Just... stay there until I'm out."),
+        Line("Fine. Keep it. Keep all of it."),
     )
-    val all get() = wary + friendly + hostile + thanks + parting
+    /** Robbed, threatened, or beaten down. */
+    val broken = listOf(
+        Line("How dare you."),
+        Line("That was all we had.", many = true),
+        Line("You're worse than the things outside."),
+        Line("Not in front of the children. Please.", kids = true),
+        Line("All right! All right. Take it."),
+    )
+    /** Asked to come to the base. */
+    val joining = listOf(
+        Line("A real door that locks? Lead the way."),
+        Line("We'll pull our weight. You'll see.", many = true),
+        Line("The kids could use walls like that.", kids = true),
+    )
+    val refusing = listOf(
+        Line("I hardly know you."),
+        Line("Not yet. Maybe when we know you better.", many = true),
+    )
+    val all get() = wary + friendly + hostile + thanks + parting + broken + joining + refusing
 
-    fun greeting(mood: Mood, rnd: Random = Random.Default) = when (mood) { Mood.WARY -> wary; Mood.FRIENDLY -> friendly; Mood.HOSTILE -> hostile }.random(rnd)
+    /** A line from [lines] that fits [band] (no talk of children when none are there, no "we" from someone alone). */
+    fun pick(lines: List<Line>, band: Band, knife: Boolean = false, rnd: Random = Random.Default): String =
+        lines.filter { (!it.kids || band.kids.isNotEmpty()) && (!it.many || band.members.size > 1) && (!it.knife || knife) }.ifEmpty { lines.filter { !it.kids && !it.knife } }.random(rnd).text
+
+    fun greeting(band: Band, knife: Boolean = false, rnd: Random = Random.Default) =
+        pick(when (band.mood) { Mood.WARY -> wary; Mood.FRIENDLY -> friendly; Mood.HOSTILE -> hostile }, band, knife, rnd)
 }

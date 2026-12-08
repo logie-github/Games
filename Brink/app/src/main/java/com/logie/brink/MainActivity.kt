@@ -107,52 +107,71 @@ class MainActivity : Activity() {
             busy = fight; show(fight)
         }
         // Walking into a survivor is a choice: fight them for what they carry, be kind, or let them go.
-        houseRooms.onMeet = {
+        houseRooms.onMeet = { approached ->
             val band = visit.band
-            val bands = game.neighborhood.bands
+            val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
             fun back(calm: Float) { houseRooms.resume(calm); menu.closePanel(); busy = layer; show(layer) }
             fun away(band: Band) { visit.gone(band); houseRooms.setPeople(emptyList()) }
-            fun fight(band: Band) {
-                val view = BattleView(this, game, Battle(game.player, game.inventory, band.enemies(), spoils = band.loot)) { result ->
-                    when (result) {
-                        BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
-                        BattleState.WON -> { bands.beaten(band); away(band); back(0.5f) }
-                        else -> { bands.provoked(band); back(4f) }
-                    }
-                }
-                busy = view; show(view)
-            }
+            fun walkAway() { houseRooms.standDown(); back(4f) }
             if (band == null) houseRooms.resume(1f)
             else {
-                val n = band.members.size; val who = if (n == 1) "A survivor" else "$n survivors"
+                val who = band.title
                 val face = band.speaker.let { PromptView.Face(npcSprites, it.modelId, npcSprites.rollLook(it.modelId, kotlin.random.Random(it.lookSeed.toLong()))) }
-                fun say(line: String) = "\u201C$line\u201D"
-                fun walkAway() { houseRooms.standDown(); back(4f) }
-                val hello = say(Dialogue.greeting(band.mood))
-                when (band.mood) {
-                    Mood.HOSTILE -> ask(layer, "They came back", listOf(hello, "They carry ${band.armed} now."), listOf("Defend yourself"), face) { fight(band) }
-                    Mood.FRIENDLY -> ask(layer, who, listOf(hello), listOf("Greet them", "Fight", "Walk away"), face) { pick ->
-                        when (pick) {
-                            0 -> { val p = bands.greet(band, game.inventory); away(band)
-                                ask(layer, who, listOf(say(Dialogue.thanks[3]), handed(p.given, p.left, "They share: ", "They have nothing to spare today.")), listOf("OK"), face) { back(0.5f) } }
-                            1 -> fight(band)
-                            else -> walkAway()
+                val knife = game.inventory.equipped === com.logie.brink.engine.Items.knife
+                fun say(lines: List<com.logie.brink.engine.Line>) = "\u201C${Dialogue.pick(lines, band, knife)}\u201D"
+                fun note(vararg lines: String, then: () -> Unit) = ask(layer, who, lines.filter { it.isNotEmpty() }, listOf("OK"), face) { then() }
+                /** A fight with the adults. Won, [captured] decides between beaten for good and taken to the base. */
+                fun fight(captured: Boolean = false) {
+                    val view = BattleView(this, game, Battle(game.player, game.inventory, band.enemies(), spoils = band.loot.toList())) { result ->
+                        when (result) {
+                            BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
+                            BattleState.WON -> {
+                                band.loot.clear(); away(band)
+                                if (captured) { bands.capture(band); back(0.5f); note(say(Dialogue.broken), "They are marched to the base and put to work.") { back(0.5f) } }
+                                else { bands.beaten(band); back(0.5f) }
+                            }
+                            else -> { bands.provoked(band); back(4f) }
                         }
                     }
-                    Mood.WARY -> ask(layer, who, listOf(hello, "Armed with ${band.armed}."), listOf("Fight", "Give them something", "Let them go"), face) { pick ->
-                        when (pick) {
-                            0 -> fight(band)
-                            1 -> {
-                                val item = bands.give(band, game.inventory)
-                                if (item == null) tell(layer, "Nothing to give", "There is nothing in your bag that would help them.") { walkAway() }
-                                else { away(band); ask(layer, who, listOf(say(Dialogue.thanks.random()), "You hand over the ${item.name}. They slip out."), listOf("OK"), face) { back(0.5f) } }
-                            }
-                            else -> { val p = bands.release(band, kotlin.random.Random.Default, game.inventory); away(band)
-                                val line = if (p.given.isNotEmpty() || p.left.isNotEmpty()) Dialogue.thanks.random() else Dialogue.parting.random()
-                                ask(layer, who, listOf(say(line), handed(p.given, p.left, "They hand you: ", "They slip out past you.")), listOf("OK"), face) { back(0.5f) } }
-                        }
+                    busy = view; show(view)
+                }
+                fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
+                    when (pick) {
+                        0 -> fight()
+                        1 -> { val p = bands.exploit(band, rnd, game.inventory, game.player)
+                            if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
+                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "You take: ", "They had nothing to take."), "They are gone.") { back(0.5f) } } }
+                        2 -> { val p = bands.degrade(band, rnd, game.inventory)
+                            if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
+                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }
+                        else -> fight(captured = true)
                     }
                 }
+                fun friendlyMenu() = ask(layer, "Friendly", listOf(who, band.summary + "."), listOf("Talk", "Share", "Recruit", "Flee"), face) { pick ->
+                    if (pick == 3) {
+                        // people with a grudge do not always let the player walk
+                        if (band.mood == Mood.HOSTILE && rnd.nextFloat() < 0.5f) note(say(Dialogue.hostile), "They cut you off.") { fight() } else walkAway()
+                    } else if (!bands.calm(band, rnd)) note(say(Dialogue.hostile), "They are past talking.") { fight() }
+                    else when (pick) {
+                        0 -> { bands.talk(band, rnd); note(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary), if (band.mood == Mood.FRIENDLY) "They have warmed to you." else "They hear you out.") { walkAway() } }
+                        1 -> { val (mine, p) = bands.share(band, game.inventory)
+                            note(say(Dialogue.thanks), if (mine == null) "You have nothing to give them." else "You give them the ${mine.name}.", handed(p.given, p.left, "They share: ", "They have nothing to spare.")) { walkAway() } }
+                        else -> if (bands.recruit(band)) { away(band); note(say(Dialogue.joining), "They pack up and head for the base.") { back(0.5f) } }
+                            else note(say(Dialogue.refusing), "They are not ready to follow you.") { walkAway() }
+                    }
+                }
+                // First the stance: with a countdown when they came to the player, and theirs to settle when it runs out.
+                lateinit var stance: StanceView
+                stance = StanceView(this, face, who, Dialogue.greeting(band, knife), if (approached) 3f else null) { hostile ->
+                    layer.removeView(stance)
+                    when (hostile) {
+                        true -> hostileMenu()
+                        false -> friendlyMenu()
+                        null -> if (band.mood == Mood.HOSTILE) fight() else { val p = bands.release(band, rnd, game.inventory); away(band)
+                            note(say(if (p.given.isNotEmpty()) Dialogue.thanks else Dialogue.parting), handed(p.given, p.left, "They hand you: ", "They take their chance and slip out.")) { back(0.5f) } }
+                    }
+                }
+                layer.addView(stance, FrameLayout.LayoutParams(MATCH, MATCH)); busy = stance
             }
         }
         busy = layer; show(layer)
@@ -197,9 +216,25 @@ class MainActivity : Activity() {
             }
             return
         }
-        bands.visit(rnd, game.inventory)?.let { p ->
-            tell(baseLayer, "On the step", handed(p.given, p.left, "People you were kind to came by while you were out. They left: ", "")) { busy = null }
+        // People held at the base may turn on the player; otherwise whoever lives there has been busy.
+        val rebels = bands.revolt(rnd)
+        if (rebels != null) {
+            ask(baseLayer, "Revolt", listOf("${rebels.title}, the people you put to work, have got loose and are waiting for you."), listOf("Put it down")) {
+                val view = BattleView(this, game, Battle(game.player, game.inventory, rebels.enemies(), spoils = emptyList())) { result ->
+                    busy = null; show(baseLayer)
+                    if (result == BattleState.WON) tell(baseLayer, "Put down", "They are back at work.") { busy = null }
+                    else { bands.escaped(rebels, rnd); val taken = bands.plunder(rebels, game.inventory, rnd); if (result == BattleState.LOST) game.collapse()
+                        tell(baseLayer, "They got away", if (taken.isEmpty()) "They are out, and they will be back." else "They are out with " + taken.joinToString(" and ") { "the ${it.name}" } + ", and they will be back.") { busy = null } }
+                }
+                busy = view; show(view)
+            }
+            return
         }
+        val made = bands.produce(rnd, game.inventory)
+        val gift = bands.visit(rnd, game.inventory)
+        val lines = listOfNotNull(made?.let { handed(it.given, it.left, "The people at the base have for you: ", "") }, gift?.let { handed(it.given, it.left, "People you were kind to came by and left: ", "") })
+        if (lines.isNotEmpty()) ask(baseLayer, "At the base", lines, listOf("OK")) { busy = null }
+    }
     }
 
     private fun show(v: View) {
