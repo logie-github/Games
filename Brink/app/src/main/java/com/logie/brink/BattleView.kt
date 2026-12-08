@@ -147,7 +147,8 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         return width * fx to fieldH * fy
     }
     private val playerFoot get() = width * 0.76f to fieldH * 0.80f
-    private fun scaleAt(footY: Float) = fieldH * 0.0025f * (0.78f + 0.5f * footY / fieldH)    // screen pixels per sprite pixel
+    // On an upright screen the field is tall and narrow: the figures are sized by its width there, so the two sides do not overlap.
+    private fun scaleAt(footY: Float) = min(fieldH, width * 0.62f) * 0.0025f * (0.78f + 0.5f * footY / fieldH)    // screen pixels per sprite pixel
 
     private fun label(i: Int): String {
         val e = battle.enemies[i]

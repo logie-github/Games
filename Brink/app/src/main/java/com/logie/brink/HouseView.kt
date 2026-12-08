@@ -130,7 +130,9 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
     override fun onDraw(canvas: Canvas) {
         text.textAlign = Paint.Align.LEFT; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
         text.color = DIM; text.textSize = u * 0.8f
-        canvas.drawText("HOUSE ${visit.house.number}   ${visit.summary}".uppercase(), u * 1f, u * 1.6f, text)
+        val head = "HOUSE ${visit.house.number}   ${visit.summary}".uppercase()
+        text.measureText(head).let { if (it > width - u * 2f) text.textSize *= (width - u * 2f) / it }       // narrow, upright screens
+        canvas.drawText(head, u * 1f, u * 1.6f, text)
         text.color = FG; text.textSize = u * 1.7f
         canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 3.5f, text)
         val lurking = visit.zombies.size

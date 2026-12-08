@@ -51,7 +51,7 @@ class MainActivity : Activity() {
             addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         // The title screen: a camera picked at random, soaked red, until the first tap.
-        val titleFeed = FeedView(this, background = true) { }.apply { selectRandom(); bloodTint = true }
+        val titleFeed = FeedView(this, background = true) { }.apply { cover = true; selectRandom(); bloodTint = true }
         val start = FrameLayout(this)
         start.addView(titleFeed, FrameLayout.LayoutParams(MATCH, MATCH))
         start.addView(StartView(this) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -175,7 +175,7 @@ class MainActivity : Activity() {
                 }
                 fun friendlyMenu() {
                     val can = bands.recruitable(band)
-                    ask(layer, "Friendly", listOf(who, band.summary + ".", "Disposition ${band.disposition}."), listOf("Talk", "Share", if (can) "Recruit" else "Recruit (needs disposition above 75)", "Flee"), face) { pick ->
+                    ask(layer, "Friendly", listOf(who, band.summary + ".", "Disposition ${band.disposition}."), listOf("Talk", "Share", if (can) "Recruit" else "Recruit (needs 76+)", "Flee"), face) { pick ->
                         if (pick == 3) {
                             // people with a grudge do not always let the player walk; otherwise it is even odds who goes
                             if (band.mood == Mood.HOSTILE && rnd.nextFloat() < 0.5f) note(say(Dialogue.hostile), "They cut you off.") { fight() }

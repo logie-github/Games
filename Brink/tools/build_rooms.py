@@ -62,7 +62,7 @@ def build():
             foot = L.ground(t["at"], t["height"]); fp = L.pixel(foot)
             ahead = L.ground((fp[0] + t["facing"][0] * 8, fp[1] + t["facing"][1] * 8))
             d = np.array(ahead) - foot; d /= np.linalg.norm(d)
-            seats.append(dict(id=t["id"], foot=foot, facing=[float(d[0]), float(d[1])], pose=t["pose"], excl=t["excl"], cover=t.get("cover", [])))
+            seats.append(dict(id=t["id"], foot=foot, facing=[float(d[0]), float(d[1])], pose=t["pose"], excl=t["excl"], cover=t.get("cover", []), **({"scale": t["scale"]} if "scale" in t else {})))
         exits = {k: L.ground(v) for k, v in r["exits"].items()}; exits.update({k: list(v) for k, v in r.get("exits_m", {}).items()})
         areas.append(dict(id=r["id"], metric=True, cell=CELL, x0=float(x0), y0=float(y0), cols=int(cols), rows=int(rows), runs=rle(m),
                           exits=exits, seats=seats))

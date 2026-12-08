@@ -366,7 +366,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
             return HouseVisit(house, out, plan, n, zombieIds, people)
         }
 
-        const val BLOODY = 0.15f
-        const val RANSACKED = 0.3f
+        const val BLOODY = 0.06f
+        const val RANSACKED = 0.2f
     }
 }

@@ -174,7 +174,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         // The plates are 4:3; fill the screen and letterbox whatever is left over.
         val cam = feeds[0].cam
-        val s = min(w / cam.width.toFloat(), h / cam.height.toFloat())
+        val s = if (cover) kotlin.math.max(w / cam.width.toFloat(), h / cam.height.toFloat()) else min(w / cam.width.toFloat(), h / cam.height.toFloat())
         val fw = cam.width * s; val fh = cam.height * s
         feedRect.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
         val u = feedRect.height() / 28f
@@ -228,6 +228,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     /** Shows one of the cameras, picked at random. */
     fun selectRandom() = select(feeds[rnd.nextInt(feeds.size)].cam.id)
+
+    /** Fill the whole screen with the picture, cropping what does not fit, in place of letterboxing it (the title
+     *  screen, which has to look right on any shape of screen, either way up). */
+    var cover = false
+        set(v) { field = v; if (width > 0) onSizeChanged(width, height, width, height) }
 
     /** The title screen's look: the whole picture soaked red, as if seen through blood. */
     var bloodTint = false
@@ -422,7 +427,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
         val who = folk[a]
         val sprites = if (who != null) folkSprites!! else if (lurkSprites != null && a in lurkers) lurkSprites else this.sprites
-        val foot = s.view.foot; val head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
+        var foot = s.view.foot; var head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
+        // A seat can ask for a smaller figure (someone lying on a bed shorter than they are): shrunk about the middle
+        // of the posed body, which lies a good third of a body above the frame's foot anchor, so it stays on the bed.
+        val k = if (a.pose != null) a.seat?.scale ?: 1f else 1f
+        if (k != 1f) { val pivot = foot + (head - foot) * 0.36f; head = pivot + (head - pivot) * k; foot = pivot + (foot - pivot) * k }
         val up = head - foot; val len = up.length()
         if (len < 3f) return
         // Affine map from frame pixels to the plate: the frame's foot anchor lands on the

@@ -50,14 +50,14 @@ class StatsView(context: Context, private val player: Player, private val onBack
         text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.7f
         c.drawText(player.name, left, u * 2.6f, text)
         text.textSize = u * 0.9f; text.color = DIM
-        c.drawText(if (player.toNext == 0) "LEVEL ${player.level}  (TOP)   EXP ${player.xp}" else "LEVEL ${player.level}   EXP ${player.xp}   NEXT LEVEL IN ${player.toNext}", left, u * 4.1f, text)
+        fit(c, if (player.toNext == 0) "LEVEL ${player.level}  (TOP)   EXP ${player.xp}" else "LEVEL ${player.level}   EXP ${player.xp}   NEXT LEVEL IN ${player.toNext}", left, u * 4.1f)
         text.color = if (player.points > 0) GOLD else DIM
         c.drawText("POINTS TO SPEND: ${player.points}", left, u * 5.3f, text)
         stroke.strokeWidth = u * 0.05f
         Stat.values().forEachIndexed { i, s ->
             val y = rowY(i); val v = player.stat(s)
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.1f; c.drawText(s.label.uppercase(), left, y - u * 0.5f, text)
-            text.color = DIM; text.textSize = u * 0.65f; c.drawText(s.effect, left, y + u * 0.45f, text)
+            text.color = DIM; text.textSize = u * 0.65f; fit(c, s.effect, left, y + u * 0.45f)
             // the bar, out of the most a stat can be
             val bl = left + u * 11f; val br = right - u * 6f
             fill.color = 0xFF1C1A28.toInt(); c.drawRect(bl, y - u * 1.0f, br, y - u * 0.3f, fill)
@@ -70,10 +70,17 @@ class StatsView(context: Context, private val player: Player, private val onBack
         }
         text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = u * 0.75f
         val y = rowY(4) + u * 0.2f
-        c.drawText("HEALTH ${player.health}/${player.maxHealth}   DAMAGE +${player.damageBonus}   ARMOUR ${player.armour}   SPEED +${player.speedBonus}", left, y, text)
-        c.drawText("DODGE ${pc(player.dodge)}   CRITICAL ${pc(player.critChance)}   HEALING ${pc(player.healing)}   EXP ${pc(player.learning)}", left, y + u * 1.1f, text)
+        fit(c, "HEALTH ${player.health}/${player.maxHealth}   DAMAGE +${player.damageBonus}   ARMOUR ${player.armour}   SPEED +${player.speedBonus}", left, y)
+        fit(c, "DODGE ${pc(player.dodge)}   CRITICAL ${pc(player.critChance)}   HEALING ${pc(player.healing)}   EXP ${pc(player.learning)}", left, y + u * 1.1f)
         text.textSize = u * 1.05f; text.color = if (pressed === backRect) FG else DIM
         c.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
+    }
+
+    /** Draws [s] at the paint's size, or smaller when it would not fit between the margins (narrow, upright screens). */
+    private fun fit(c: Canvas, s: String, x: Float, y: Float) {
+        val size = text.textSize; val room = right - left
+        val w = text.measureText(s); if (w > room) text.textSize = size * room / w
+        c.drawText(s, x, y, text); text.textSize = size
     }
 
     private fun pc(v: Float) = "${Math.round(v * 100)}%"

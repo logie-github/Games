@@ -89,7 +89,10 @@ class Area(
  * [excl] lists seats that cannot be used while this one is.
  */
 /** [cover] names the occluders drawn over whoever sits here (a chair back between them and the lens). */
-class Seat(val id: String, val foot: Vec2, val facing: Vec2, val pose: String, val excl: List<String>, val cover: List<String> = emptyList())
+class Seat(val id: String, val foot: Vec2, val facing: Vec2, val pose: String, val excl: List<String>, val cover: List<String> = emptyList(),
+           /** The size the posed figure is drawn at, against its standing size there: under 1 where the furniture in the
+            *  picture is smaller than a person lying full length. */
+           val scale: Float = 1f)
 
 /** Where an actor appears in one feed. */
 class View(val foot: Vec2, val head: Vec2, val sprites: String)
@@ -307,7 +310,7 @@ class World(val cameras: List<Camera>, val areas: List<Area>, val links: List<Li
                     (a["seats"] as List<Any?>? ?: emptyList()).map { t ->
                         t as Map<String, Any?>
                         Seat(t["id"] as String, pt(t["foot"]), pt(t["facing"]), t["pose"] as String, (t["excl"] as List<Any?>).map { it as String },
-                             (t["cover"] as List<Any?>?)?.map { it as String } ?: emptyList())
+                             (t["cover"] as List<Any?>?)?.map { it as String } ?: emptyList(), (t["scale"] as Double?)?.toFloat() ?: 1f)
                     })
             }
             val links = (root["links"] as List<Any?>).map { l ->

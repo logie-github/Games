@@ -74,7 +74,7 @@ class StartView(context: Context, private val onStart: () -> Unit) : View(contex
             c.drawCircle(x, len, dw * 0.75f, fill)
         }
         logo?.let {
-            val lw = min(w * 0.5f, h * 0.9f); val lh = lw * it.height / it.width
+            val lw = if (w < h) w * 0.72f else min(w * 0.5f, h * 0.9f)      // upright screens are narrow: the logo takes more of the width; val lh = lw * it.height / it.width
             dst.set((w - lw) / 2, h * 0.42f - lh / 2, (w + lw) / 2, h * 0.42f + lh / 2)
             c.drawBitmap(it, null, dst, white)
         }

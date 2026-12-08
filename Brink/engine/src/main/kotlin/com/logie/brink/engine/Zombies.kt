@@ -93,5 +93,5 @@ object ZombieTide {
     fun target(hour: Float, seconds: Float): Int =
         (3f + 3f * night(hour) + 1.5f * sin(seconds / 75f * 2f * PI.toFloat())).roundToInt().coerceIn(2, 8)
     /** Chance of meeting something on one stretch of road. */
-    fun encounterChance(hour: Float): Float = 0.12f + 0.2f * night(hour)
+    fun encounterChance(hour: Float): Float = 0.08f + 0.12f * night(hour)
 }
