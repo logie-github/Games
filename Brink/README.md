@@ -247,19 +247,6 @@ its part's average, so folds and shading stay. Skin is found from the face's col
 body part (a dress is one garment). Cain, Andy, Eve and Jodie keep their one look (`fixed`), because their textures
 do not separate cleanly. `python3 tools/bake_parts.py npcs ROOT --looks OUT.png` draws a sheet of looks.
 
-
-**Undressed adults.** Eleven clearly adult NPCs (crovic, drunk_man, joule, suit_man, terrorist, ark, cop, harry,
-receptionist, suzan, aya - flag `undress` in `tools/bake_parts.py`) have three undressed versions. The clothed models
-have no body under the cloth, so `NudeRig` builds one: the head is kept and the torso, arms and legs are replaced by
-plain lofted shapes sized from the model's own joints and limb lines (a female build for the models flagged `band`).
-Level 1 is the top off with the model's own legs (women keep a chest band), 2 is underwear, 3 is bare. Nothing is
-modelled or painted on the body: it is a smooth figure in the model's skin colour. Each level is its own atlas set,
-`<id>_u<level>_...`, with masks, so skin tones and the colours of what is still worn work as for the clothed sets;
-`npcs.json` lists each level's part brightness under `undress`. Children, the characters who are minors in their
-source games, and the fixed-look models have no such versions. `Look.roll` (engine) picks a random skin tone and
-clothes and gives an eligible adult a 1 in 25 chance of an undressed level; `ZombieSprites.rollLook` is the call for a
-figure met in the world.
-
 Fight poses: `POSE_SPECS` in `bake_humans.py` has two standing presets, `attack` (a step and a straight arm) and
 `defend` (forearms up), baked for every human and NPC as extra columns of their `_pose_` atlases, and `lunge`
 (both arms out, leaning in), baked for the part-built zombies as the `attack` column of theirs. The 30 older

@@ -28,7 +28,6 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     val tops: Map<String, IntArray>
     val bottoms: Map<String, IntArray>
     private val luma: Map<String, FloatArray>
-    private val undressLuma: Map<String, List<FloatArray>>     // adults with undressed atlases (_u1.._u3): each one's part brightness
     // Few atlases are on screen at once; keep the most recent ones and recycle the rest.
     private val cache = object : LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 12
@@ -45,8 +44,6 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
         fun table(key: String) = (m[key] as Map<*, *>?)?.entries?.associate { e -> e.key as String to (e.value as List<*>).map { (it as Double).toInt() }.toIntArray() } ?: emptyMap()
         skins = table("skins"); tops = table("tops"); bottoms = table("bottoms")
         luma = (m["models"] as List<*>).mapNotNull { it as Map<*, *>; (it["luma"] as List<*>?)?.let { l -> it["id"] as String to l.map { v -> (v as Double).toFloat() }.toFloatArray() } }.toMap()
-        val list = (m["models"] as List<*>).map { it as Map<*, *> }
-        undressLuma = list.filter { it["undress"] is List<*> }.associate { it["id"] as String to (it["undress"] as List<*>).map { l -> (l as List<*>).map { v -> (v as Double).toFloat() }.toFloatArray() } }
         models = (m["models"] as List<*>).map { it as Map<*, *>; ActorModel(it["id"] as String, (it["walkSeconds"] as Double).toFloat()) }
     }
 
@@ -66,30 +63,17 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     /** True when [model] can be recoloured (some figures keep their one look). */
     fun hasLooks(model: String) = luma[model]?.any { it > 0f } == true
 
-    /** True when [model] is an adult with undressed versions. */
-    fun canUndress(model: String) = model in undressLuma
-
-    /** The look of [model] met in the world; one adult in [Look.UNDRESS_ODDS] turns up undressed. */
+    /** A random look for [model] met in the world. */
     fun rollLook(model: String, rng: Random): Look =
-        if (!hasLooks(model)) Look() else Look.roll(rng, skins.keys.toList(), tops.keys.toList(), bottoms.keys.toList(), canUndress(model))
+        if (!hasLooks(model)) Look() else Look.roll(rng, skins.keys.toList(), tops.keys.toList(), bottoms.keys.toList())
 
     /** [atlas] in a [look]. */
-    fun atlas(model: String, pitch: String, look: Look): Bitmap = dressed(model, pitch, look, "")
+    fun atlas(model: String, pitch: String, look: Look): Bitmap =
+        if (look.plain || !hasLooks(model)) atlas(model, pitch) else cache.getOrPut("${model}_$pitch#${look.key}") { recolor("${model}_$pitch", "${model}_mask_$pitch", luma.getValue(model), look) }
 
     /** [poseAtlas] in a [look]. */
-    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap = dressed(model, pitch, look, "pose_")
-
-    /**
-     * An undressed look draws from its own atlases: `<model>_u<level>`, baked from the figure with a plain bare body
-     * in place of its clothed torso and limbs (tools/bake_parts.py NudeRig).
-     */
-    private fun dressed(model: String, pitch: String, look: Look, kind: String): Bitmap {
-        if (look.plain || !hasLooks(model)) return if (kind.isEmpty()) atlas(model, pitch) else poseAtlas(model, pitch)
-        val u = if (canUndress(model)) look.undress.coerceIn(0, 3) else 0
-        val base = if (u > 0) "${model}_u$u" else model
-        val avg = if (u > 0) undressLuma.getValue(model)[u - 1] else luma.getValue(model)
-        return cache.getOrPut("${base}_$kind$pitch#${look.skin}.${look.top}.${look.bottom}") { recolor("${base}_$kind$pitch", "${base}_${kind}mask_$pitch", avg, look) }
-    }
+    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap =
+        if (look.plain || !hasLooks(model)) poseAtlas(model, pitch) else cache.getOrPut("${model}_pose_$pitch#${look.key}") { recolor("${model}_pose_$pitch", "${model}_pose_mask_$pitch", luma.getValue(model), look) }
 
     /**
      * An atlas with its skin, top and bottom pixels (red, green, blue in the mask atlas) given the look's colours. A
