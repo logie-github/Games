@@ -142,6 +142,48 @@ object RoomArtCatalog {
         RoomArt("living_wrecked_coat_rack", "Ransacked: coat rack down by the front door", RoomKind.LIVING, RoomState.RANSACKED),
         RoomArt("living_wrecked_sewing", "Ransacked: sewing cabinet", RoomKind.LIVING, RoomState.RANSACKED),
         RoomArt("living_wrecked_window_seat", "Ransacked: window seat", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("master_green_spread", "Green spread and mirror dresser", RoomKind.MASTER),
+        RoomArt("master_quilt_ensuite", "Ring quilt, ensuite door", RoomKind.MASTER),
+        RoomArt("master_plaid", "Blue plaid, long dresser", RoomKind.MASTER),
+        RoomArt("master_closet_shirts", "Louvred closet and hung shirts", RoomKind.MASTER),
+        RoomArt("master_coral", "Coral spread, closet at the end", RoomKind.MASTER),
+        RoomArt("master_attic_slope", "Attic slope, burgundy spread", RoomKind.MASTER),
+        RoomArt("master_attic_gable", "Attic gable, patchwork quilt", RoomKind.MASTER),
+        RoomArt("master_corner_windows", "Corner windows, sleigh bed", RoomKind.MASTER),
+        RoomArt("master_brass_bed", "Brass bed and wardrobe", RoomKind.MASTER),
+        RoomArt("master_patio", "Patio door and vertical blinds", RoomKind.MASTER),
+        RoomArt("master_lamp_glow", "Lamp lit, tall dresser in the alcove", RoomKind.MASTER),
+        RoomArt("master_captain_bed", "Bed with drawers, louvred closet", RoomKind.MASTER),
+        RoomArt("master_cubbies", "Cubby shelf and grey bed", RoomKind.MASTER),
+        RoomArt("master_modern", "Platform bed, white drawers", RoomKind.MASTER),
+        RoomArt("master_green_wall", "Green walls, pale dresser", RoomKind.MASTER),
+        RoomArt("master_wood_floor", "Wood floor, sliding closet", RoomKind.MASTER),
+        RoomArt("master_tv", "Wall TV, ensuite door", RoomKind.MASTER),
+        RoomArt("master_iron_bed", "Iron bed, navy sheets", RoomKind.MASTER),
+        RoomArt("master_phone", "Bedside phone, sliding closet", RoomKind.MASTER),
+        RoomArt("master_desk_alcove", "Desk alcove, bed with drawers", RoomKind.MASTER),
+        RoomArt("master_ironing", "Ironing board, green wall", RoomKind.MASTER),
+        RoomArt("master_fan", "Low bed and standing fan", RoomKind.MASTER),
+        RoomArt("master_towel_bench", "Iron bed, bench of towels", RoomKind.MASTER),
+        RoomArt("master_floor_mirror", "Leaning mirror, teal blanket", RoomKind.MASTER),
+        RoomArt("master_wrecked_files", "Ransacked: files across the floor", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_headboard", "Ransacked: stripped bed", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_dresser", "Ransacked: dresser dragged out", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_jewelry", "Ransacked: jewelry boxes emptied", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_packing", "Ransacked: half-packed bags", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_frames", "Ransacked: frames torn open", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_corner", "Ransacked: corner bedroom", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_mattress", "Ransacked: mattress pulled off", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_suitcase", "Ransacked: open suitcase", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_desk", "Ransacked: desk emptied", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_drawer", "Ransacked: drawer on the floor", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_wrecked_chest", "Ransacked: blanket chest emptied", RoomKind.MASTER, RoomState.RANSACKED),
+        RoomArt("master_bloody_headboard", "Blood up the headboard", RoomKind.MASTER, RoomState.BLOODY),
+        RoomArt("master_bloody_drawer", "Blood by the window", RoomKind.MASTER, RoomState.BLOODY),
+        RoomArt("master_bloody_mirror", "Blood on the closet mirror", RoomKind.MASTER, RoomState.BLOODY),
+        RoomArt("master_bloody_ensuite", "Blood at the ensuite door", RoomKind.MASTER, RoomState.BLOODY),
+        RoomArt("master_bloody_tv", "Blood across the TV wall", RoomKind.MASTER, RoomState.BLOODY),
+        RoomArt("master_bloody_comforter", "Blood down the comforter", RoomKind.MASTER, RoomState.BLOODY),
     )
 
     fun of(kind: RoomKind, condition: RoomState = RoomState.TIDY) = all.filter { it.kind == kind && it.condition == condition }
@@ -149,7 +191,7 @@ object RoomArtCatalog {
         if (id in bloody) RoomState.BLOODY else if (id in ransacked) RoomState.RANSACKED else RoomState.TIDY
 
     /** Ensuites wear the bathroom looks, family rooms the living room ones. */
-    fun artKind(kind: RoomKind) = when (kind) { RoomKind.ENSUITE -> RoomKind.BATH; RoomKind.FAMILY -> RoomKind.LIVING; else -> kind }
+    fun artKind(kind: RoomKind) = when (kind) { RoomKind.ENSUITE -> RoomKind.BATH; RoomKind.FAMILY -> RoomKind.LIVING; RoomKind.ADULT, RoomKind.GUEST -> RoomKind.MASTER; else -> kind }
 
     fun byId(id: String) = all.firstOrNull { it.id == id }
 
