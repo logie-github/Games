@@ -9,8 +9,6 @@ import com.logie.brink.engine.Json
 import com.logie.brink.engine.Look
 import kotlin.random.Random
 
-private const val BARE_SHADE = 0.4f      // as tools/bake_parts.py
-
 /**
  * Pre-rendered zombie atlases (tools/bake_zombies.py). One PNG per model and lens pitch:
  * 8 heading rows x (8 walk frames + 1 standing frame). Atlases decode on first use.
@@ -30,8 +28,7 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     val tops: Map<String, IntArray>
     val bottoms: Map<String, IntArray>
     private val luma: Map<String, FloatArray>
-    private val ownSkin: Map<String, IntArray>      // models with undressed versions: their own skin colour as baked
-    private val band: Set<String>                   // those that keep a chest band with the top off
+    private val undressLuma: Map<String, List<FloatArray>>     // adults with undressed atlases (_u1.._u3): each one's part brightness
     // Few atlases are on screen at once; keep the most recent ones and recycle the rest.
     private val cache = object : LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 12
@@ -49,8 +46,7 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
         skins = table("skins"); tops = table("tops"); bottoms = table("bottoms")
         luma = (m["models"] as List<*>).mapNotNull { it as Map<*, *>; (it["luma"] as List<*>?)?.let { l -> it["id"] as String to l.map { v -> (v as Double).toFloat() }.toFloatArray() } }.toMap()
         val list = (m["models"] as List<*>).map { it as Map<*, *> }
-        ownSkin = list.filter { it["undress"] == true }.associate { it["id"] as String to (it["skinRgb"] as List<*>).map { v -> (v as Double).toInt() }.toIntArray() }
-        band = list.filter { it["band"] == true }.map { it["id"] as String }.toSet()
+        undressLuma = list.filter { it["undress"] is List<*> }.associate { it["id"] as String to (it["undress"] as List<*>).map { l -> (l as List<*>).map { v -> (v as Double).toFloat() }.toFloatArray() } }
         models = (m["models"] as List<*>).map { it as Map<*, *>; ActorModel(it["id"] as String, (it["walkSeconds"] as Double).toFloat()) }
     }
 
@@ -71,27 +67,35 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     fun hasLooks(model: String) = luma[model]?.any { it > 0f } == true
 
     /** True when [model] is an adult with undressed versions. */
-    fun canUndress(model: String) = model in ownSkin
+    fun canUndress(model: String) = model in undressLuma
 
     /** The look of [model] met in the world; one adult in [Look.UNDRESS_ODDS] turns up undressed. */
     fun rollLook(model: String, rng: Random): Look =
         if (!hasLooks(model)) Look() else Look.roll(rng, skins.keys.toList(), tops.keys.toList(), bottoms.keys.toList(), canUndress(model))
 
     /** [atlas] in a [look]. */
-    fun atlas(model: String, pitch: String, look: Look): Bitmap =
-        if (look.plain || !hasLooks(model)) atlas(model, pitch) else cache.getOrPut("${model}_$pitch#${look.key}") { recolor(model, "${model}_$pitch", "${model}_mask_$pitch", look) }
+    fun atlas(model: String, pitch: String, look: Look): Bitmap = dressed(model, pitch, look, "")
 
     /** [poseAtlas] in a [look]. */
-    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap =
-        if (look.plain || !hasLooks(model)) poseAtlas(model, pitch) else cache.getOrPut("${model}_pose_$pitch#${look.key}") { recolor(model, "${model}_pose_$pitch", "${model}_pose_mask_$pitch", look) }
+    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap = dressed(model, pitch, look, "pose_")
 
     /**
-     * An atlas with its skin, top and bottom pixels given the look's colours. The mask atlas says what each pixel is:
-     * red skin, green top, blue bottom, yellow top on the chest band, cyan top over the hips, magenta bottom over the
-     * hips. A pixel keeps its shading: it becomes the new colour times its brightness over that part's average
-     * brightness. An undressed look turns the garment pixels it bares to skin, with the cloth's folds toned down.
+     * An undressed look draws from its own atlases: `<model>_u<level>`, baked from the figure with a plain bare body
+     * in place of its clothed torso and limbs (tools/bake_parts.py NudeRig).
      */
-    private fun recolor(model: String, name: String, maskName: String, look: Look): Bitmap {
+    private fun dressed(model: String, pitch: String, look: Look, kind: String): Bitmap {
+        if (look.plain || !hasLooks(model)) return if (kind.isEmpty()) atlas(model, pitch) else poseAtlas(model, pitch)
+        val u = if (canUndress(model)) look.undress.coerceIn(0, 3) else 0
+        val base = if (u > 0) "${model}_u$u" else model
+        val avg = if (u > 0) undressLuma.getValue(model)[u - 1] else luma.getValue(model)
+        return cache.getOrPut("${base}_$kind$pitch#${look.skin}.${look.top}.${look.bottom}") { recolor("${base}_$kind$pitch", "${base}_${kind}mask_$pitch", avg, look) }
+    }
+
+    /**
+     * An atlas with its skin, top and bottom pixels (red, green, blue in the mask atlas) given the look's colours. A
+     * pixel keeps its shading: it becomes the new colour times its brightness over that part's average brightness.
+     */
+    private fun recolor(name: String, maskName: String, avg: FloatArray, look: Look): Bitmap {
         val opts = BitmapFactory.Options().apply { inScaled = false }
         val src = assets.open("$dir/$name.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
         val mask = assets.open("$dir/$maskName.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
@@ -99,27 +103,16 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
         val px = IntArray(w * h); val mk = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h); mask.getPixels(mk, 0, w, 0, 0, w, h)
         src.recycle(); mask.recycle()
-        val avg = luma.getValue(model)
-        val u = if (canUndress(model)) look.undress else 0
-        val skin = look.skin?.let { skins[it] }
-        val bareSkin = skin ?: ownSkin[model]
-        val part = intArrayOf(-1, 0, 1, 2, 1, 1, 2)                       // class -> skin, top or bottom
-        val bare = BooleanArray(7)
-        bare[2] = u >= 1; bare[4] = u >= 1 && (u == 3 || model !in band); bare[5] = u == 3; bare[3] = u >= 2; bare[6] = u == 3
-        val colours = arrayOf(skin, look.top?.let { tops[it] }, look.bottom?.let { bottoms[it] })
+        val colours = arrayOf(look.skin?.let { skins[it] }, look.top?.let { tops[it] }, look.bottom?.let { bottoms[it] })
         for (i in px.indices) {
             val p = px[i]
             if (p ushr 24 == 0) continue
             val c = mk[i]
-            val r = (c shr 16 and 255) > 127; val g = (c shr 8 and 255) > 127; val b = (c and 255) > 127
-            val cls = when { r && g -> 4; g && b -> 5; r && b -> 6; r -> 1; g -> 2; b -> 3; else -> continue }
-            val to = (if (bare[cls]) bareSkin else colours[part[cls]]) ?: continue
-            val a = avg[part[cls]]
-            if (a <= 0f) continue
+            val part = when { (c shr 16 and 255) > 127 -> 0; (c shr 8 and 255) > 127 -> 1; (c and 255) > 127 -> 2; else -> continue }
+            val to = colours[part] ?: continue
+            if (avg[part] <= 0f) continue
             val l = 0.299f * (p shr 16 and 255) + 0.587f * (p shr 8 and 255) + 0.114f * (p and 255)
-            var k = l / a
-            if (bare[cls]) k = 1f + (k - 1f) * BARE_SHADE
-            k = k.coerceIn(0.2f, 1.9f)
+            val k = (l / avg[part]).coerceIn(0.2f, 1.9f)
             px[i] = (p and 0xFF000000.toInt()) or ((to[0] * k).toInt().coerceAtMost(255) shl 16) or ((to[1] * k).toInt().coerceAtMost(255) shl 8) or (to[2] * k).toInt().coerceAtMost(255)
         }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)

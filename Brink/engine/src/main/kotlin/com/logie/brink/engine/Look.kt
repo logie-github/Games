@@ -4,7 +4,7 @@ import kotlin.random.Random
 
 /**
  * How a figure is dressed and coloured: names from its set's skin, top and bottom tables; null keeps what was baked.
- * [undress] 0 dressed, 1 top off (a woman keeps a chest band), 2 down to underwear, 3 bare (the figures are plain).
+ * [undress] 0 dressed, 1 top off (a woman keeps a chest band), 2 down to underwear, 3 bare (a plain body, nothing modelled).
  */
 data class Look(val skin: String? = null, val top: String? = null, val bottom: String? = null, val undress: Int = 0) {
     val plain get() = skin == null && top == null && bottom == null && undress == 0
