@@ -13,7 +13,7 @@ split triangle by triangle instead. The walk and the seated poses are bake_human
 import sys, os, json, math
 from multiprocessing import Pool
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 import bake_zombies as bz
 import bake_humans as bh
 
@@ -25,15 +25,15 @@ SETS = {
     "zombies": dict(out="zombies", index="zombies.json", pitch=bz.PITCH, poses=["lunge"], names=["attack"], models=dict(Z(i) for i in range(1, 7))),
     "npcs": dict(out="npcs", index="npcs.json", pitch=bh.PITCH, poses=bh.POSES, names=bh.POSES, looks=True, models={
         "birdman": dict(obj=G + "Birdman/Birdman.obj"), "cain": dict(obj=G + "Cain/Cain.obj"),
-        "crovic": dict(obj=G + "Crovic/Crovic.obj"), "drunk_man": dict(obj=G + "Drunk_Man/Drunk Man.obj"),
-        "joule": dict(obj=G + "Joule/Joule.obj"), "lilia": dict(obj=G + "Lilia/Lilia.obj", m=1.66, skirt=True),
-        "priest": dict(obj=G + "Priest/Priest.obj", skirt=True), "receptionist": dict(obj=G + "Receptionist/Receptionist.obj", m=1.68),
+        "crovic": dict(fixed=True, obj=G + "Crovic/Crovic.obj"), "drunk_man": dict(obj=G + "Drunk_Man/Drunk Man.obj"),
+        "joule": dict(obj=G + "Joule/Joule.obj"), "lilia": dict(bare=True, one=True, obj=G + "Lilia/Lilia.obj", m=1.66, skirt=True),
+        "priest": dict(one=True, obj=G + "Priest/Priest.obj", skirt=True), "receptionist": dict(obj=G + "Receptionist/Receptionist.obj", m=1.68),
         "rion": dict(obj=G + "Rion_Early/Rion Unused.obj", m=1.68), "suit_man": dict(obj=G + "Suit_Man/Suit Man.obj"),
-        "suzan": dict(obj=G + "Suzan/Suzan.obj", m=1.68, skirt=True), "terrorist": dict(obj=G + "Terrorist/Terrorist.obj"),
-        "andy": dict(obj=P + "Andy_Holland/AndyHolland.obj", m=1.62), "ark": dict(obj=P + "Ark_Thompson/ArkThompson.obj"),
-        "aya": dict(obj=P + "Aya_Brea_Jacket/aya_jacket.obj", m=1.68), "cheryl": dict(obj=P + "Cheryl_Mason/Cheryl.obj", m=1.2, skirt=True),
-        "cop": dict(obj=P + "Cop/cop.obj"), "eve": dict(obj=P + "Eve/eve.obj", m=1.4, skirt=True),
-        "harry": dict(obj=P + "Harry_Mason/Harry Mason/Harry.obj"), "jodie": dict(obj=P + "Jodie_Bouquet/Jodie.obj", m=1.68, skirt=True),
+        "suzan": dict(bare=True, obj=G + "Suzan/Suzan.obj", m=1.68, skirt=True), "terrorist": dict(obj=G + "Terrorist/Terrorist.obj"),
+        "andy": dict(fixed=True, obj=P + "Andy_Holland/AndyHolland.obj", m=1.62), "ark": dict(obj=P + "Ark_Thompson/ArkThompson.obj"),
+        "aya": dict(obj=P + "Aya_Brea_Jacket/aya_jacket.obj", m=1.68), "cheryl": dict(bare=True, one=True, obj=P + "Cheryl_Mason/Cheryl.obj", m=1.2, skirt=True),
+        "cop": dict(obj=P + "Cop/cop.obj"), "eve": dict(fixed=True, one=True, obj=P + "Eve/eve.obj", m=1.4, skirt=True),
+        "harry": dict(obj=P + "Harry_Mason/Harry Mason/Harry.obj"), "jodie": dict(bare=True, obj=P + "Jodie_Bouquet/Jodie.obj", m=1.68, skirt=True),
         "lily": dict(obj=P + "Lily_Klein/LilyKlein.obj", m=1.4), "lott": dict(obj=P + "Lott_Klein/LottKlein.obj", m=1.52),
         "kaufmann": dict(obj=P + "Michael_Kaufmann/Kaufmann.obj"),
     }),
@@ -112,33 +112,51 @@ class PartsRig(bh.Rig):
         knee = top("shin", 0.2, 0.38, knee); hip = top("thigh", 0.42, 0.58, hip)
         elbow = top("fore", 0.52, 0.72, elbow); shoulder = top("upper", 0.72, 0.9, shoulder + 0.02 * H) - 0.02 * H
         self.joints = dict(hip=hip, knee=knee, shoulder=shoulder, elbow=elbow, z_hip=0.0, z_knee=0.0, z_shoulder=0.0, z_elbow=0.0)
+        # Each part's texture key also says what it is for the looks mask: head, arm (forearm and hand), top, bottom, shoe.
+        def region(n):
+            r = role[n]; y = V[[i for i, _ in F[n][1]]][:, 1].mean()
+            if r == "head": return "head"
+            if r.startswith("fore"): return "arm"
+            if r.startswith("shin") and y < 0.065 * H: return "shoe"
+            g = "top" if spec.get("one") or r.startswith("upper") or y >= hip else "bot"
+            return g + "-leg" if spec.get("bare") and r.startswith(("thigh", "shin")) else g     # bare legs
         self.parts = {}
-        for n, (tx, t) in enumerate(F):      # head parts keep their own texture key so the mask can tell hair from cloth
-            self.parts.setdefault(f"{role[n]}|{tx}", dict(tex=tx + ("#head" if role[n] == "head" else ""), tris=[], role=role[n]))["tris"].append(t)
+        for n, (tx, t) in enumerate(F):
+            g = region(n); self.parts.setdefault(f"{role[n]}|{g}|{tx}", dict(tex=f"{tx}#{g}", tris=[], role=role[n]))["tris"].append(t)
         self.role = {k: v["role"] for k, v in self.parts.items()}
         self.side = {}
         for k, v in self.parts.items():
             ii = sorted({i for t in v["tris"] for i, _ in t}); self.side[k] = float(V[ii][:, 0].mean())
         self.tex = {tx: np.asarray(Image.open(tx.split("#")[0]).convert("RGBA"))[::-1] for tx in {v["tex"] for v in self.parts.values()}}
-        # Skin, for the recolourable looks: the face gives the model's own skin colour, and texels near it are skin.
-        face = []
+        # The face gives the model's own skin colour: the front of the head below the hairline.
+        hv = np.array([V[i] for v in self.parts.values() if v["role"] == "head" for t in v["tris"] for i, _ in t] or [[0, 0, 0]])
+        y0, y1, zmid = hv[:, 1].min(), hv[:, 1].max(), np.median(hv[:, 2]); face = []
         for v in self.parts.values():
             if v["role"] != "head": continue
             im = self.tex[v["tex"]]; th, tw = im.shape[:2]
             for t in v["tris"]:
+                c = V[[i for i, _ in t]].mean(0)
+                if not (y0 + 0.12 * (y1 - y0) < c[1] < y0 + 0.62 * (y1 - y0) and c[2] > zmid): continue
                 uv = VT[[j for _, j in t]]
-                for w in ((1, 0, 0), (0, 1, 0), (0, 0, 1), (.34, .33, .33), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6)):
+                for w in ((.34, .33, .33), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)):
                     u, vv = np.array(w) @ uv; face.append(im[int(vv * th) % th, int(u * tw) % tw, :3])
-        face = np.array(face, float); ok = skinlike(face)
+        face = np.array(face or [[0, 0, 0]], float); ok = skinlike(face)
         self.skin = np.median(face[ok], axis=0) if ok.sum() >= 8 else None
         self.cls, self.mask = {}, False
         for tx, im in self.tex.items():
-            c = im[..., :3].astype(float); m = np.zeros(c.shape[:2], bool)
-            if self.skin is not None:
+            g = tx.split("#")[1]; c = im[..., :3].astype(float); like = skinlike(c); m = np.zeros(c.shape[:2], bool)
+            if self.skin is not None and not spec.get("no_skin"):
                 n = c / (c.sum(-1, keepdims=True) + 1e-6); b = self.skin / self.skin.sum(); lum = c.sum(-1) / self.skin.sum()
-                m = skinlike(c) & (np.abs(n - b).max(-1) < 0.065) & (lum > 0.28) & (lum < 1.6)
+                near = lambda tol, lo: like & (np.abs(n - b).max(-1) < tol) & (lum > lo) & (lum < 1.6)
+                # the face and hands are skin where they look like it; on the body only what is close to the face's colour
+                m = near(0.065, 0.3) if g == "head" else (like & (lum > 0.45)) if g == "arm" and not spec.get("sleeves") else (like & (lum > 0.3)) if g.endswith("-leg") else near(0.07, 0.38) if spec.get("bare") else near(0.04, 0.55)
+                # skin and cloth come in patches on the texture sheet: a majority vote over each texel's neighbours removes speckle
+                m = np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5))) > 127
             out = np.zeros(im.shape, np.uint8); out[..., 3] = 255
-            out[..., 2 if tx.endswith("#head") else 1] = 255; out[skinlike(c) & ~m] = (0, 0, 255, 255); out[m] = (255, 0, 0, 255)   # skin-coloured but unsure: left alone
+            if spec.get("fixed"): self.cls[tx] = out; continue        # this figure keeps its one look
+            if g in ("top", "arm", "top-leg"): out[..., 1] = 255
+            elif g in ("bot", "bot-leg"): out[..., 2] = 255
+            out[m] = (255, 0, 0, 255)
             self.cls[tx] = out
 
     def texture(self, name): return (self.cls if self.mask else self.tex).get(name)
@@ -153,36 +171,58 @@ def skinlike(c):
     return (r > g) & (g >= b) & (r > 45) & (r - b > 12) & (r - b < 150) & (g > 0.5 * r)
 
 
+def classes(a):
+    """Mask classes of a rendered mask frame: 0 the rest, 1 skin, 2 top, 3 bottom."""
+    k = np.argmax(a[..., :3], axis=-1) + 1
+    return np.where((a[..., 3] == 0) | (a[..., :3].max(-1) < 40), 0, k).astype(np.uint8)
+
+
 def atlas(rig, pitch, cols, mask=False):
-    """Colour atlas, or with [mask] the matching map of what each pixel is: 1 skin, 2 clothes, 0 the rest."""
+    """Colour atlas, or with [mask] the matching map of what each pixel is (red skin, green top, blue bottom)."""
     a = np.zeros((8 * bz.FH, len(cols) * bz.FW, 4), np.uint8); rig.mask = mask
     for h in range(8):
         for c, (ph, walking, mode) in enumerate(cols): a[h * bz.FH:(h + 1) * bz.FH, c * bz.FW:(c + 1) * bz.FW] = bh.frame(rig, ph, walking, h, pitch, mode)
     rig.mask = False
     if not mask: return Image.fromarray(a).quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    k = np.argmax(a[..., :3], axis=-1); idx = np.where(a[..., 3] == 0, 0, np.where(k == 0, 1, np.where(k == 1, 2, 0))).astype(np.uint8)
-    im = Image.fromarray(idx, "P"); im.putpalette([0, 0, 0, 255, 0, 0, 0, 255, 0] + [0] * 759); return im
+    im = Image.fromarray(classes(a), "P"); im.putpalette([0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255] + [0] * 756); return im
 
 
-# Looks: skin tones a figure's own skin colour is scaled to, and outfits as (hue turn in degrees, saturation, brightness).
-SKINS = [[238, 204, 178], [214, 170, 136], [186, 136, 98], [138, 94, 64], [90, 60, 44]]
-OUTFITS = [[0, 1, 1], [45, 1, 1], [120, 1, 1], [200, 1, 1], [-70, 1, 1], [0, 0.75, 0.6], [0, 0.45, 1.15]]
+# Looks. A skin tone or a garment colour replaces the baked colour of its pixels and keeps their shading: each pixel
+# becomes the new colour times its own brightness over the average brightness of that part of the figure.
+SKINS = dict(white=(232, 192, 164), brown=(170, 114, 78), black=(92, 60, 46))
+TOPS = dict(white=(222, 220, 212), black=(44, 44, 48), grey=(124, 126, 130), navy=(46, 60, 100), denim=(78, 108, 156),
+            burgundy=(126, 42, 50), olive=(96, 104, 62), forest=(44, 92, 72), tan=(172, 144, 104), mustard=(188, 150, 58), rose=(196, 132, 150))
+BOTTOMS = dict(black=(40, 40, 44), charcoal=(78, 80, 86), navy=(44, 54, 88), denim=(88, 116, 160), khaki=(170, 152, 112),
+               brown=(96, 68, 48), olive=(84, 90, 58))
+LUMA = np.array([0.299, 0.587, 0.114])
 
 
-def outfit_matrix(hue, sat, val):
-    c, s = math.cos(math.radians(hue)), math.sin(math.radians(hue)); L = np.array([.213, .715, .072])
-    M = np.array([[.213 + c * .787 - s * .213, .715 - c * .715 - s * .715, .072 - c * .072 + s * .928],
-                  [.213 - c * .213 + s * .143, .715 + c * .285 + s * .140, .072 - c * .072 - s * .283],
-                  [.213 - c * .213 - s * .787, .715 - c * .715 + s * .715, .072 + c * .928 + s * .072]])
-    return (np.outer(np.ones(3), L) * (1 - sat) + M * sat) * val
+def baked(rgb): return np.clip(np.array(rgb, float) * bz.DUSK * 1.08 + 6, 0, 255)     # a colour as the bake tints it
 
 
-def recolor(rgba, mask, base, skin, outfit):
-    """The look ZombieSprites.recolor applies in the app: [skin] and [outfit] index SKINS and OUTFITS (-1 / 0 = as baked)."""
-    out = rgba.astype(float)
-    if skin >= 0 and base is not None: out[mask == 1, :3] *= np.array(SKINS[skin]) / np.maximum(base, 1)
-    if outfit > 0: out[mask == 2, :3] = out[mask == 2, :3] @ outfit_matrix(*OUTFITS[outfit]).T
+def part_luma(rgba, mask):
+    """Average brightness of the skin, top and bottom pixels (0 where a figure has none)."""
+    l = rgba[..., :3].astype(float) @ LUMA
+    return [round(float(l[mask == k].mean()), 1) if (mask == k).any() else 0.0 for k in (1, 2, 3)]
+
+
+def recolor(rgba, mask, luma, skin=None, top=None, bottom=None):
+    """What ZombieSprites.recolor does in the app; [skin], [top], [bottom] name entries of the tables above, None = as baked."""
+    out = rgba.astype(float); l = out[..., :3] @ LUMA
+    for k, (table, name) in enumerate(((SKINS, skin), (TOPS, top), (BOTTOMS, bottom)), 1):
+        if name is None or luma[k - 1] <= 0: continue
+        m = mask == k; out[m, :3] = baked(table[name])[None, :] * np.clip(l[m] / luma[k - 1], 0.2, 1.9)[:, None]
     return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def looks_row(job):
+    kind, root, mid = job; rig = PartsRig(root, SETS[kind]["models"][mid])
+    full = [bh.frame(rig, 0.25, True, h, 17.0) for h in (1, 5)]; rig.mask = True
+    mk = [classes(bh.frame(rig, 0.25, True, h, 17.0)) for h in (1, 5)]; rig.mask = False
+    luma = part_luma(np.hstack(full), np.hstack(mk))
+    looks = [(None, None, None), ("white", "navy", "khaki"), ("brown", "burgundy", "black"), ("black", "white", "denim"),
+             ("white", "black", "charcoal"), ("brown", "olive", "brown"), ("black", "mustard", "navy"), ("white", "rose", "denim"), ("black", "grey", "olive")]
+    return np.hstack([recolor(full[i % 2], mk[i % 2], luma, *lk)[30:180, 26:126] for i, lk in enumerate(looks)])
 
 
 def bake(job):
@@ -195,7 +235,9 @@ def bake(job):
         if S.get("looks"):
             atlas(rig, pitch, walk, True).save(os.path.join(out, f"{mid}_mask_{key}.png"), optimize=True)
             atlas(rig, pitch, poses, True).save(os.path.join(out, f"{mid}_pose_mask_{key}.png"), optimize=True)
-    return mid, None if rig.skin is None else [int(round(x)) for x in rig.skin]
+    if not S.get("looks"): return mid, None
+    a = np.array(Image.open(os.path.join(out, f"{mid}_lowmid.png")).convert("RGBA")); k = np.array(Image.open(os.path.join(out, f"{mid}_mask_lowmid.png")))
+    return mid, part_luma(a, k)
 
 
 def preview(job):
@@ -218,15 +260,9 @@ if __name__ == "__main__":
         bg = Image.new("RGBA", (sheet.shape[1], sheet.shape[0]), (110, 110, 120, 255)); bg.alpha_composite(Image.fromarray(sheet)); bg.convert("RGB").save(prev)
         sys.exit()
     out = os.path.join(ASSETS, S["out"]); os.makedirs(out, exist_ok=True)
-    if "--looks" in sys.argv:       # sheet of looks from the baked atlases: a row per model, original first
-        i = sys.argv.index("--looks"); sheet_path = sys.argv[i + 1]; meta = json.load(open(os.path.join(out, S["index"])))
-        base = {m["id"]: m.get("skin") for m in meta["models"]}; looks = [(-1, 0), (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (0, 6), (3, 0), (4, 2)]
-        ids = [a for a in ids if a not in ("--looks", sheet_path)] or list(S["models"])
-        rows = []
-        for m in ids:
-            box = (2 * bz.FW, bz.FH, 3 * bz.FW, 2 * bz.FH)
-            a = np.array(Image.open(os.path.join(out, f"{m}_lowmid.png")).convert("RGBA").crop(box)); k = np.array(Image.open(os.path.join(out, f"{m}_mask_lowmid.png")).crop(box))
-            rows.append(np.hstack([recolor(a, k, None if base[m] is None else np.array(base[m], float), s, o)[30:180, 26:126] for s, o in looks]))
+    if "--looks" in sys.argv:       # sheet of looks: a row per model, as baked first
+        sheet_path = sys.argv[sys.argv.index("--looks") + 1]; ids = [a for a in ids if a not in ("--looks", sheet_path)] or list(S["models"])
+        with Pool(4) as pool: rows = pool.map(looks_row, [(kind, root, m) for m in ids], chunksize=1)
         sheet = np.vstack(rows) if len(rows) <= 12 else np.hstack([np.vstack(rows[:12]), np.vstack(rows[12:] + [np.zeros_like(rows[0])] * (24 - len(rows)))])
         bg = Image.new("RGBA", (sheet.shape[1], sheet.shape[0]), (110, 110, 120, 255)); bg.alpha_composite(Image.fromarray(sheet)); bg.convert("RGB").save(sheet_path); sys.exit()
     with Pool(4) as pool: skin = dict(pool.map(bake, jobs, chunksize=1))
@@ -235,7 +271,9 @@ if __name__ == "__main__":
         meta = dict(frame=[bz.FW, bz.FH], anchor=[bz.AX, bz.AY], cols=9, rows=8,
                     bodyPx={k: round(bz.BODY_M * bz.PX_PER_M * math.cos(math.radians(p)), 2) for k, p in S["pitch"].items()}, models=[])
     meta["poses"] = S["names"]
-    meta["models"] = [m for m in meta["models"] if m["id"] not in ids] + [dict(id=m, walkSeconds=S["models"][m].get("walk", bh.WALK_SECONDS), **({"skin": skin[m]} if S.get("looks") and skin[m] else {})) for m in ids]
-    if S.get("looks"): meta["skins"], meta["outfits"] = SKINS, OUTFITS
+    meta["models"] = [m for m in meta["models"] if m["id"] not in ids] + [dict(id=m, walkSeconds=S["models"][m].get("walk", bh.WALK_SECONDS), **({"luma": skin[m]} if S.get("looks") else {})) for m in ids]
+    if S.get("looks"):
+        meta.pop("outfits", None)
+        for key, table in (("skins", SKINS), ("tops", TOPS), ("bottoms", BOTTOMS)): meta[key] = {n: [int(round(x)) for x in baked(c)] for n, c in table.items()}
     json.dump(meta, open(path, "w"), separators=(",", ":"))
     print("baked", len(ids), "into", S["out"])

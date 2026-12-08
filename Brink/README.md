@@ -227,6 +227,14 @@ and seated poses are those of `bake_humans.py`. COLLADA sources go through `tool
   layout as `assets/humans`, walk and pose atlases at the three interior pitches; children are baked at their
   own height). Nothing in the app places them yet.
 
+Looks: each NPC atlas has a mask atlas beside it (`<id>_mask_<pitch>.png`, `<id>_pose_mask_<pitch>.png`: red
+skin, green top, blue bottom). `npcs.json` lists the skin tones (`white`, `brown`, `black`), top colours and
+bottom colours by name, and each model's average brightness of those three parts. `ZombieSprites.atlas(model,
+pitch, Look(skin, top, bottom))` recolours on load: a pixel becomes the new colour times its own brightness over
+its part's average, so folds and shading stay. Skin is found from the face's colour; the garment split is by
+body part (a dress is one garment). Crovic, Andy and Eve keep their one look (`fixed`), because their textures
+do not separate cleanly. `python3 tools/bake_parts.py npcs ROOT --looks OUT.png` draws a sheet of looks.
+
 Fight poses: `POSE_SPECS` in `bake_humans.py` has two standing presets, `attack` (a step and a straight arm) and
 `defend` (forearms up), baked for every human and NPC as extra columns of their `_pose_` atlases, and `lunge`
 (both arms out, leaning in), baked for the part-built zombies as the `attack` column of theirs. The 30 older
