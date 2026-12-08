@@ -50,7 +50,12 @@ class MainActivity : Activity() {
             addView(rooms, FrameLayout.LayoutParams(MATCH, MATCH))
             addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
         }
-        show(baseLayer)
+        // The title screen: a camera picked at random, soaked red, until the first tap.
+        val titleFeed = FeedView(this, background = true) { }.apply { selectRandom(); bloodTint = true }
+        val start = FrameLayout(this)
+        start.addView(titleFeed, FrameLayout.LayoutParams(MATCH, MATCH))
+        start.addView(StartView(this) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        show(start)
         Updater.check(this)
     }
 

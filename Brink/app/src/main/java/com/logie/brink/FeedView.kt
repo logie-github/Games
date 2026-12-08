@@ -226,6 +226,14 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     private var onArrive: (() -> Unit)? = null
 
+    /** Shows one of the cameras, picked at random. */
+    fun selectRandom() = select(feeds[rnd.nextInt(feeds.size)].cam.id)
+
+    /** The title screen's look: the whole picture soaked red, as if seen through blood. */
+    var bloodTint = false
+    private val bloodPaint = Paint().apply { color = 0xFFD02020.toInt(); xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.MULTIPLY) }
+    private val bloodGlow = Paint().apply { color = 0x30FF0000 }
+
     /** Puts the zombies with these model ids in the current room, away from the door, to shuffle about slowly. */
     fun setZombies(ids: List<String>) {
         lurkers.forEach { sim.actors.remove(it) }; lurkers.clear(); bumped = false; calm = 1f
@@ -403,6 +411,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (!interior) drawMonitorEffects(canvas, now)
         if (!background) { drawHud(canvas, cam, now); drawCameraStrip(canvas, now) }
         if (showLayers) drawTimeButtons(canvas)
+        if (bloodTint) { canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bloodPaint); canvas.drawRect(feedRect, bloodGlow) }
         postInvalidateOnAnimation()
     }
 
