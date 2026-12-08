@@ -362,7 +362,7 @@ per pitch and each model's walk-cycle length.
 `assets/house_rooms/` holds painted views for rooms in generated houses (for exploring them). `RoomArtCatalog` lists
 the looks per room kind and `assign(plan, seed)` gives each room of a house one, with no repeats inside a house until
 it runs out. Kids' bedrooms have 42 looks: 18 tidy, 12 ransacked (drawers pulled out, toys and clothes on the floor)
-and 12 bloodstained. Living rooms (family rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained. Master bedrooms (adult bedrooms and guest rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained, with dots on dressers, nightstands, closets, hampers, bed drawers and suitcases. Kitchens have 36 looks so far: 24 tidy and 12 ransacked (bloodstained kitchens wear the tidy looks), with dots on fridges, ovens, cabinets, drawers and pantries. Bathrooms (ensuites share them) have 42 too: 24 tidy, 12 ransacked and 6 bloodstained,
+and 12 bloodstained. Living rooms (family rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained. Master bedrooms (adult bedrooms and guest rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained, with dots on dressers, nightstands, closets, hampers, bed drawers and suitcases. Kitchens have 42 looks: 24 tidy, 12 ransacked and 6 bloodstained, with dots on fridges, ovens, cabinets, drawers and pantries. Bathrooms (ensuites share them) have 42 too: 24 tidy, 12 ransacked and 6 bloodstained,
 with dots on open medicine cabinets, drawers, open closets, open cabinets and linen shelves. `assign(plan, seed, ransacked, bloody)` gives the ransacked and bloody looks to the rooms in those
 sets; a room in both counts as bloody.
 

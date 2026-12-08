@@ -220,6 +220,12 @@ object RoomArtCatalog {
         RoomArt("kitchen_wrecked_bench", "Ransacked: bench seat opened", RoomKind.KITCHEN, RoomState.RANSACKED),
         RoomArt("kitchen_wrecked_pots", "Ransacked: pots on the floor", RoomKind.KITCHEN, RoomState.RANSACKED),
         RoomArt("kitchen_wrecked_bins", "Ransacked: bins emptied", RoomKind.KITCHEN, RoomState.RANSACKED),
+        RoomArt("kitchen_bloody_counter", "Blood down the counter", RoomKind.KITCHEN, RoomState.BLOODY),
+        RoomArt("kitchen_bloody_sink", "Blood across the blinds and sink", RoomKind.KITCHEN, RoomState.BLOODY),
+        RoomArt("kitchen_bloody_drag", "Blood dragged to the pantry", RoomKind.KITCHEN, RoomState.BLOODY),
+        RoomArt("kitchen_bloody_table", "Blood over the table", RoomKind.KITCHEN, RoomState.BLOODY),
+        RoomArt("kitchen_bloody_fridge", "Blood by the fridge", RoomKind.KITCHEN, RoomState.BLOODY),
+        RoomArt("kitchen_bloody_handprints", "Handprints on the island", RoomKind.KITCHEN, RoomState.BLOODY),
     )
 
     fun of(kind: RoomKind, condition: RoomState = RoomState.TIDY) = all.filter { it.kind == kind && it.condition == condition }
