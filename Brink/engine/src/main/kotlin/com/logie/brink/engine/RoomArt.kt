@@ -159,7 +159,19 @@ class VisitRoom(val roomId: Int, val name: String, val art: RoomArt, val fixture
 
 /** A walk through the rooms of [house] that have art. What state each room is in (most untouched, some turned over,
  *  a few bloodstained) and which look it wears come from the neighbourhood's seed, so they hold until a new game. */
-class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan) {
+class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan, private val neighborhood: Neighborhood? = null) {
+    /** What is still in [f], a searchable thing of the current room. */
+    fun contents(f: Fixture): List<ItemType> =
+        neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition == RoomState.RANSACKED) ?: emptyList()
+
+    /** Moves the [index]th thing in [f] into [bag]; false (and nothing moves) when the bag is full. */
+    fun take(f: Fixture, index: Int, bag: Inventory): Boolean {
+        val stash = neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition == RoomState.RANSACKED) ?: return false
+        val item = stash.getOrNull(index) ?: return false
+        if (!bag.add(item)) return false
+        stash.removeAt(index); return true
+    }
+
     /** "3 bed, 2 bath - 2 adults, 1 kid": the house's size and who lived in it, which follows from its bedrooms. */
     val summary: String get() {
         val h = plan.household
@@ -178,7 +190,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                 id as String to (list as List<*>).map {
                     val d = it as Map<*, *>
                     Fixture(d["id"] as String, d["name"] as String, (d["x"] as Double).toFloat(), (d["y"] as Double).toFloat(), "",
-                        listOf("Search" to "Nothing useful."), (d["stand"] as List<*>?)?.let { s -> Vec2((s[0] as Double).toFloat(), (s[1] as Double).toFloat()) })
+                        emptyList(), (d["stand"] as List<*>?)?.let { s -> Vec2((s[0] as Double).toFloat(), (s[1] as Double).toFloat()) })
                 }
             }
 
@@ -199,7 +211,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
                 VisitRoom(r.id, if (same.size > 1) "${r.kind.label} ${same.indexOf(r) + 1}" else r.kind.label, a, dots[a.id].orEmpty())
             }
-            return if (out.isEmpty()) null else HouseVisit(house, out, plan)
+            return if (out.isEmpty()) null else HouseVisit(house, out, plan, n)
         }
 
         const val BLOODY = 0.15f

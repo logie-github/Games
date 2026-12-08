@@ -143,7 +143,14 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
         return when { r < 0.45f -> 0; r < 0.75f -> 1; r < 0.93f -> 2; else -> 3 }
     }
 
-    fun reroll(newSeed: Long) { seed = newSeed; plans.clear() }
+    /** What is left in the searched things of other houses, by "house/room/dot"; rolled the first time one is opened. */
+    private val stashes = HashMap<String, MutableList<ItemType>>()
+    fun stash(house: MapHouse, roomId: Int, dotId: String, name: String, ransacked: Boolean): MutableList<ItemType> =
+        stashes.getOrPut("${house.id}/$roomId/$dotId") {
+            Loot.roll(Random(seed * 7_919L + house.id * 1_000_003L + roomId * 131L + dotId.hashCode()), name, ransacked).toMutableList()
+        }
+
+    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
     fun houseAt(p: Vec2, margin: Float = 4f): MapHouse? = houses.filter { it.contains(p, margin) }.minByOrNull { hypot(it.cx - p.x, it.cy - p.y) }

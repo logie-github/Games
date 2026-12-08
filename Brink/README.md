@@ -221,6 +221,14 @@ plan, which follows from the size of its footprint; a house has kids' rooms exac
 (`Plan.household`), and the header shows the plan and household ("3 bed, 2 bath - 2 adults, 1 kid"). Living
 rooms have no ransacked or bloody looks yet, so they wear tidy ones in every state.
 
+**Searching.** Each dot is a piece of furniture that can hold things (`engine/Loot.kt`): medicine cabinets, vanities
+and linen shelves hold bandages, painkillers, antiseptic and now and then a first aid spray; drawers and nightstands
+hold batteries, painkillers, handgun bullets and the odd flashlight; closets, wardrobes and dressers hold bullets,
+shotgun shells and batteries; boxes, cabinets and the rest a mix. About a third are empty, most of the others hold one
+or two things, and in a turned-over room seven in ten are empty. Opening a dot lists what is inside as Take buttons;
+a taken thing goes into the pack (8 slots) and stays gone from that house until a new game. What each dot holds
+follows from the neighbourhood's seed.
+
 Each dot in `dots.json` carries `stand`, the floor spot to use it from (the open floor cell that looks nearest
 to the dot in the picture, worked out by `build_house_rooms.py`). Tapping a dot walks the player there
 (`FeedView.walkTo`) and opens its panel on arrival; tapping the floor meanwhile cancels it.

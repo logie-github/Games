@@ -11,6 +11,8 @@ import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Fixture
 import com.logie.brink.engine.HouseVisit
+import com.logie.brink.engine.Inventory
+import com.logie.brink.engine.ItemType
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -20,7 +22,7 @@ import kotlin.math.min
  * (tapping one walks the player to it first, then opens it), arrows on the left and right edges to the house's other rooms, and Leave in the bottom-left. Touches that hit
  * no button fall through to the room, where a tap on the floor walks the player there.
  */
-class HouseView(context: Context, private val visit: HouseVisit, private val onRoomChanged: (artId: String) -> Unit,
+class HouseView(context: Context, private val visit: HouseVisit, private val bag: Inventory, private val onRoomChanged: (artId: String) -> Unit,
                 private val walkTo: (Fixture, () -> Unit) -> Unit, private val onLeave: () -> Unit) : View(context) {
     /** The dot the player is walking to; its panel opens on arrival. */
     private var heading: Fixture? = null
@@ -66,14 +68,17 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
         invalidate()
     }
 
-    private fun openPanel(f: Fixture) {
-        shown = f; message = null
+    /** What the open panel offers: the things still inside, each a button that takes it. */
+    private var found: List<ItemType> = emptyList()
+
+    private fun openPanel(f: Fixture, note: String? = null) {
+        shown = f; found = visit.contents(f); message = note ?: if (found.isEmpty()) "Nothing useful." else null
         val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f; val head = u * 1.7f
-        val h = pad + head + (f.actions.size + 1) * (bh + gap) + u * 1.4f + pad
+        val h = pad + head + (found.size + 1) * (bh + gap) + u * 1.4f + pad
         sheet.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
         actionRects.clear()
         var y = sheet.top + pad + head
-        for (a in f.actions) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
+        for (a in found) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
         closeRect.set(sheet.left + pad, y, sheet.right - pad, y + bh)
         invalidate()
     }
@@ -101,7 +106,10 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
                 val f = shown
                 if (f != null) {
                     if (p === closeRect) { shown = null; message = null }
-                    else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { message = f.actions[it].second }
+                    else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
+                        val item = found[i]
+                        openPanel(f, if (visit.take(f, i, bag)) "Took the ${item.name}." else "No room to carry the ${item.name}.")
+                    }
                     return true
                 }
                 val dot = dots.firstOrNull { it.hit === p }
@@ -152,9 +160,9 @@ class HouseView(context: Context, private val visit: HouseVisit, private val onR
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
             canvas.drawText(f.name.uppercase(), sheet.left + pad, sheet.top + pad + u * 0.9f, text)
             text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f
-            f.actions.forEachIndexed { i, a ->
+            found.forEachIndexed { i, item ->
                 val r = actionRects[i]; panel(canvas, r, pressed === r)
-                text.color = FG; canvas.drawText(a.first, r.centerX(), r.centerY() + u * 0.3f, text)
+                text.color = FG; canvas.drawText("Take ${item.name}", r.centerX(), r.centerY() + u * 0.3f, text)
             }
             panel(canvas, closeRect, pressed === closeRect)
             text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
