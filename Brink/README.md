@@ -218,8 +218,8 @@ Which houses hold zombies is rerolled every roster period (`Neighborhood.zombies
 Arriving at a house opens its rooms that have art, one at a time (`HouseVisit`): living rooms (family rooms
 wear the same looks), bathrooms and ensuites, and kids' bedrooms. Which rooms a house has comes from its
 plan, which follows from the size of its footprint; a house has kids' rooms exactly when kids lived there
-(`Plan.household`), and the header shows the plan and household ("3 bed, 2 bath - 2 adults, 1 kid"). Living
-rooms have no ransacked or bloody looks yet, so they wear tidy ones in every state.
+(`Plan.household`), and the header shows the plan and household ("3 bed, 2 bath - 2 adults, 1 kid"). Every
+kind of room has tidy, ransacked and bloodstained looks.
 
 **Searching.** Each dot is a piece of furniture that can hold things (`engine/Loot.kt`): medicine cabinets, vanities
 and linen shelves hold bandages, painkillers, antiseptic and now and then a first aid spray; drawers and nightstands
