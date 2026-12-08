@@ -247,6 +247,16 @@ its part's average, so folds and shading stay. Skin is found from the face's col
 body part (a dress is one garment). Cain, Andy, Eve and Jodie keep their one look (`fixed`), because their textures
 do not separate cleanly. `python3 tools/bake_parts.py npcs ROOT --looks OUT.png` draws a sheet of looks.
 
+
+**Undressed adults.** Eleven clearly adult NPCs (crovic, drunk_man, joule, suit_man, terrorist, ark, cop, harry,
+receptionist, suzan, aya - flag `undress` in `tools/bake_parts.py`) have three undressed versions, made in the app
+from the same atlases: `Look.undress` 1 top off (women keep a chest band, flag `band`), 2 down to underwear, 3 bare.
+The mask atlas marks the chest band and the hips, and the bared garment pixels take the skin colour with the cloth's
+folds toned down; the models have no anatomy, so a bare figure is a plain one. Children, the characters who are
+minors in their source games, and the fixed-look models have no such versions. `Look.roll` (engine) picks a random
+skin tone and clothes and gives an eligible adult a 1 in 25 chance of an undressed version; `ZombieSprites.rollLook`
+is the call for a figure met in the world.
+
 Fight poses: `POSE_SPECS` in `bake_humans.py` has two standing presets, `attack` (a step and a straight arm) and
 `defend` (forearms up), baked for every human and NPC as extra columns of their `_pose_` atlases, and `lunge`
 (both arms out, leaning in), baked for the part-built zombies as the `attack` column of theirs. The 30 older
