@@ -157,7 +157,7 @@ class MainActivity : Activity() {
                                 lateinit var fade: FadeView
                                 fade = FadeView(this) {
                                     note(say(Dialogue.exploited), if (n == 1) "You steal the child's candy." else if (n > 1) "You steal the children's candy." else "",
-                                        if (t.any { it.adult }) handed(p.given.filter { it !== com.logie.brink.engine.Items.candy }, p.left, "You come away with: ", "You come away with nothing.") else "", "They are gone.") { back(0.5f) }
+                                        "They are gone.") { back(0.5f) }
                                     layer.removeView(fade)
                                 }
                                 layer.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH)); busy = fade
