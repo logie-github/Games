@@ -16,6 +16,12 @@ class RoomArt(val id: String, val label: String, val kind: RoomKind, val conditi
  *  once per kind (until it has more rooms of the kind than looks) and keeps it until the next new game. */
 object RoomArtCatalog {
     val all = listOf(
+        RoomArt("garage_rafters", "Freezer, bins and a wagon", RoomKind.GARAGE),
+        RoomArt("garage_teal_sedan", "Teal sedan and milk crates", RoomKind.GARAGE),
+        RoomArt("garage_bike_rack", "Bike rack and helmets", RoomKind.GARAGE),
+        RoomArt("garage_yard_bags", "Mower, rake and yard bags", RoomKind.GARAGE),
+        RoomArt("garage_bare_bench", "Bare workbench and toolbox", RoomKind.GARAGE),
+        RoomArt("garage_towels", "Washer, dryer and towels", RoomKind.GARAGE),
         RoomArt("garage_workbench", "Workbench and pegboard", RoomKind.GARAGE),
         RoomArt("garage_mower", "Lawn mower and garden shelf", RoomKind.GARAGE),
         RoomArt("garage_red_car", "Red car and folding chairs", RoomKind.GARAGE),
