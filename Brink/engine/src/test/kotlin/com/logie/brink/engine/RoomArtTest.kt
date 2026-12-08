@@ -30,7 +30,7 @@ class RoomArtTest {
         val seen = mutableSetOf<String>()
         for (seed in 0L until 300L) {
             val p = HousePlanner.generate(Random(seed), 13f, 12f)
-            val wrecked = p.rooms.filter { RoomArtCatalog.artKind(it.kind) in setOf(RoomKind.KIDS, RoomKind.BATH, RoomKind.LIVING, RoomKind.MASTER) }.map { it.id }.toSet()
+            val wrecked = p.rooms.filter { RoomArtCatalog.artKind(it.kind) in setOf(RoomKind.KIDS, RoomKind.BATH, RoomKind.LIVING, RoomKind.MASTER, RoomKind.KITCHEN) }.map { it.id }.toSet()
             val a = RoomArtCatalog.assign(p, seed, wrecked)
             for (id in wrecked) { assertTrue(a.getValue(id).ransacked); seen += a.getValue(id).id }
             
