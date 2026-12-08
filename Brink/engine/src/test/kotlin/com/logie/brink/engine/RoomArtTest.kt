@@ -23,7 +23,7 @@ class RoomArtTest {
             assertEquals(a.mapValues { it.value.id }, RoomArtCatalog.assign(p, seed).mapValues { it.value.id })
             a.values.forEach { seen += it.id }
         }
-        assertEquals(RoomArtCatalog.all.filter { it.condition == RoomState.TIDY }.map { it.id }.toSet(), seen)
+        assertEquals(RoomArtCatalog.all.filter { it.condition == RoomState.TIDY && it.kind != RoomKind.YARD }.map { it.id }.toSet(), seen)
     }
 
     @Test fun ransackedRoomsGetRansackedLooks() {
@@ -35,7 +35,7 @@ class RoomArtTest {
             for (id in wrecked) { assertTrue(a.getValue(id).ransacked); seen += a.getValue(id).id }
             
         }
-        assertEquals(RoomArtCatalog.all.filter { it.ransacked }.map { it.id }.toSet(), seen)
+        assertEquals(RoomArtCatalog.all.filter { it.ransacked && it.kind != RoomKind.YARD }.map { it.id }.toSet(), seen)
     }
 
     @Test fun bloodyRoomsGetBloodyLooks() {
@@ -47,7 +47,7 @@ class RoomArtTest {
             for (id in b) { assertTrue(a.getValue(id).bloody); seen += a.getValue(id).id }
             
         }
-        assertEquals(RoomArtCatalog.all.filter { it.bloody }.map { it.id }.toSet(), seen)
+        assertEquals(RoomArtCatalog.all.filter { it.bloody && it.kind != RoomKind.YARD }.map { it.id }.toSet(), seen)
     }
 
     @Test fun everyLookCanBeWalkedAndSearched() {
@@ -82,7 +82,8 @@ class RoomArtTest {
             v.rooms.forEach { states += it.art.condition }
             val first = v.room; repeat(v.rooms.size) { v.step(1) }; assertTrue(first === v.room)
             // every house has a living room to walk into; kids' rooms are there exactly when kids lived there
-            val kinds = v.rooms.map { v.plan.room(it.roomId).kind }
+            assertEquals(HouseVisit.YARD, v.rooms.last().roomId, "house ${h.id} backyard")
+            val kinds = v.rooms.filter { it.roomId != HouseVisit.YARD }.map { v.plan.room(it.roomId).kind }
             assertTrue(RoomKind.LIVING in kinds, "house ${h.id} living room")
             assertEquals(v.plan.household.kids > 0, RoomKind.KIDS in kinds)
             assertTrue(if (v.plan.household.kids > 0) "kid" in v.summary && "no kids" !in v.summary else "no kids" in v.summary)

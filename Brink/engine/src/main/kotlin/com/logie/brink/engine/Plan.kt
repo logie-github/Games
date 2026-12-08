@@ -10,12 +10,12 @@ import kotlin.random.Random
 enum class RoomKind(val label: String, val bedroom: Boolean = false) {
     LIVING("Living Room"), KITCHEN("Kitchen"), FOYER("Foyer"), HALL("Hall"), GARAGE("Garage"),
     MASTER("Master Bedroom", true), ADULT("Adult Bedroom", true), KIDS("Kids' Bedroom", true), GUEST("Guest Room", true),
-    BATH("Bathroom"), ENSUITE("Ensuite"), LAUNDRY("Laundry"), STUDY("Study"), FAMILY("Family Room"),
+    BATH("Bathroom"), ENSUITE("Ensuite"), LAUNDRY("Laundry"), STUDY("Study"), FAMILY("Family Room"), YARD("Backyard"),
 }
 
 /** A word or two for a room's label on the map; blank for rooms too small to label. */
 val RoomKind.short get() = when (this) {
-    RoomKind.LIVING -> "Living"; RoomKind.KITCHEN -> "Kitchen"; RoomKind.FOYER, RoomKind.HALL -> ""; RoomKind.GARAGE -> "Garage"
+    RoomKind.LIVING -> "Living"; RoomKind.KITCHEN -> "Kitchen"; RoomKind.FOYER, RoomKind.HALL, RoomKind.YARD -> ""; RoomKind.GARAGE -> "Garage"
     RoomKind.MASTER -> "Master"; RoomKind.ADULT -> "Adult"; RoomKind.KIDS -> "Kids"; RoomKind.GUEST -> "Guest"
     RoomKind.BATH -> "Bath"; RoomKind.ENSUITE -> "En-suite"; RoomKind.LAUNDRY -> "Laundry"; RoomKind.STUDY -> "Study"; RoomKind.FAMILY -> "Family"
 }

@@ -16,6 +16,42 @@ class RoomArt(val id: String, val label: String, val kind: RoomKind, val conditi
  *  once per kind (until it has more rooms of the kind than looks) and keeps it until the next new game. */
 object RoomArtCatalog {
     val all = listOf(
+        RoomArt("yard_barrel", "Rain barrel and clipped shrubs", RoomKind.YARD),
+        RoomArt("yard_brick_patio", "Brick patio and bench", RoomKind.YARD),
+        RoomArt("yard_feeder", "Bird feeder on an open lawn", RoomKind.YARD),
+        RoomArt("yard_porch_swing", "Back porch swing", RoomKind.YARD),
+        RoomArt("yard_stepping", "Stepping stones down the side", RoomKind.YARD),
+        RoomArt("yard_beds", "Raised beds and watering can", RoomKind.YARD),
+        RoomArt("yard_wrecked_bikes", "Ransacked: bike rack and a stripped wheel", RoomKind.YARD, RoomState.RANSACKED),
+        RoomArt("yard_wrecked_greenhouse", "Ransacked: greenhouse and seed trays", RoomKind.YARD, RoomState.RANSACKED),
+        RoomArt("yard_wrecked_cookout", "Ransacked: cookout knocked over", RoomKind.YARD, RoomState.RANSACKED),
+        RoomArt("yard_wrecked_deck", "Ransacked: suitcases under the deck", RoomKind.YARD, RoomState.RANSACKED),
+        RoomArt("yard_wrecked_pool", "Ransacked: pool patio", RoomKind.YARD, RoomState.RANSACKED),
+        RoomArt("yard_wrecked_playhouse", "Ransacked: playhouse and toys", RoomKind.YARD, RoomState.RANSACKED),
+        RoomArt("yard_bloody_hammock", "Bloody: fallen hammock", RoomKind.YARD, RoomState.BLOODY),
+        RoomArt("yard_bloody_steps", "Bloody: deck steps", RoomKind.YARD, RoomState.BLOODY),
+        RoomArt("yard_bloody_gate", "Bloody: side gate", RoomKind.YARD, RoomState.BLOODY),
+        RoomArt("yard_bloody_washing", "Bloody: sheet on the line", RoomKind.YARD, RoomState.BLOODY),
+        RoomArt("yard_bloody_picnic", "Bloody: picnic table", RoomKind.YARD, RoomState.BLOODY),
+        RoomArt("yard_bloody_birdbath", "Bloody: birdbath and wagon", RoomKind.YARD, RoomState.BLOODY),
+        RoomArt("yard_picnic", "Picnic table and a young tree", RoomKind.YARD),
+        RoomArt("yard_kettle", "Kettle grill and garden hose", RoomKind.YARD),
+        RoomArt("yard_tin_shed", "Tin shed and deck box", RoomKind.YARD),
+        RoomArt("yard_swings", "Swing set and shed", RoomKind.YARD),
+        RoomArt("yard_sandbox", "Side yard with a sandbox", RoomKind.YARD),
+        RoomArt("yard_garden", "Raised garden bed and lawn chair", RoomKind.YARD),
+        RoomArt("yard_deck", "Deck table and hedge", RoomKind.YARD),
+        RoomArt("yard_potting", "Trash bin and potting bench", RoomKind.YARD),
+        RoomArt("yard_clothesline", "Clothesline and storm drain", RoomKind.YARD),
+        RoomArt("yard_slide", "Toy slide and a ball", RoomKind.YARD),
+        RoomArt("yard_firepit", "Fire pit under string lights", RoomKind.YARD),
+        RoomArt("yard_trampoline", "Trampoline past the gate", RoomKind.YARD),
+        RoomArt("yard_pool", "Paddling pool by the tap", RoomKind.YARD),
+        RoomArt("yard_cornhole", "Cornhole boards", RoomKind.YARD),
+        RoomArt("yard_hoop", "Basketball hoop on the hill", RoomKind.YARD),
+        RoomArt("yard_goal", "Soccer goal and tall grass", RoomKind.YARD),
+        RoomArt("yard_firewood", "Firewood rack by the fence", RoomKind.YARD),
+        RoomArt("yard_wheelbarrow", "Retaining wall and wheelbarrow", RoomKind.YARD),
         RoomArt("garage_rafters", "Freezer, bins and a wagon", RoomKind.GARAGE),
         RoomArt("garage_teal_sedan", "Teal sedan and milk crates", RoomKind.GARAGE),
         RoomArt("garage_bike_rack", "Bike rack and helmets", RoomKind.GARAGE),
@@ -378,11 +414,16 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
             val (ransacked, bloody) = states(plan, seed)
             val art = RoomArtCatalog.assign(plan, seed, ransacked, bloody)
             val rooms = plan.rooms.filter { it.id in art }
-            val out = rooms.map { r ->
+            val inside = rooms.map { r ->
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
                 VisitRoom(r.id, if (r.kind.bedroom) "Bedroom" else r.kind.label, a, dots[a.id].orEmpty())
             }
-            if (out.isEmpty()) return null
+            if (inside.isEmpty()) return null
+            // Every house has a backyard out the back door.
+            // It goes the way of the house: tidy, turned over, or (half the time in a bloodstained house) bloody.
+            val yardState = when { bloody.isNotEmpty() -> if (seed % 2L == 0L) RoomState.BLOODY else RoomState.RANSACKED; ransacked.isNotEmpty() -> RoomState.RANSACKED; else -> RoomState.TIDY }
+            val yards = RoomArtCatalog.of(RoomKind.YARD, yardState).ifEmpty { RoomArtCatalog.of(RoomKind.YARD) }
+            val out = if (yards.isEmpty()) inside else yards[Math.floorMod(seed * 31 + 5, yards.size.toLong()).toInt()].let { a -> inside + VisitRoom(YARD, RoomKind.YARD.label, a, dots[a.id].orEmpty()) }
             // The living keep to rooms the dead are not in: untouched ones first.
             val people = HashMap<Int, Band>()
             // Rooms cleared on an earlier visit may have been found by other zombies since.
@@ -416,6 +457,8 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
             return HouseVisit(house, out, plan, n, zombieIds, people)
         }
 
+        /** The room id the backyard goes by: it is not in the floor plan. */
+        const val YARD = 1000
         const val BLOODY = 0.06f
         const val RANSACKED = 0.2f
     }
