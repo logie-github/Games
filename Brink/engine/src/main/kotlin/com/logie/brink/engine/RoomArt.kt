@@ -124,6 +124,24 @@ object RoomArtCatalog {
         RoomArt("living_radio_console", "Radio console", RoomKind.LIVING),
         RoomArt("living_sectional_arch", "Sectional and arch", RoomKind.LIVING),
         RoomArt("living_fish_tank", "Fish tank and patio door", RoomKind.LIVING),
+        RoomArt("living_bloody_card_table", "Bloodstained: sunken hearth and tipped card table", RoomKind.LIVING, RoomState.BLOODY),
+        RoomArt("living_bloody_recliner", "Bloodstained: recliner in the corner", RoomKind.LIVING, RoomState.BLOODY),
+        RoomArt("living_bloody_curtains", "Bloodstained: patio curtains", RoomKind.LIVING, RoomState.BLOODY),
+        RoomArt("living_bloody_sectional", "Bloodstained: sectional sofa", RoomKind.LIVING, RoomState.BLOODY),
+        RoomArt("living_bloody_rug", "Bloodstained: rug and tipped table", RoomKind.LIVING, RoomState.BLOODY),
+        RoomArt("living_bloody_tv", "Bloodstained: TV and tipped sofa", RoomKind.LIVING, RoomState.BLOODY),
+        RoomArt("living_wrecked_floor_vent", "Ransacked: rug pulled back, floor vent open", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_toys", "Ransacked: toy bin and lockbox", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_tv", "Ransacked: TV on the floor", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_closet", "Ransacked: coat closet pulled apart", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_albums", "Ransacked: photo albums", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_sofa", "Ransacked: sofa tipped and slit", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_games", "Ransacked: board games and chest", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_records", "Ransacked: record cabinet", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_hearth", "Ransacked: fireplace and rolled rug", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_coat_rack", "Ransacked: coat rack down by the front door", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_sewing", "Ransacked: sewing cabinet", RoomKind.LIVING, RoomState.RANSACKED),
+        RoomArt("living_wrecked_window_seat", "Ransacked: window seat", RoomKind.LIVING, RoomState.RANSACKED),
     )
 
     fun of(kind: RoomKind, condition: RoomState = RoomState.TIDY) = all.filter { it.kind == kind && it.condition == condition }
@@ -141,7 +159,7 @@ object RoomArtCatalog {
         val rnd = Random(seed * 31 + 17)
         for (kind in plan.rooms.map { artKind(it.kind) }.distinct()) {
             for (cond in RoomState.values()) {
-                // a kind with no turned-over or bloodstained looks yet (living rooms) wears its tidy ones in every state
+                // a kind with no looks for a state wears its tidy ones
                 val looks = of(kind, cond).ifEmpty { if (cond == RoomState.TIDY) emptyList() else of(kind) }; if (looks.isEmpty()) continue
                 var bag = looks.shuffled(rnd)
                 for (r in plan.rooms.filter { artKind(it.kind) == kind && conditionOf(it.id, ransacked, bloody) == cond }) {

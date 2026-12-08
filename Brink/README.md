@@ -216,7 +216,7 @@ Which houses hold zombies is rerolled every roster period (`Neighborhood.zombies
 ### Exploring a house
 
 Arriving at a house opens its rooms that have art, one at a time (`HouseVisit`): living rooms (family rooms
-wear the same 24 looks), bathrooms and ensuites, and kids' bedrooms. Which rooms a house has comes from its
+wear the same looks), bathrooms and ensuites, and kids' bedrooms. Which rooms a house has comes from its
 plan, which follows from the size of its footprint; a house has kids' rooms exactly when kids lived there
 (`Plan.household`), and the header shows the plan and household ("3 bed, 2 bath - 2 adults, 1 kid"). Living
 rooms have no ransacked or bloody looks yet, so they wear tidy ones in every state.
@@ -362,7 +362,7 @@ per pitch and each model's walk-cycle length.
 `assets/house_rooms/` holds painted views for rooms in generated houses (for exploring them). `RoomArtCatalog` lists
 the looks per room kind and `assign(plan, seed)` gives each room of a house one, with no repeats inside a house until
 it runs out. Kids' bedrooms have 42 looks: 18 tidy, 12 ransacked (drawers pulled out, toys and clothes on the floor)
-and 12 bloodstained. Bathrooms (ensuites share them) have 42 too: 24 tidy, 12 ransacked and 6 bloodstained,
+and 12 bloodstained. Living rooms (family rooms share them) have 42: 24 tidy, 12 ransacked and 6 bloodstained. Bathrooms (ensuites share them) have 42 too: 24 tidy, 12 ransacked and 6 bloodstained,
 with dots on open medicine cabinets, drawers, open closets, open cabinets and linen shelves. `assign(plan, seed, ransacked, bloody)` gives the ransacked and bloody looks to the rooms in those
 sets; a room in both counts as bloody.
 
