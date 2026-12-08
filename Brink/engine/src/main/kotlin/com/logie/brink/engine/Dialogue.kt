@@ -82,6 +82,15 @@ object Dialogue {
         Line("Not in front of the children. Please.", kids = true),
         Line("All right! All right. Take it."),
     )
+    /** After Exploit. Nothing here says what was done. Lines in brackets are not spoken: they are shown as they are. */
+    val exploited = listOf(
+        Line("How dare you."),
+        Line("You're worse than the things outside."),
+        Line("Just go. Please, just go."),
+        Line("[Sobbing.]"),
+        Line("[Crying, without a word.]"),
+        Line("[They will not look at you.]", many = true),
+    )
     /** Asked to come to the base. */
     val joining = listOf(
         Line("A real door that locks? Lead the way."),
@@ -92,7 +101,7 @@ object Dialogue {
         Line("I hardly know you."),
         Line("Not yet. Maybe when we know you better.", many = true),
     )
-    val all get() = wary + friendly + hostile + thanks + parting + broken + joining + refusing
+    val all get() = wary + friendly + hostile + thanks + parting + broken + exploited + joining + refusing
 
     /** A line from [lines] that fits [band] (no talk of children when none are there, no "we" from someone alone). */
     fun pick(lines: List<Line>, band: Band, knife: Boolean = false, rnd: Random = Random.Default): String =

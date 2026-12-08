@@ -118,7 +118,7 @@ class MainActivity : Activity() {
                 val who = band.title
                 val face = band.speaker.let { PromptView.Face(npcSprites, it.modelId, npcSprites.rollLook(it.modelId, kotlin.random.Random(it.lookSeed.toLong()))) }
                 val knife = game.inventory.equipped === com.logie.brink.engine.Items.knife
-                fun say(lines: List<com.logie.brink.engine.Line>) = "\u201C${Dialogue.pick(lines, band, knife)}\u201D"
+                fun say(lines: List<com.logie.brink.engine.Line>) = Dialogue.pick(lines, band, knife).let { if (it.startsWith("[")) it.trim('[', ']') else "\u201C$it\u201D" }
                 fun note(vararg lines: String, then: () -> Unit) = ask(layer, who, lines.filter { it.isNotEmpty() }, listOf("OK"), face) { then() }
                 /** A fight with [targets] of the adults. Won, [captured] decides between beaten for good and taken to the base. */
                 fun fight(targets: List<com.logie.brink.engine.Survivor> = band.adults, captured: Boolean = false) {
@@ -156,7 +156,7 @@ class MainActivity : Activity() {
                                 away(band); val n = t.count { !it.adult }
                                 lateinit var fade: FadeView
                                 fade = FadeView(this) {
-                                    note(say(Dialogue.broken), if (n == 1) "You steal the child's candy." else if (n > 1) "You steal the children's candy." else "",
+                                    note(say(Dialogue.exploited), if (n == 1) "You steal the child's candy." else if (n > 1) "You steal the children's candy." else "",
                                         if (t.any { it.adult }) handed(p.given.filter { it !== com.logie.brink.engine.Items.candy }, p.left, "You come away with: ", "You come away with nothing.") else "", "They are gone.") { back(0.5f) }
                                     layer.removeView(fade)
                                 }
