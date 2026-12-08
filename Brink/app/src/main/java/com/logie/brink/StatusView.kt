@@ -348,9 +348,12 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
     private fun drawInventory(c: Canvas) {
         panel(c, rInv)
         val bag = game.inventory
+        // slots whoever is out cannot fill: the last empty ones, crossed out
+        val shut = (0 until bag.capacity).filter { bag.slots[it] == null }.takeLast((bag.capacity - game.carry).coerceAtLeast(0)).toSet()
         for (i in 0 until bag.capacity) {
             val r = slotRect(i); val item = bag.slots[i]
             line.color = FRAME; line.strokeWidth = 2f; c.drawRect(r, line)
+            if (i in shut) { fill.color = 0x66000000; c.drawRect(r, fill); line.color = FRAME; c.drawLine(r.left, r.top, r.right, r.bottom, line); c.drawLine(r.right, r.top, r.left, r.bottom, line) }
             if (i == selected) { fill.color = if (combining) 0xFF3A3420.toInt() else PANEL_HI; c.drawRect(r, fill) }
             if (item != null) {
                 drawIcon(c, item, RectF(r.left + 34f, r.top + 12f, r.right - 34f, r.bottom - 40f), fill, line)
@@ -508,6 +511,11 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         if (!h.base) {
             text.color = if (trip != null) 0xFFE9C77E.toInt() else 0xFFE07070.toInt()
             c.drawText(if (trip != null) "${trip.metres.toInt()} m   ${trip.duration} on foot" else "No way there from here", card.left + 34f, card.top + 140f, text)
+        }
+        if (!h.base) {
+            val q = game.neighborhood.quest(h); val done = game.neighborhood.questDone(h)
+            if (q != null) { text.textAlign = Paint.Align.RIGHT; text.color = if (done) DIM else 0xFFE9C77E.toInt(); text.textSize = 22f
+                c.drawText(if (done) "Done: ${q.label.lowercase()}" else "! ${q.label}", card.right - 34f, card.top + 62f, text); text.textAlign = Paint.Align.LEFT; text.textSize = 25f }
         }
         val area = RectF(card.left + 30f, card.top + 168f, card.right - 30f, card.bottom - 124f)
         fill.color = 0xFF07060D.toInt(); c.drawRect(area, fill)

@@ -91,7 +91,7 @@ class MainActivity : Activity() {
                 val fight = BattleView(this, game, game.fight(enemies)) { result -> busy = walk; show(walk); done(result) }
                 busy = fight; show(fight)
             },
-            onArrive = { enter(house) },
+            onArrive = { enter(house, com.logie.brink.engine.Road.event(kotlin.random.Random.Default, game)) },
             onFinish = { busy = null; show(baseLayer); syncHero(); report() })
         busy = walk; show(walk)
     }
@@ -101,16 +101,23 @@ class MainActivity : Activity() {
     private val houseDots by lazy { HouseVisit.parseDots(assets.open("house_rooms/dots.json").use { it.readBytes().toString(Charsets.UTF_8) }) }
 
     /** Inside [house]: its rooms that have a view, one at a time, until the player leaves for the base. */
-    private fun enter(house: MapHouse) {
+    private fun enter(house: MapHouse, road: String? = null) {
         val zombieModels = ZombieSprites(assets).models
         val visit = HouseVisit.of(game.neighborhood, house, houseDots, zombieModels.map { it.id }, npcIds)
         if (visit == null) { busy = null; show(baseLayer); return }
         val layer = FrameLayout(this)
         (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
         layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
-        val menu = HouseView(this, visit, game.inventory, onRoomChanged = { houseRooms.select(it); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
+        lateinit var menu: HouseView
+        menu = HouseView(this, visit, game, pick = { f, done ->
+                lateinit var bar: TimingView
+                val p = game.player; val zone = (0.2f + 0.006f * (p.stat(com.logie.brink.engine.Stat.AGILITY) - 5)) * (if (p.has(com.logie.brink.engine.Perk.LIGHT_FINGERS)) 1.3f else 1f)
+                bar = TimingView(this, "Pick the lock: ${f.name}", zone.coerceIn(Nerve.MIN, Nerve.MAX), Nerve.gold(p)) { hit, perfect -> layer.removeView(bar); busy = layer; done(hit, perfect) }
+                layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
+            }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
+        if (road != null) ask(layer, "On the way", listOf(road), listOf("OK")) { busy = layer }
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             val kind = Zombies.kindOf(zombieModels.first { it.id == id })
@@ -118,8 +125,12 @@ class MainActivity : Activity() {
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                 else {
                     if (result == BattleState.WON) { visit.killed(id); houseRooms.removeZombie(id) }
+                    // a fight is loud, and may leave the house clear
+                    val came = visit.din(HouseVisit.FIGHT); if (came) houseRooms.setZombies(visit.zombies)
+                    val said = listOfNotNull(if (result == BattleState.WON) visit.cleared(game) else null, if (came) "The noise has brought another one in." else null)
                     houseRooms.resume(if (result == BattleState.WON) 0.5f else 4f)
                     menu.closePanel(); busy = layer; show(layer)
+                    if (said.isNotEmpty()) ask(layer, "House ${house.number}", said, listOf("OK")) { busy = layer }
                 }
             }
             busy = fight; show(fight)
@@ -216,7 +227,7 @@ class MainActivity : Activity() {
                                     r.left != null -> "They offer you the ${r.left!!.name}, but your bag is full."
                                     else -> "Neither of you has anything to spare."
                                 }, "Disposition ${band.disposition}.") { friendlyMenu() } }
-                            else -> if (bands.recruit(band)) { away(band); note(say(Dialogue.joining), "They pack up and head for the base.") { back(0.5f) } }
+                            else -> if (bands.recruit(band)) { away(band); val won = visit.joined(band, game); note(say(Dialogue.joining), "They pack up and head for the base." + (won?.let { " $it" } ?: "")) { back(0.5f) } }
                                 else note(say(Dialogue.refusing), "They are not ready to follow you. Disposition ${band.disposition}.") { friendlyMenu() }
                         }
                     }
@@ -316,13 +327,24 @@ class MainActivity : Activity() {
         val mouths = game.party.size + (b.residents + b.captives).sumOf { it.members.size }
         ask(baseLayer, "Camp: day ${camp.day}", listOf("Parts in the stash: ${camp.parts(game.stash)}. Food in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day).",
             "Reputation ${b.reputation}." + if (game.permadeath) " Permadeath is on." else ""),
-            ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + listOf("Jobs", "Close")) { pick ->
+            ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + listOf("Jobs", "Journal", "Close")) { pick ->
             when {
                 pick < ups.size -> { val ok = camp.build(ups[pick], game.stash); tell(baseLayer, ups[pick].label, if (ok) "Built. ${ups[pick].effect}." else "That cannot be built now: it takes parts from the stash.") { campMenu() } }
                 pick == ups.size -> jobsMenu()
+                pick == ups.size + 1 -> journal()
                 else -> busy = null
             }
         }
+    }
+    /** What has been done so far: the tally, the marks earned, the curios found. */
+    private fun journal() {
+        val r = game.record; val all = com.logie.brink.engine.Feat.values()
+        ask(baseLayer, "Journal", listOf(
+            "Day ${game.camp.day}. Put down ${r.kills}. Things searched ${r.searched}. Locks picked ${r.locks}. Perfect stops ${r.perfect}. Households brought in ${r.recruited}. Objectives done ${r.objectives}.",
+            "Feats ${r.feats.size}/${all.size}: " + (if (r.feats.isEmpty()) "none yet" else r.feats.joinToString(", ") { it.label }) + ".",
+            "Next: " + (all.filter { it !in r.feats }.take(3).joinToString("; ") { "${it.label} (${it.what})" }.ifEmpty { "nothing left" }) + ".",
+            com.logie.brink.engine.Curios.sets.joinToString("  ") { s -> "${s.name} ${s.items.count { it.id in r.curios }}/${s.items.size}" } + ". A full set leaves something in the stash."),
+            listOf("Back")) { campMenu() }
     }
     private fun jobsMenu() {
         val camp = game.camp; val b = game.neighborhood.bands; val people = (b.residents + b.captives).take(5)

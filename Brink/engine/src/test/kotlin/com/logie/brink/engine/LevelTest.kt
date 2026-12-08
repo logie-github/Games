@@ -163,3 +163,50 @@ class LevelTest {
         repeat(5) { g.collapse() }; assertEquals(6, g.party.size); assertEquals(1, g.camp.day); assertTrue(g.notices.last().contains("starts again"))
     }
 }
+
+class GoalsTest {
+    private fun hood() = Neighborhood.parse(java.io.File("../app/src/main/assets/map/houses.json").readText(), null, 42L)
+    private val dots = HouseVisit.parseDots(java.io.File("../app/src/main/assets/house_rooms/dots.json").readText())
+
+    @org.junit.jupiter.api.Test fun objectivesLocksNoiseAndTheJournal() {
+        val g = Game(); val n = hood(); g.neighborhood = n
+        val with = n.houses.filter { n.quest(it) != null }
+        org.junit.jupiter.api.Assertions.assertTrue(with.size in 1 until n.houses.size, "some houses have something to do")
+        // a keepsake is in one of the things of the house, and finding it pays
+        var found = 0; var locks = 0; var things = 0
+        for (h in n.houses) {
+            val v = HouseVisit.of(n, h, dots, listOf("z1", "z2")) ?: continue
+            val q = v.quest
+            repeat(v.rooms.size) {
+                for (f in v.room.fixtures) {
+                    things++
+                    if (v.locked(f)) { locks++; val before = v.contents(f).size; v.unlock(f, g); org.junit.jupiter.api.Assertions.assertEquals(before + 1, v.contents(f).size); org.junit.jupiter.api.Assertions.assertFalse(v.locked(f)) }
+                    val said = v.open(f, g); if (said.any { it.startsWith("Objective done") }) found++
+                    org.junit.jupiter.api.Assertions.assertTrue(v.open(f, g).isEmpty(), "told once")
+                }
+                v.step(1)
+            }
+            if (q == Quest.HEIRLOOM) org.junit.jupiter.api.Assertions.assertNull(v.quest, "house ${h.id} keepsake found")
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(found > 0); org.junit.jupiter.api.Assertions.assertEquals(found, g.record.objectives)
+        org.junit.jupiter.api.Assertions.assertTrue(locks in 1 until things / 2, "$locks of $things locked")
+        org.junit.jupiter.api.Assertions.assertEquals(locks, g.record.locks); org.junit.jupiter.api.Assertions.assertEquals(things, g.record.searched)
+        org.junit.jupiter.api.Assertions.assertTrue(Feat.RUMMAGER in g.record.feats); org.junit.jupiter.api.Assertions.assertTrue(g.notices.any { it.startsWith("Feat: ") })
+        // noise: enough of it brings one more in, and quiet drains it
+        val v = n.houses.firstNotNullOf { HouseVisit.of(n, it, dots, listOf("z1")) }
+        val before = v.zombies.size; var came = false; repeat(9) { came = v.din(HouseVisit.SEARCH) || came }
+        org.junit.jupiter.api.Assertions.assertTrue(came); org.junit.jupiter.api.Assertions.assertEquals(before + 1, v.zombies.size)
+        v.hush(1000f); org.junit.jupiter.api.Assertions.assertEquals(0f, v.noise)
+        // curios: every one can be found, and a full set leaves its reward in the stash
+        val g2 = Game(); val stash = g2.stash.size; var k = 0L
+        while (g2.record.curios.size < Curios.all.size && k < 10_000) Curios.find(kotlin.random.Random(k++), g2, 1f)
+        org.junit.jupiter.api.Assertions.assertEquals(Curios.all.size, g2.record.curios.size); org.junit.jupiter.api.Assertions.assertEquals(stash + Curios.sets.size, g2.stash.size)
+        g2.feats(); org.junit.jupiter.api.Assertions.assertTrue(Feat.COLLECTOR in g2.record.feats)
+        // the road: now and then a line, never without one when it is certain
+        org.junit.jupiter.api.Assertions.assertNull(Road.event(kotlin.random.Random(1), g2, 0f))
+        for (s in 0L until 30L) org.junit.jupiter.api.Assertions.assertTrue(Road.event(kotlin.random.Random(s), g2, 1f)!!.startsWith("On the road"))
+        // a won fight counts its dead
+        val b = g2.fight(listOf(Zombies.enemy(ZombieKind.values()[0], "z", 0))); while (b.state == BattleState.COMMAND) { b.attack(0, 2); b.waitTurn() }
+        if (b.state == BattleState.WON) { org.junit.jupiter.api.Assertions.assertEquals(1, g2.record.kills); org.junit.jupiter.api.Assertions.assertTrue(g2.record.perfect > 0) }
+    }
+}

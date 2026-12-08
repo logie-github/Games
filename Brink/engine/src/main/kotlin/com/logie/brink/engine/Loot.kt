@@ -13,9 +13,10 @@ object Loot {
     private val spray = ItemCatalog.get("first_aid_spray")!!
 
     private val medical = listOf(Items.herb to 5, Items.painkillers to 5, Items.antiseptic to 4, spray to 1)
-    private val drawer = listOf(Items.painkillers to 3, bullets to 3, Items.flashlight to 2, Items.herb to 2)
+    private val pick = ItemCatalog.get("lockpick")!!
+    private val drawer = listOf(pick to 2, Items.painkillers to 3, bullets to 3, Items.flashlight to 2, Items.herb to 2)
     private val wardrobe = listOf(bullets to 4, shells to 3, Items.pistol to 1, Items.herb to 2, Items.flashlight to 1)
-    private val general = listOf(Items.herb to 3, bullets to 3, Items.antiseptic to 2, Items.painkillers to 2, shells to 2, Items.flashlight to 1)
+    private val general = listOf(Items.herb to 3, bullets to 3, Items.antiseptic to 2, Items.painkillers to 2, shells to 2, Items.flashlight to 1, pick to 1)
 
     /** The mix for a piece of furniture, by its name on the dot. */
     fun table(name: String): List<Pair<ItemType, Int>> {
@@ -47,6 +48,9 @@ object Loot {
         val total = t.sumOf { it.second }
         return List(count) { var k = rnd.nextInt(total); t.first { k -= it.second; k < 0 }.first }
     }
+
+    /** One good thing: behind a lock, for an objective, or dropped on the road. */
+    fun bonus(rnd: Random): ItemType { var k = rnd.nextInt(epic.sumOf { it.second }); return epic.first { k -= it.second; k < 0 }.first }
 
     const val EMPTY = 0.35f
     const val RANSACKED_EMPTY = 0.2f

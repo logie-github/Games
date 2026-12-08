@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Fixture
+import com.logie.brink.engine.Game
 import com.logie.brink.engine.HouseVisit
 import com.logie.brink.engine.Inventory
 import com.logie.brink.engine.ItemType
@@ -22,8 +23,27 @@ import kotlin.math.min
  * (tapping one walks the player to it first, then opens it), arrows on the left and right edges to the house's other rooms, and Leave in the bottom-left. Touches that hit
  * no button fall through to the room, where a tap on the floor walks the player there.
  */
-class HouseView(context: Context, private val visit: HouseVisit, private val bag: Inventory, private val onRoomChanged: (artId: String) -> Unit,
-                private val walkTo: (Fixture, () -> Unit) -> Unit, private val onLeave: () -> Unit) : View(context) {
+class HouseView(context: Context, private val visit: HouseVisit, private val game: Game, private val onRoomChanged: (artId: String) -> Unit,
+                private val walkTo: (Fixture, () -> Unit) -> Unit,
+                /** Runs the steady-hand bar for a lock and reports how the stop went. */
+                private val pick: (Fixture, (hit: Boolean, perfect: Boolean) -> Unit) -> Unit,
+                /** The noise has brought something into the room. */
+                private val onNoise: () -> Unit, private val onLeave: () -> Unit) : View(context) {
+    private val bag: Inventory get() = game.inventory
+    /** The panel is on a locked thing: it offers the pick and the boot, not what is inside. */
+    private var lock = false
+    private var actions: List<String> = emptyList()
+    private val quiet = object : Runnable { override fun run() { visit.hush(0.5f); invalidate(); postDelayed(this, 500) } }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); removeCallbacks(quiet); postDelayed(quiet, 500) }
+    override fun onDetachedFromWindow() { removeCallbacks(quiet); super.onDetachedFromWindow() }
+    private fun picks() = bag.slots.indexOfFirst { it?.id == "lockpick" }
+    /** At the thing: locked, it says so; otherwise the first look may turn something up, and rummaging is heard. */
+    private fun approach(f: Fixture, note: String? = null) {
+        if (visit.locked(f)) { openPanel(f); return }
+        val said = listOfNotNull(note) + visit.open(f, game)
+        if (visit.din(HouseVisit.SEARCH)) { onNoise(); openPanel(f, (said + "Something heard that.").joinToString("\n")) }
+        else openPanel(f, said.joinToString("\n").ifEmpty { null })
+    }
     /** The dot the player is walking to; its panel opens on arrival. */
     private var heading: Fixture? = null
     private class Dot(val fixture: Fixture, val cx: Float, val cy: Float, val hit: RectF)
@@ -75,13 +95,17 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
     private var found: List<ItemType> = emptyList()
 
     private fun openPanel(f: Fixture, note: String? = null) {
-        shown = f; found = visit.contents(f); message = note ?: if (found.isEmpty()) "Nothing useful." else null
+        shown = f; lock = visit.locked(f); found = if (lock) emptyList() else visit.contents(f)
+        actions = if (lock) listOfNotNull("Pick the lock".takeIf { picks() >= 0 }, "Force it (loud)") else found.map { "Take ${it.name}" }
+        message = if (lock) listOfNotNull(note, if (picks() >= 0) "Locked." else "Locked. A lockpick would open it quietly.").joinToString("\n")
+            else if (found.isEmpty()) listOfNotNull(note, "Nothing useful.").joinToString("\n") else note
+        val extra = (message?.count { it == '\n' } ?: 0) * u * 1.0f
         val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f; val head = u * 1.7f
-        val h = pad + head + (found.size + 1) * (bh + gap) + u * 1.4f + pad
+        val h = pad + head + (actions.size + 1) * (bh + gap) + u * 1.4f + extra + pad
         sheet.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
         actionRects.clear()
         var y = sheet.top + pad + head
-        for (a in found) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
+        for (a in actions) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
         closeRect.set(sheet.left + pad, y, sheet.right - pad, y + bh)
         invalidate()
     }
@@ -109,6 +133,14 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
                 val f = shown
                 if (f != null) {
                     if (p === closeRect) { shown = null; message = null }
+                    else if (lock) actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
+                        if (actions[i].startsWith("Pick")) { shown = null; message = null; invalidate()
+                            pick(f) { hit, perfect ->
+                                if (hit) { visit.unlock(f, game); if (perfect) { game.record.perfect++; game.feats() }; approach(f, "The lock gives.") }
+                                else { picks().takeIf { it >= 0 }?.let { bag.remove(it) }; if (visit.din(HouseVisit.MISS)) onNoise(); openPanel(f, "The pick snaps.") }
+                            }
+                        } else { if (visit.force(f)) { onNoise(); approach(f, "It gives with a crack. Something heard that.") } else approach(f, "It gives with a crack.") }
+                    }
                     else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
                         val item = found[i]
                         openPanel(f, if (visit.take(f, i, bag)) "Took the ${item.name}." else "No room to carry the ${item.name}.")
@@ -117,7 +149,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
                 }
                 val dot = dots.firstOrNull { it.hit === p }
                 when {
-                    dot != null -> { val f = dot.fixture; heading = f; invalidate(); walkTo(f) { if (heading === f) { heading = null; openPanel(f) } } }
+                    dot != null -> { val f = dot.fixture; heading = f; invalidate(); walkTo(f) { if (heading === f) { heading = null; approach(f) } } }
                     p === prevRect -> { visit.step(-1); layout() }
                     p === nextRect -> { visit.step(1); layout() }
                     p === leaveRect -> onLeave()
@@ -132,7 +164,14 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         // only the room's name: who is in it is there to be seen
         text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
         canvas.drawText(visit.room.name.uppercase(), u * 1f, u * 2.4f, text); text.typeface = Ui.type
+        // what there is to do here, and how much of a racket has been made
+        visit.quest?.let { q -> text.color = GOLD; text.textSize = u * 0.8f; canvas.drawText("Objective: ${q.label.lowercase()}", u * 1f, u * 3.6f, text) }
         text.clearShadowLayer()
+        val nb = RectF(u * 1f, u * 4.1f, u * 7f, u * 4.45f)
+        fill.color = PANEL; canvas.drawRect(nb, fill)
+        fill.color = if (visit.noise > 0.75f) DANGER else DIM; canvas.drawRect(nb.left, nb.top, nb.left + nb.width() * visit.noise.coerceIn(0f, 1f), nb.bottom, fill)
+        stroke.color = EDGE_COLOR; stroke.strokeWidth = u * 0.05f; canvas.drawRect(nb, stroke)
+        text.color = DIM; text.textSize = u * 0.6f; canvas.drawText("NOISE", nb.right + u * 0.4f, nb.bottom, text)
 
         stroke.strokeWidth = u * 0.05f
         if (many) for ((r, dx) in listOf(prevRect to -1f, nextRect to 1f)) {
@@ -161,13 +200,13 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
             canvas.drawText(f.name.uppercase(), sheet.left + pad, sheet.top + pad + u * 0.9f, text)
             text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f
-            found.forEachIndexed { i, item ->
+            actions.forEachIndexed { i, label ->
                 val r = actionRects[i]; panel(canvas, r, pressed === r)
-                text.color = FG; canvas.drawText("Take ${item.name}", r.centerX(), r.centerY() + u * 0.3f, text)
+                text.color = FG; canvas.drawText(label, r.centerX(), r.centerY() + u * 0.3f, text)
             }
             panel(canvas, closeRect, pressed === closeRect)
             text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
-            message?.let { text.color = FG; text.textSize = u * 0.75f; canvas.drawText(it, sheet.centerX(), closeRect.bottom + u * 1.15f, text) }
+            message?.let { text.color = FG; text.textSize = u * 0.7f; it.split('\n').forEachIndexed { i, l -> canvas.drawText(l, sheet.centerX(), closeRect.bottom + u * 1.15f + i * u * 1.0f, text) } }
             text.textAlign = Paint.Align.LEFT
         }
     }
@@ -184,6 +223,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val bag
         const val FG = 0xFFD8D4C4.toInt()
         const val DIM = 0xFF8C8A7C.toInt()
         const val DANGER = 0xFFC0392B.toInt()
+        const val GOLD = 0xFFE9C77E.toInt()
         const val PANEL = 0xD8000000.toInt()
         const val PANEL_DOWN = 0xF01E2A1A.toInt()
         const val EDGE_COLOR = 0xFF6E7468.toInt()

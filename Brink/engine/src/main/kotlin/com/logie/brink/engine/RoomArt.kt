@@ -358,6 +358,56 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
     /** How many times the current room has been cleared and found again by other zombies: they are tougher each time. */
     val wave: Int get() = neighborhood?.wave(house, room.roomId) ?: 0
 
+    /** How much of a racket has been made, 0..1: searching, forcing locks and fighting add to it, quiet drains it.
+     *  Full, it brings one more of the dead into the room. */
+    var noise = 0f
+        private set
+    /** Adds to the noise; true when it has brought something in. */
+    fun din(amount: Float, rnd: Random = Random.Default): Boolean {
+        noise += amount; if (noise < 1f) return false
+        noise = AFTER
+        val n = neighborhood ?: return false; if (zombieIds.isEmpty()) return false
+        n.zombies(house, room.roomId, room.art.condition, zombieIds).add(zombieIds[rnd.nextInt(zombieIds.size)]); return true
+    }
+    fun hush(seconds: Float) { noise = (noise - seconds * DRAIN).coerceAtLeast(0f) }
+
+    /** What there is to do in this house, until it is done. */
+    val quest: Quest? get() = neighborhood?.let { n -> n.quest(house).takeIf { !n.questDone(house) } }
+    internal var keepsake: Pair<Int, String>? = null
+    internal var family: Band? = null
+    private fun key(f: Fixture) = "${house.id}/${room.roomId}/${f.id}"
+    /** About one thing in five is locked until picked or forced. */
+    fun locked(f: Fixture): Boolean { val n = neighborhood ?: return false
+        return key(f) !in n.unlocked && key(f) !in n.opened && Random(n.seed * 2_347L + key(f).hashCode()).nextFloat() < LOCKED }
+    /** The lock gives to a pick: what is behind a lock is worth having. */
+    fun unlock(f: Fixture, game: Game, rnd: Random = Random.Default) {
+        val n = neighborhood ?: return; n.unlocked += key(f)
+        contents(f); n.stash(house, room.roomId, f.id, f.name, room.art.condition).add(Loot.bonus(rnd))
+        game.record.locks++; game.feats()
+    }
+    /** The lock gives to a boot, loudly; true when the noise has brought something in. */
+    fun force(f: Fixture, rnd: Random = Random.Default): Boolean { neighborhood?.unlocked?.add(key(f)); return din(FORCE, rnd) }
+    /** The first look into [f]: what there is to say about it (the keepsake, a curio). */
+    fun open(f: Fixture, game: Game): List<String> {
+        val n = neighborhood ?: return emptyList(); if (!n.opened.add(key(f))) return emptyList()
+        val out = ArrayList<String>(); game.record.searched++
+        if (quest == Quest.HEIRLOOM && keepsake == (room.roomId to f.id)) out += finish(game)
+        Curios.find(Random(n.seed * 9_173L + key(f).hashCode()), game)?.let { out += it }
+        game.feats(); return out
+    }
+    private fun finish(game: Game): String {
+        val n = neighborhood!!; val q = n.quest(house)!!; n.finish(house); game.record.objectives++
+        n.bands.reputation = (n.bands.reputation + REPUTE).coerceAtMost(100)
+        val prize = Loot.bonus(Random(n.seed * 71L + house.id)); game.stash.add(prize); game.player.gain(XP)
+        game.notices += "Objective done at house ${house.number}: ${q.label.lowercase()}. Reputation +$REPUTE, $XP EXP, and a ${prize.name} left in the stash."
+        game.feats()
+        return "Objective done: ${q.label.lowercase()}."
+    }
+    /** After a kill: the house may now be clear. */
+    fun cleared(game: Game): String? = if (quest == Quest.CLEAR && rooms.all { neighborhood!!.zombies(house, it.roomId, it.art.condition, zombieIds).isEmpty() }) finish(game) else null
+    /** After [b] agrees to come to the base. */
+    fun joined(b: Band, game: Game): String? { game.record.recruited++; game.feats(); return if (quest == Quest.RESCUE && b === family) finish(game) else null }
+
     /** What is still in [f], a searchable thing of the current room. */
     fun contents(f: Fixture): List<ItemType> =
         neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition) ?: emptyList()
@@ -454,9 +504,33 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                     people[at.roomId] = b
                 }
             }
-            return HouseVisit(house, out, plan, n, zombieIds, people)
+            val visit = HouseVisit(house, out, plan, n, zombieIds, people)
+            // What there is to do here, now that who and what is inside is known.
+            if (!n.questDone(house)) {
+                val family = people.values.firstOrNull { it.houseId == house.id }?.takeIf { it.mood != Mood.HOSTILE }
+                val withThings = out.filter { it.fixtures.isNotEmpty() }
+                var q = n.quest(house)
+                if (q == Quest.RESCUE && family == null) q = Quest.HEIRLOOM
+                if (q == Quest.CLEAR && zombieIds.isNotEmpty() && out.all { n.zombies(house, it.roomId, it.art.condition, zombieIds).isEmpty() }) q = Quest.HEIRLOOM
+                if (q == Quest.CLEAR && zombieIds.isEmpty()) q = Quest.HEIRLOOM
+                if (q == Quest.HEIRLOOM && withThings.isEmpty()) q = null
+                n.request(house, q)
+                if (q == Quest.HEIRLOOM) { val r = Random(n.seed * 4_441L + house.id); val room = withThings[r.nextInt(withThings.size)]
+                    visit.keepsake = room.roomId to room.fixtures[r.nextInt(room.fixtures.size)].id }
+                if (q == Quest.RESCUE) visit.family = family
+            }
+            return visit
         }
 
+        const val LOCKED = 0.2f
+        const val SEARCH = 0.12f
+        const val FIGHT = 0.3f
+        const val FORCE = 0.6f
+        const val MISS = 0.25f
+        const val AFTER = 0.3f
+        const val DRAIN = 0.012f
+        const val REPUTE = 3
+        const val XP = 40
         /** The room id the backyard goes by: it is not in the floor plan. */
         const val YARD = 1000
         const val BLOODY = 0.06f

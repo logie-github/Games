@@ -171,7 +171,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
             var dmg = power + player.damageBonus + rnd.nextInt(0, power / 2 + 1) - e.defense
             if (crit) dmg *= if (player.has(Perk.MASTERMIND)) 3 else 2
             if (player.has(Perk.RAGE) && player.health * 3 < player.maxHealth) dmg = dmg * 3 / 2
-            when (grade) { 0 -> dmg /= 2; 2 -> dmg = dmg * 3 / 2 }
+            when (grade) { 0 -> dmg /= 2; 2 -> { dmg = dmg * 3 / 2; perfects++ } }
             dmg = dmg.coerceAtLeast(1)
             e.hp = (e.hp - dmg).coerceAtLeast(0)
             event(if (crit) BattleEvent.Type.CRIT else BattleEvent.Type.HIT, -1, target, dmg,
@@ -243,8 +243,12 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         event(BattleEvent.Type.HIT, who, -1, dmg, "The ${e.name} ${e.verb} you for $dmg.")
     }
 
+    /** Told once when the fight is won: how many were put down and how many swings were perfect. */
+    var onWin: ((dead: Int, perfect: Int) -> Unit)? = null
+    private var perfects = 0
     private fun win() {
         state = BattleState.WON
+        onWin?.invoke(if (people) 0 else enemies.size, perfects)
         event(BattleEvent.Type.WON, -2, -2, 0, if (people) "They have had enough." else "The street is quiet again.")
         // Experience: everything put down, and a sixth more for each opponent past the first, since a crowd is harder.
         xp = (enemies.sumOf { it.xp } * (1f + CROWD * (enemies.size - 1)) * player.learning).toInt()

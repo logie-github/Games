@@ -268,6 +268,13 @@ class Game {
     var permadeath = false
     /** Things that happened and have not been told yet. */
     val notices = ArrayList<String>()
+    /** What has been done so far, and the marks earned for it. */
+    val record = Record()
+    /** Announces any mark newly earned. */
+    fun feats() {
+        record.days = camp.day
+        for (f in Feat.values()) if (f !in record.feats && f.test(record)) { record.feats += f; notices += "Feat: ${f.label} (${f.what})." }
+    }
     /** How much likelier or not a raid is for the barricades and the guards. */
     val raidEase: Float get() { val b = neighborhood.bands
         return Math.pow(0.8, camp.level(Upgrade.BARRICADES).toDouble()).toFloat() * Math.pow(0.7, (b.residents + b.captives).count { camp.job(it) == Job.GUARD }.toDouble()).toFloat() }
@@ -327,7 +334,7 @@ class Game {
     }
     private fun restart() {
         party.clear(); party.addAll(Growth.all.map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
-        camp.reset(); stash.clear(); for (i in inventory.slots.indices) inventory.remove(i)
+        camp.reset(); record.reset(); stash.clear(); for (i in inventory.slots.indices) inventory.remove(i)
         inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
         newGame()
     }
@@ -352,6 +359,7 @@ class Game {
     /** A fight for whoever is out: the leader, and the companion while they are on their feet. */
     fun fight(enemies: List<Enemy>, spoils: List<ItemType>? = null): Battle { aftermath(); return make(enemies, spoils) }
     private fun make(enemies: List<Enemy>, spoils: List<ItemType>?): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
+        .also { it.onWin = { dead, perfect -> record.kills += dead; record.perfect += perfect; feats() } }
     val inventory = Inventory().apply {
         add(Items.knife); add(Items.flashlight); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
         limit = { carry }; bench = { camp.level(Upgrade.WORKSHOP) }

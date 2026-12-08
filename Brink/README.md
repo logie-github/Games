@@ -524,3 +524,19 @@ Arriving at a house on a trip now goes inside: `HouseVisit.of` lists the house's
 bloody 15% of the time and ransacked 30%, fixed by the neighbourhood seed), `HouseView` shows one at a time over a
 `FeedView` of the `house_rooms` set, with a dot per closet or drawer (Search is a placeholder), arrows to the other
 rooms and Leave. A tap on the floor walks the player there. Houses with no room that has art go straight back to the base.
+
+## Objectives, the journal, noise, locks and the road
+
+- **Objectives** (`Quest`, `Neighborhood.quest`): about six houses in ten have one, shown on the map's house card and
+  under the room name: clear the house, find the keepsake (hidden in one of its searchable things), or bring the
+  household in. Once inside, a job that cannot be done there (nobody to bring in, nothing to put down) becomes a
+  keepsake. Done, it pays reputation, experience and something good left in the stash.
+- **Journal** (`Record`, `Feat`, `Curios`; Camp > Journal): the tally (put down, searched, locks, perfect stops,
+  households, objectives, days), the feats earned and the next ones, and the curios: six map pieces, three medals and
+  two photographs, found at a 5% chance on the first look into a thing. A full set leaves its reward in the stash.
+- **Noise** (`HouseVisit.noise`): searching, fighting, a snapped pick and above all a forced lock add to the bar under
+  the room name; quiet drains it. Full, it brings one more of the dead into the room.
+- **Locks** (`HouseVisit.locked`): about one thing in five is locked. A lockpick (now found in drawers and boxes) and
+  a steady hand open it quietly, with one more good thing inside; a miss snaps the pick. Forcing it always works and is loud.
+- **The road** (`Road.event`): about one walk in four, a line on arrival: something found, a bad step, a wave from a window.
+- The Status screen crosses out the bag slots whoever is out cannot fill.

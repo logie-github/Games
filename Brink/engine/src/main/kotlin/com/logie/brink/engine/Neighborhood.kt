@@ -123,6 +123,9 @@ class Trip(val house: MapHouse, val route: List<Vec2>) {
 
 /** The houses on the map, each with a floor plan generated from the game's seed the first time it is needed. A new
  *  seed gives new houses. */
+/** The share of houses with something to do in them. */
+const val QUESTS = 0.6f
+
 class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     var seed: Long = seed
         private set
@@ -181,7 +184,26 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     /** The living: families at home and bands on the move. */
     val bands = Bands()
 
-    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bands.clear(); waves.clear(); cleared.clear() }
+    /** What there is to do in each house, by house id; about six houses in ten have something. */
+    private val quests = HashMap<Int, Quest?>()
+    private val finished = HashSet<Int>()
+    fun quest(house: MapHouse): Quest? {
+        if (house.base) return null
+        if (house.id !in quests) { val r = Random(seed * 613L + house.id * 7_907L)
+            quests[house.id] = if (r.nextFloat() >= QUESTS) null else r.nextFloat().let { if (it < 0.5f) Quest.HEIRLOOM else if (it < 0.8f) Quest.CLEAR else Quest.RESCUE } }
+        return quests[house.id]
+    }
+    /** Once inside, the job may turn out to be another one (nobody to bring in, nothing to put down). */
+    fun request(house: MapHouse, q: Quest?) { quests[house.id] = q }
+    fun questDone(house: MapHouse) = house.id in finished
+    fun finish(house: MapHouse) { finished += house.id }
+    /** Things opened and locks undone, by "house/room/dot". */
+    val opened = HashSet<String>()
+    val unlocked = HashSet<String>()
+    /** The dead still in the rooms of [house] that have been looked into. */
+    fun zombiesLeft(house: MapHouse) = lurkers.filterKeys { it.startsWith("${house.id}/") }.values.sumOf { it.size }
+
+    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bands.clear(); waves.clear(); cleared.clear(); quests.clear(); finished.clear(); opened.clear(); unlocked.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
     fun houseAt(p: Vec2, margin: Float = 4f): MapHouse? = houses.filter { it.contains(p, margin) }.minByOrNull { hypot(it.cx - p.x, it.cy - p.y) }
