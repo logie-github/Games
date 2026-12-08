@@ -207,11 +207,25 @@ the cost grid; roofs and trees block). The map is 0.2 m to the pixel and the wal
 
 The zombies on the exterior cameras come and go: the crowd's size follows the time of day and a slow swell
 (`ZombieTide`: busier after dark), each zombie leaves the property after a while and newcomers arrive from the
-spawn exits (`Simulation.target`). Which faces appear is the roster of the moment (`ZombieRoster`): of the 30 baked
+spawn exits (`Simulation.target`). Which faces appear is the roster of the moment (`ZombieRoster`): of the 36 baked
 models 10 are active, and every two minutes three of them leave and three others come in. Encounters draw from the
 same roster, so the zombies you see on the cameras are the ones you can meet. A model's kind decides its fight
 stats (`Zombies.kindOf`: the quick walkers are Runners, one in six of the rest Brutes, the others Walkers).
 Which houses hold zombies is rerolled every roster period (`Neighborhood.zombiesIn`).
+
+### Part-built characters (new zombies, NPCs)
+
+`tools/bake_parts.py` bakes static OBJ characters that are made of rigid body parts and have no skeleton or part
+names. The parts are found as connected pieces of the mesh and given a role by where they sit on the body; the
+joints are read off where the pieces meet; a mesh that is one welded skin is split triangle by triangle. The walk
+and seated poses are those of `bake_humans.py`. COLLADA sources go through `tools/dae_to_obj.py` first
+(`pip install pycollada`).
+
+- `python3 tools/bake_parts.py zombies ROOT` adds `zombie_01` to `zombie_06` to `assets/zombies` and
+  `zombies.json`, so they join the roster on the cameras and in fights.
+- `python3 tools/bake_parts.py npcs ROOT` writes 23 non-playable people to `assets/npcs` (`npcs.json`, same
+  layout as `assets/humans`, walk and pose atlases at the three interior pitches; children are baked at their
+  own height). Nothing in the app places them yet.
 
 GO on a planned trip (STATUS > MAP > a house) walks it (`ExpeditionView`): the route is cut into stretches of
 about 60 m, each with a chance of zombies at its end that rises at night (`Journey.plan`), and at the door the
