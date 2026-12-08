@@ -151,8 +151,17 @@ class MainActivity : Activity() {
                         0 -> aim("Attack", kids = true) { fight(it) }
                         1 -> aim("Exploit", kids = true) { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
-                            else { away(band); val n = t.count { !it.adult }
-                                note(say(Dialogue.broken), if (n == 1) "You steal the child's candy." else if (n > 1) "You steal the children's candy." else "", if (t.any { it.adult }) handed(p.given.filter { it !== com.logie.brink.engine.Items.candy }, p.left, "You take: ", "They had nothing to take.") else "", "They are gone.") { back(0.5f) } } }
+                            else {
+                                // What happens is not shown: the screen goes to black, and comes back on what it left behind.
+                                away(band); val n = t.count { !it.adult }
+                                lateinit var fade: FadeView
+                                fade = FadeView(this) {
+                                    note(say(Dialogue.broken), if (n == 1) "You steal the child's candy." else if (n > 1) "You steal the children's candy." else "",
+                                        if (t.any { it.adult }) handed(p.given.filter { it !== com.logie.brink.engine.Items.candy }, p.left, "You come away with: ", "You come away with nothing.") else "", "They are gone.") { back(0.5f) }
+                                    layer.removeView(fade)
+                                }
+                                layer.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH)); busy = fade
+                            } }
                         2 -> aim("Degrade", kids = true) { t -> val p = bands.degrade(band, rnd, game.inventory, t)
                             if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
                             else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }

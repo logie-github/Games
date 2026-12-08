@@ -295,7 +295,7 @@ their candy, an item that heals 8; Degrade is insults and threats).
 
 - **Hostile / Attack**: the fight with those picked; winning pays their share of what the band carried. All beaten,
   the band is not met again; otherwise the rest stay and hold it against the player.
-- **Hostile / Exploit**: robbery under threat. 25% they fight instead. Otherwise the share of those picked is taken,
+- **Hostile / Exploit**: not shown: the screen fades to black (`FadeView`) and comes back on the result. 25% they fight instead. Otherwise the share of those picked is taken,
   half of full health comes back, their disposition -75, and the band takes to the road (35% to come back armed).
 - **Hostile / Degrade**: their nerve is broken. 30% they snap and fight. Otherwise those picked are weaker in every
   later fight (-8 health, -1 damage each time), their disposition -40, the band drops one thing and runs.
