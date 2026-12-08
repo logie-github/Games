@@ -145,6 +145,9 @@ class SurvivorsTest {
         }
         assertTrue(fights in 200..300, "fights $fights")
         val bands = Bands(); val b = band(bands, 1); val hp = b.enemies()[0].maxHp; b.sour(60)
+        run { val k = band(Bands(), 1); k.sour(90); val p = Player("t"); p.health = 20; var i = 0; var got: Parting? = null
+            while (got == null) got = Bands().exploit(k, Random(i++), Inventory(), p, k.kids)
+            assertEquals(listOf<ItemType>(Items.candy), got.given); assertEquals(3, k.loot.size); assertEquals(20, p.health); assertEquals(15, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 90 }) }
         // a child can be the one insulted: it costs their good opinion and nothing else
         run { val k = band(Bands(), 1); k.sour(60); var i = 0; while (Bands().degrade(k, Random(i), Inventory(), k.kids) == null) i++
             assertEquals(20, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 60 && it.broken == 0 }); assertEquals(2, k.enemies().size) }

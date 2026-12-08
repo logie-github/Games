@@ -138,7 +138,7 @@ class MainActivity : Activity() {
                     }
                     busy = view; show(view)
                 }
-                /** Whom a hostile choice is aimed at, asked when there is more than one: the adults, and for Degrade the children too. */
+                /** Whom a hostile choice is aimed at, asked when there is more than one: the adults, and for Exploit and Degrade the children too. */
                 fun aim(what: String, kids: Boolean = false, then: (List<com.logie.brink.engine.Survivor>) -> Unit) {
                     val adults = if (kids) band.adults + band.kids else band.adults
                     if (adults.size < 2) { then(adults); return }
@@ -149,9 +149,10 @@ class MainActivity : Activity() {
                 fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
                     when (pick) {
                         0 -> aim("Attack") { fight(it) }
-                        1 -> aim("Exploit") { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
+                        1 -> aim("Exploit", kids = true) { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
-                            else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "You take: ", "They had nothing to take."), "They are gone.") { back(0.5f) } } }
+                            else { away(band); val n = t.count { !it.adult }
+                                note(say(Dialogue.broken), if (n == 1) "You steal the child's candy." else if (n > 1) "You steal the children's candy." else "", if (t.any { it.adult }) handed(p.given.filter { it !== com.logie.brink.engine.Items.candy }, p.left, "You take: ", "They had nothing to take.") else "", "They are gone.") { back(0.5f) } } }
                         2 -> aim("Degrade", kids = true) { t -> val p = bands.degrade(band, rnd, game.inventory, t)
                             if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
                             else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } }

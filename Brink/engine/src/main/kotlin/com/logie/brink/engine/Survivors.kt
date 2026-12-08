@@ -232,7 +232,7 @@ class Bands {
     }
 
     /**
-     * Hostile: Exploit, of [who] among the adults (all of them by default). They are robbed under threat. One time in
+     * Hostile: Exploit, of [who] (all the adults by default). Adults are robbed under threat; a child has their candy stolen. One time in
      * four they fight instead (null). Otherwise their share of what the band carries goes in the bag as far as it
      * fits, the player eats and rests on it (half of full health back), each of them thinks 75 worse of the player,
      * and the band takes to the road: a good third of them to come back armed.
@@ -240,8 +240,14 @@ class Bands {
     fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults): Parting? {
         if (rnd.nextFloat() < Survivors.EXPLOIT_FIGHT) { provoked(b); return null }
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
-        for (item in b.shareOf(who)) if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
-        player.health += player.maxHealth / 2
+        // Adults are robbed of their share of what the band carries, and the player eats and rests on it; a child
+        // only has candy to take.
+        val grown = who.filter { it.adult }
+        if (grown.isNotEmpty()) {
+            for (item in b.shareOf(grown)) if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
+            player.health += player.maxHealth / 2
+        }
+        for (kid in who) if (!kid.adult) { if (bag.add(Items.candy)) given.add(Items.candy) else left.add(Items.candy) }
         b.sour(-75, who); toRoad(b)
         if (rnd.nextFloat() < 0.35f) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) } else b.mood = Mood.WARY
         return Parting(given, left)
