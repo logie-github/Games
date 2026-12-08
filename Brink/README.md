@@ -288,8 +288,9 @@ a line from `Dialogue` that fits the family (no talk of children when none are t
 When they walked up to the player (`Band.approaches`) there is a 3 second countdown in the middle; when it runs out
 the choice is theirs (people with a grudge attack, the rest slip out). The choice opens a menu (`Bands`):
 
-With more than one person to pick from, a hostile choice first asks whom it is aimed at: all of them, or one. Attack
-and Enslave pick among the adults; Exploit and Degrade can be aimed at a child as well (Exploit on a child steals
+With more than one person to pick from, a hostile choice first asks whom it is aimed at: all of them, or one. Enslave
+picks among the adults; Attack, Exploit and Degrade can be aimed at a child as well (a child in a fight has 1 health
+and hits for about 1, and pays no experience or loot) (Exploit on a child steals
 their candy, an item that heals 8; Degrade is insults and threats).
 
 - **Hostile / Attack**: the fight with those picked; winning pays their share of what the band carried. All beaten,

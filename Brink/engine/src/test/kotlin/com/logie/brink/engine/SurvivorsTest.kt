@@ -148,6 +148,8 @@ class SurvivorsTest {
         run { val k = band(Bands(), 1); k.sour(90); val p = Player("t"); p.health = 20; var i = 0; var got: Parting? = null
             while (got == null) got = Bands().exploit(k, Random(i++), Inventory(), p, k.kids)
             assertEquals(listOf<ItemType>(Items.candy), got.given); assertTrue(k.loot.size >= 3); assertEquals(20, p.health); assertEquals(15, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 90 }) }
+        run { val k = band(Bands(), 1); val e = k.enemies(k.kids)[0]; assertEquals(1, e.maxHp); assertEquals(1, e.atk); assertEquals(0, e.xp); assertEquals(3, k.enemies(k.members).size)
+            assertTrue(k.shareOf(emptyList()).isEmpty()); assertTrue(!Bands().felled(k, k.kids)); assertEquals(2, k.members.size) }
         // a child can be the one insulted: it costs their good opinion and nothing else
         run { val k = band(Bands(), 1); k.sour(60); var i = 0; while (Bands().degrade(k, Random(i), Inventory(), k.kids) == null) i++
             assertEquals(20, k.kids[0].disposition); assertTrue(k.adults.all { it.disposition == 60 && it.broken == 0 }); assertEquals(2, k.enemies().size) }

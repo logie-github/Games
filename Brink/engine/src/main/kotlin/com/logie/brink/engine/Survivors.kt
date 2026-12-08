@@ -45,10 +45,12 @@ class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>
     fun sour(by: Int, who: List<Survivor> = members) { for (m in who) m.disposition += by }
     val disposition get() = if (members.isEmpty()) 0 else members.sumOf { it.disposition } / members.size
 
-    /** The adults as opponents; each return makes them a little tougher. */
-    fun enemies(who: List<Survivor> = adults): List<Enemy> = who.filter { it.adult }.map {
-        Enemy(it.modelId, "survivor", (Survivors.HP + 6 * returns - 8 * it.broken).coerceAtLeast(12), (it.arms.atk - it.broken).coerceAtLeast(1), Survivors.SPEED, 0, human = true, lookSeed = it.lookSeed, verb = it.arms.verb,
-            xp = 4 + 2 * it.arms.ordinal + 3 * returns)
+    /** [who] of the band as opponents (the adults by default); each return makes the adults a little tougher. */
+    fun enemies(who: List<Survivor> = adults): List<Enemy> = who.map {
+        if (it.adult) Enemy(it.modelId, "survivor", (Survivors.HP + 6 * returns - 8 * it.broken).coerceAtLeast(12), (it.arms.atk - it.broken).coerceAtLeast(1), Survivors.SPEED, 0,
+            human = true, lookSeed = it.lookSeed, verb = it.arms.verb, xp = 4 + 2 * it.arms.ordinal + 3 * returns)
+        // a child goes down to any blow and can do next to nothing back
+        else Enemy(it.modelId, "child", 1, 1, Survivors.SPEED - 2, 0, human = true, lookSeed = it.lookSeed, verb = "kicks", xp = 0)
     }
     /** Whether they come up to the player on sight: the ones with a score to settle or a friend to greet always, the
      *  unsure ones about half the time. */

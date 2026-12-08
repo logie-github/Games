@@ -122,7 +122,7 @@ class MainActivity : Activity() {
                 fun note(vararg lines: String, then: () -> Unit) = ask(layer, who, lines.filter { it.isNotEmpty() }, listOf("OK"), face) { then() }
                 /** A fight with [targets] of the adults. Won, [captured] decides between beaten for good and taken to the base. */
                 fun fight(targets: List<com.logie.brink.engine.Survivor> = band.adults, captured: Boolean = false) {
-                    val spoils = band.shareOf(targets)
+                    val spoils = band.shareOf(targets.filter { it.adult })
                     val view = BattleView(this, game, Battle(game.player, game.inventory, band.enemies(targets), spoils = spoils)) { result ->
                         when (result) {
                             BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; game.collapse(); busy = null; show(baseLayer) }
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
                     }
                     busy = view; show(view)
                 }
-                /** Whom a hostile choice is aimed at, asked when there is more than one: the adults, and for Exploit and Degrade the children too. */
+                /** Whom a hostile choice is aimed at, asked when there is more than one: the adults, and for Attack, Exploit and Degrade the children too. */
                 fun aim(what: String, kids: Boolean = false, then: (List<com.logie.brink.engine.Survivor>) -> Unit) {
                     val adults = if (kids) band.adults + band.kids else band.adults
                     if (adults.size < 2) { then(adults); return }
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
                 }
                 fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
                     when (pick) {
-                        0 -> aim("Attack") { fight(it) }
+                        0 -> aim("Attack", kids = true) { fight(it) }
                         1 -> aim("Exploit", kids = true) { t -> val p = bands.exploit(band, rnd, game.inventory, game.player, t)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
                             else { away(band); val n = t.count { !it.adult }
