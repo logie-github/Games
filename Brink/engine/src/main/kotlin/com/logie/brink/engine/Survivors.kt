@@ -119,7 +119,7 @@ object Survivors {
     internal fun made(rnd: Random) = pick(rnd, home)
     internal fun prize(rnd: Random) = pick(rnd, better)
     private val home = listOf(Items.herb to 9, Items.painkillers to 3, bullets to 2, Items.antiseptic to 2, spray to 1, shells to 1)
-    private val better = listOf(spray to 3, Items.firstAid to 2, shells to 3, bullets to 3, Items.herb to 3)
+    private val better = listOf(Items.pistol to 1, spray to 3, Items.firstAid to 2, shells to 3, bullets to 3, Items.herb to 3)
 
     private fun pick(rnd: Random, t: List<Pair<ItemType, Int>>): ItemType { var k = rnd.nextInt(t.sumOf { it.second }); return t.first { k -= it.second; k < 0 }.first }
 
@@ -317,10 +317,10 @@ class Bands {
      * goes to them, or one of their things comes to the player (whichever is possible when the other is not). They
      * think 50 better of the player and are friendly from then on.
      */
-    fun share(b: Band, rnd: Random, bag: Inventory): Shared {
+    fun share(b: Band, rnd: Random, bag: Inventory, haggle: Boolean = false): Shared {
         val theirs = b.loot.firstOrNull { it === Items.herb } ?: b.loot.firstOrNull()
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal }
-        val give = if (slot == null) false else if (theirs == null) true else rnd.nextBoolean()
+        val give = if (slot == null) false else if (theirs == null) true else if (haggle) false else rnd.nextBoolean()
         b.mood = Mood.FRIENDLY; b.sour(Survivors.SHARE)
         if (give) { val mine = bag.slots[slot!!]!!; bag.remove(slot); b.loot.add(mine); return Shared(mine, null, null) }
         if (theirs == null) return Shared(null, null, null)
@@ -385,12 +385,21 @@ object Nerve {
     fun zone(act: Act, player: Player, who: List<Survivor>): Float {
         val arms = who.filter { it.adult }.maxOfOrNull { it.arms.ordinal } ?: -2
         val w = 0.24f + 0.004f * (player.stat(Stat.AGILITY) - 5) + 0.003f * (player.stat(Stat.INTELLECT) - 5) - 0.03f * arms
-        return (w * act.ease).coerceIn(MIN, MAX)
+        val knack = 1f + (if (player.has(Perk.LIGHT_FINGERS)) 0.2f else 0f) + (if (player.has(Perk.INTIMIDATE)) 0.25f else 0f)
+        return (w * act.ease * knack).coerceIn(MIN, MAX)
     }
     /** Where the marker is (0..1 along the bar) [t] seconds in: back and forth. */
     fun marker(t: Float): Float { val p = (t / SWEEP) % 2f; return if (p <= 1f) p else 2f - p }
     fun over(t: Float) = t >= SWEEP * SWEEPS
     fun hit(at: Float, start: Float, width: Float) = at in start..(start + width)
     /** The middle third of the zone is gold: stopped there, the result is the better one. */
-    fun perfect(at: Float, start: Float, width: Float) = at in (start + width / 3f)..(start + width * 2f / 3f)
+    fun perfect(at: Float, start: Float, width: Float, share: Float = GOLD) = at in (start + width * (1f - share) / 2f)..(start + width * (1f + share) / 2f)
+    const val GOLD = 1f / 3f
+    /** The share of the zone that is gold for [player]. */
+    fun gold(player: Player) = if (player.has(Perk.KEEN_EYE)) 0.5f else GOLD
+    /** A swing in a fight: the marker crosses once in [SWING] seconds; this is the zone and how a stop grades (0, 1, 2). */
+    const val SWING = 0.75f
+    const val SWING_START = 0.52f
+    const val SWING_WIDTH = 0.36f
+    fun swing(at: Float) = if (!hit(at, SWING_START, SWING_WIDTH)) 0 else if (perfect(at, SWING_START, SWING_WIDTH)) 2 else 1
 }

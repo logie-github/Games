@@ -395,6 +395,20 @@ with a companion (`Game.carry`); what no longer fits when the party changes goes
 The middle third of the timing bar's zone is gold. Stopped there: Exploit turns up one better item, Degrade makes them
 drop two things, and people taken by Enslave never revolt at the base (`Band.cowed`).
 
+## Active-time fights, guns and perks
+
+Fights run on a clock (`Battle.tick`): everybody has a gauge that fills at their speed (2.6 s at the plain speed of 8)
+and acts when it is full. The player's gauge waits, full, for a command; the clock stops in the target and item lists,
+through a swing and while something is being shown (wait mode). A tap on an opponent attacks it without the menu.
+Every attack is a swing: a marker crosses a bar in 0.75 s, and a tap grades the blow (outside the zone half damage,
+green as rolled, gold half as much again).
+
+Handguns (16), shotguns (26), magnums (34) and submachine guns (20) fire when equipped, one round a shot from a
+matching ammunition item in the bag (a box of handgun bullets is 10 shots, shotgun shells 6, magnum rounds 3, a
+magazine 15 or 20); with none left the gun is swung as a club (6). A partly used box put in the stash comes back full.
+
+Each character learns four perks, at levels 5, 10, 15 and 20 (`Perk`); they are listed on the character sheet.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

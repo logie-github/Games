@@ -165,7 +165,7 @@ class MainActivity : Activity() {
                 /** The steady hand that settles a hostile choice short of a fight: [then] hears whether they gave way. */
                 fun nerve(act: Nerve.Act, label: String, targets: List<com.logie.brink.engine.Survivor>, then: (hit: Boolean, perfect: Boolean) -> Unit) {
                     lateinit var bar: TimingView
-                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets)) { hit, perfect -> layer.removeView(bar); then(hit, perfect) }
+                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets), Nerve.gold(game.player)) { hit, perfect -> layer.removeView(bar); then(hit, perfect) }
                     layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
                 }
                 fun hostileMenu() = ask(layer, "Hostile", listOf(who, band.summary + ", armed with ${band.armed}."), listOf("Attack", "Exploit", "Degrade", "Enslave"), face) { pick ->
@@ -206,8 +206,8 @@ class MainActivity : Activity() {
                             else walkAway()
                         } else if (!bands.calm(band, rnd)) note(say(Dialogue.hostile), "They are past talking.") { fight() }
                         else when (pick) {
-                            0 -> { bands.talk(band, rnd); note(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary), "Disposition ${band.disposition}.") { friendlyMenu() } }
-                            1 -> { val r = bands.share(band, rnd, game.inventory)
+                            0 -> { bands.talk(band, rnd); if (game.player.has(com.logie.brink.engine.Perk.SILVER_TONGUE)) band.sour(10); note(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary), "Disposition ${band.disposition}.") { friendlyMenu() } }
+                            1 -> { val r = bands.share(band, rnd, game.inventory, haggle = game.player.has(com.logie.brink.engine.Perk.HAGGLER))
                                 note(say(Dialogue.thanks), when {
                                     r.gave != null -> "You give them the ${r.gave!!.name}."
                                     r.got != null -> "They give you the ${r.got!!.name}."

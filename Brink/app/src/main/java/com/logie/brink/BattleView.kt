@@ -20,6 +20,7 @@ import com.logie.brink.engine.Battle
 import com.logie.brink.engine.BattleEvent
 import com.logie.brink.engine.BattleState
 import com.logie.brink.engine.Game
+import com.logie.brink.engine.Nerve
 import com.logie.brink.engine.Player
 import kotlin.math.abs
 import kotlin.math.min
@@ -83,7 +84,14 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private val dst = RectF()
     private val path = Path()
 
-    init { enqueue(battle.start()) }
+    init { enqueue(battle.start(wait = false)) }
+
+    // The swing: once a target is picked a marker crosses a short bar, and where it is stopped grades the blow.
+    private var swingStart = 0L
+    private var swingTarget = 0
+    private fun startSwing(target: Int, now: Long) { swingTarget = target; swingStart = now; this.target = target }
+    private fun swingAt(now: Long) = ((now - swingStart) / 1000f / Nerve.SWING).coerceIn(0f, 1f)
+    private fun finishSwing(grade: Int) { swingStart = 0L; enqueue(battle.attack(swingTarget, grade)) }
 
     private fun enqueue(events: List<BattleEvent>) { queue.addAll(events); menu = Menu.NONE }
 
@@ -189,19 +197,23 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val x = e.x; val y = e.y
         val now = SystemClock.uptimeMillis()
         when {
+            swingStart != 0L -> finishSwing(Nerve.swing(swingAt(now)))
             event != null || queue.isNotEmpty() -> {                      // a tap speeds the story along
                 event?.let { eventStart = min(eventStart, now - duration(it) + 120L) }
             }
             ended -> if (now - endedAt > 500L) onDone(battle.state)
-            else -> tap(x, y)
+            else -> tap(x, y, now)
         }
         invalidate()
         return true
     }
 
-    private fun tap(x: Float, y: Float) {
+    private fun tap(x: Float, y: Float, now: Long) {
         when (menu) {
             Menu.COMMAND -> {
+                if (!battle.ready) return                                  // the gauge is still filling
+                // a tap on one of them is an attack on it, with no menu
+                battle.living.firstOrNull { enemyRects[it].contains(x, y) }?.let { startSwing(it, now); return }
                 val i = rowRects.indexOfFirst { it.contains(x, y) }
                 if (i < 0) return
                 cmd = i
@@ -214,7 +226,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             }
             Menu.TARGET -> {
                 val hit = battle.living.firstOrNull { enemyRects[it].contains(x, y) } ?: battle.living.firstOrNull { nameRects[it].contains(x, y) }
-                if (hit != null) { if (hit == target) { enqueue(battle.attack(hit)); menu = Menu.NONE } else target = hit }
+                if (hit != null) { menu = Menu.COMMAND; startSwing(hit, now) }
                 else if (windowRects[1].contains(x, y)) menu = Menu.COMMAND
             }
             Menu.ITEM -> {
@@ -236,7 +248,12 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         if (ev == null || now - eventStart >= duration(ev)) {
             nextEvent(now)
             if (event == null && !ended) {
-                if (battle.state == BattleState.COMMAND) { if (menu == Menu.NONE) { menu = Menu.COMMAND; cmd = 0 } }
+                if (battle.state == BattleState.COMMAND) {
+                    if (menu == Menu.NONE) { menu = Menu.COMMAND; cmd = 0 }
+                    // the clock runs while the commands are up, and waits in the target and item lists and through a swing
+                    if (swingStart != 0L) { if (swingAt(now) >= 1f) finishSwing(0) }
+                    else if (menu == Menu.COMMAND) queue.addAll(battle.tick(dt))
+                }
                 else { ended = true; endedAt = now }
             }
         }
@@ -251,8 +268,20 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         drawPopups(canvas, now)
         drawMessage(canvas)
         drawWindows(canvas)
+        if (swingStart != 0L) drawSwing(canvas, now)
         if (ended) drawResult(canvas, now)
         postInvalidateOnAnimation()
+    }
+
+    private fun drawSwing(c: Canvas, now: Long) {
+        val w = min(width * 0.7f, u * 18f); val bar = RectF((width - w) / 2f, fieldH - u * 2.6f, (width + w) / 2f, fieldH - u * 1.4f)
+        fill.color = 0xFF10120F.toInt(); c.drawRect(bar, fill)
+        fill.color = Ui.PICK; c.drawRect(bar.left + w * Nerve.SWING_START, bar.top, bar.left + w * (Nerve.SWING_START + Nerve.SWING_WIDTH), bar.bottom, fill)
+        fill.color = Ui.GOLD; c.drawRect(bar.left + w * (Nerve.SWING_START + Nerve.SWING_WIDTH / 3f), bar.top, bar.left + w * (Nerve.SWING_START + Nerve.SWING_WIDTH * 2f / 3f), bar.bottom, fill)
+        Ui.frame(c, bar, u)
+        val x = bar.left + w * swingAt(now); fill.color = Ui.FG; c.drawRect(x - u * 0.14f, bar.top - u * 0.4f, x + u * 0.14f, bar.bottom + u * 0.4f, fill)
+        text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.75f; text.color = Ui.FG
+        c.drawText(if (battle.gun != null && battle.rounds > 0) "TAP TO FIRE" else "TAP TO STRIKE", width / 2f, bar.top - u * 0.7f, text)
     }
 
     /** 0 to 1 and back over [ms], starting at [eventStart]. */
@@ -366,20 +395,19 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         if (event == null && !ended) {
             when (menu) {
                 Menu.COMMAND -> {
-                    val names = listOf("Attack", "Defend", "Item", "Run")
+                    val names = listOf(if (battle.gun != null) "Attack (${battle.rounds})" else "Attack", "Defend", "Item", "Run")
                     val h = (wc.height() - pad) / 4f
                     for ((i, n) in names.withIndex()) {
                         val r = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + i * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (i + 1) * h)
                         rowRects.add(r)
-                        val disabled = i == 2 && battle.usableItems.isEmpty()
+                        val disabled = !battle.ready || (i == 2 && battle.usableItems.isEmpty())
                         text.color = if (disabled) 0xFF55564E.toInt() else if (i == cmd) 0xFF8FB87A.toInt() else Ui.FG
                         c.drawText((if (i == cmd) "► " else "  ") + n, wc.left + pad, r.centerY() + u * 0.3f, text)
                     }
                 }
                 Menu.TARGET -> {
                     text.color = 0xFF8C8A7C.toInt(); text.textSize = u * 0.75f
-                    c.drawText("Tap a target,", wc.left + pad, wc.top + pad * 1.6f, text)
-                    c.drawText("again to strike", wc.left + pad, wc.top + pad * 2.6f, text)
+                    c.drawText("Tap a target", wc.left + pad, wc.top + pad * 1.6f, text)
                     c.drawText("(here: back)", wc.left + pad, wc.top + pad * 3.8f, text)
                     text.textSize = u * 0.9f
                 }
@@ -414,6 +442,9 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val frac = (shownPlayer / game.player.maxHealth).coerceIn(0f, 1f)
         fill.color = if (frac > 0.5f) 0xFF60E070.toInt() else if (frac > 0.25f) 0xFFE8C040.toInt() else 0xFFE05050.toInt()
         c.drawRect(bar.left, bar.top, bar.left + bar.width() * frac, bar.bottom, fill)
+        // the gauge: gold when a command can be given
+        fill.color = 0xFF10120F.toInt(); c.drawRect(bar.left, bar.bottom + u * 0.15f, bar.right, bar.bottom + u * 0.4f, fill)
+        fill.color = if (battle.ready) Ui.GOLD else 0xFF6E7468.toInt(); c.drawRect(bar.left, bar.bottom + u * 0.15f, bar.left + bar.width() * battle.gauge.coerceIn(0f, 1f), bar.bottom + u * 0.4f, fill)
         text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF8FB87A.toInt()
         if (battle.guarding) c.drawText("Bracing", wp.left + pad, bar.bottom + u * 1.1f, text)
         ally?.let { a -> text.textAlign = Paint.Align.RIGHT; text.color = if (shownAlly <= 0) 0xFFE05050.toInt() else 0xFF8C8A7C.toInt()

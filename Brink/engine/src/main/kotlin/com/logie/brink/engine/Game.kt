@@ -20,6 +20,26 @@ object Items {
     val painkillers = ItemType("painkillers", "Painkillers", "Takes the edge off. Restores a little health.", ItemKind.HEAL, heal = 15, sprite = "red_vial")
     val houseKey = ItemType("house_key", "House Key", "The key to the front door.", ItemKind.KEY, sprite = "brass_key")
 
+    /** A firearm: what a shot does, and the ammunition it takes. */
+    class Gun(val power: Int, val ammo: Set<String>)
+    private val handgun = Gun(16, setOf("hand_gun_bullets"))
+    private val shotgun = Gun(26, setOf("shotgun_shells", "shotgun_shells_loose", "shotgun_shells_long", "shotgun_shells_short"))
+    private val magnum = Gun(34, setOf("magnum_bullets"))
+    private val smg = Gun(20, setOf("machine_gun_bullets", "machine_gun_bullets_alt", "long_magazine"))
+    private val guns: Map<String, Gun> = listOf("browning_hp", "browning_hp_alt", "browning_hp_silver", "h_k_vp70").associateWith { handgun } +
+        listOf("remington_m1100", "remington_m1100_p").associateWith { shotgun } +
+        listOf("desert_eagle_50a_e", "desert_eagle_50a_e_alt", "desert_eagle_50a_e_custom", "colt_s_a_a").associateWith { magnum } +
+        listOf("mac11_sub_machine_gun", "tactical_smg", "h_k_vp70_burst", "h_k_vp70_burst_alt").associateWith { smg }
+    fun gun(item: ItemType?): Gun? = item?.let { guns[it.id] }
+    /** How many shots one ammunition item is good for. */
+    fun shots(item: ItemType): Int = if (item.kind != ItemKind.AMMO) 0 else when (item.id) {
+        "hand_gun_bullets" -> 10; "shotgun_shells" -> 6; "magnum_bullets" -> 3
+        "machine_gun_bullets", "machine_gun_bullets_alt" -> 15; "long_magazine" -> 20
+        else -> 1
+    }
+    val pistol = ItemCatalog.get("browning_hp")!!
+    val pumpgun = ItemCatalog.get("remington_m1100")!!
+
     /** Unordered pairs that combine into something new. */
     private val recipes: Map<Set<String>, ItemType> = mapOf(
         setOf(herb.id, antiseptic.id) to firstAid,
@@ -64,7 +84,38 @@ class Growth(val id: String, val rate: Float, val base: List<Int>, val name: Str
     }
 }
 
+/** What each character learns, at levels 5, 10, 15 and 20. */
+enum class Perk(val owner: String, val level: Int, val label: String, val effect: String) {
+    STEADY("leon", 5, "Steady", "+10% critical hits"),
+    SECOND_WIND("leon", 10, "Second Wind", "Once a fight, a killing blow leaves 1 health"),
+    MARKSMAN("leon", 15, "Marksman", "Guns do a quarter more"),
+    LEADER("leon", 20, "Leader", "Whoever is along hits half as hard again"),
+    FIRST_STRIKE("jill", 5, "First Strike", "Every fight starts with a full gauge"),
+    LIGHT_FINGERS("jill", 10, "Light Fingers", "A wider zone on the timing bar"),
+    EVASIVE("jill", 15, "Evasive", "+10% dodge"),
+    DOUBLE_TAP("jill", 20, "Double Tap", "One time in four, the gauge is half full after acting"),
+    QUICK_STUDY("claire", 5, "Quick Study", "+15% experience"),
+    MEDIC("claire", 10, "Medic", "Healing items restore 30% more"),
+    SCAVENGER("claire", 15, "Scavenger", "The fallen drop things twice as often"),
+    INSPIRE("claire", 20, "Inspire", "Whoever is along earns full experience"),
+    THICK_SKIN("brad", 5, "Thick Skin", "+1 armour"),
+    PACK_MULE("brad", 10, "Pack Mule", "One more bag slot"),
+    GUARD("brad", 15, "Guard", "Defend takes three quarters off a blow"),
+    UNBREAKABLE("brad", 20, "Unbreakable", "+30 health"),
+    HEAVY_HANDS("ben", 5, "Heavy Hands", "+2 damage"),
+    CLEAVE("ben", 10, "Cleave", "A blow by hand carries half into another"),
+    INTIMIDATE("ben", 15, "Intimidate", "A much wider zone on the timing bar"),
+    RAGE("ben", 20, "Rage", "Half as hard again under a third health"),
+    SILVER_TONGUE("briefcase_woman", 5, "Silver Tongue", "Talk wins 10 more disposition"),
+    KEEN_EYE("briefcase_woman", 10, "Keen Eye", "Half the timing zone is gold"),
+    HAGGLER("briefcase_woman", 15, "Haggler", "Share always comes your way when they have anything"),
+    MASTERMIND("briefcase_woman", 20, "Mastermind", "Critical hits do triple");
+    companion object { fun of(id: String) = values().filter { it.owner == id } }
+}
+
 class Player(val name: String, val growth: Growth = Growth.of("leon")) {
+    fun has(p: Perk) = p.owner == growth.id && level >= p.level
+    private fun perk(p: Perk, v: Float) = if (has(p)) v else 0f
     var level = 1
         private set
     /** Experience earned in all. */
@@ -87,21 +138,21 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     }
 
     // What the stats come to. Every stat counts from 5, an ordinary person's.
-    val maxHealth get() = MAX_HEALTH + 2 * (stat(Stat.STAMINA) - 5)
+    val maxHealth get() = MAX_HEALTH + 2 * (stat(Stat.STAMINA) - 5) + perk(Perk.UNBREAKABLE, 30f).toInt()
     /** Added to every blow. */
-    val damageBonus get() = Math.floorDiv(stat(Stat.STRENGTH) - 5, 5)
+    val damageBonus get() = Math.floorDiv(stat(Stat.STRENGTH) - 5, 5) + perk(Perk.HEAVY_HANDS, 2f).toInt()
     /** Taken off every blow received. */
-    val armour get() = (stat(Stat.STAMINA) - 5).coerceAtLeast(0) / 15
+    val armour get() = (stat(Stat.STAMINA) - 5).coerceAtLeast(0) / 15 + perk(Perk.THICK_SKIN, 1f).toInt()
     /** Added to the turn-order speed. */
     val speedBonus get() = Math.floorDiv(stat(Stat.AGILITY) - 5, 5)
     /** The chance a blow aimed at the player misses. */
-    val dodge get() = (0.12f + 0.003f * (stat(Stat.AGILITY) - 5)).coerceAtLeast(0.05f)
-    val critChance get() = (0.10f + 0.004f * (stat(Stat.INTELLECT) - 5)).coerceAtLeast(0.02f)
+    val dodge get() = (0.12f + 0.003f * (stat(Stat.AGILITY) - 5)).coerceAtLeast(0.05f) + perk(Perk.EVASIVE, 0.10f)
+    val critChance get() = (0.10f + 0.004f * (stat(Stat.INTELLECT) - 5)).coerceAtLeast(0.02f) + perk(Perk.STEADY, 0.10f)
     /** How much a healing item restores, and how much experience a fight pays, against the plain amounts. */
-    val healing get() = 1f + 0.01f * (stat(Stat.INTELLECT) - 5)
+    val healing get() = 1f + 0.01f * (stat(Stat.INTELLECT) - 5) + perk(Perk.MEDIC, 0.30f)
     /** How many of the bag's slots this one can fill: four, and one more for every two points of strength, up to eight. */
-    val carry get() = (4 + stat(Stat.STRENGTH) / 2).coerceIn(4, 8)
-    val learning get() = 1f + 0.005f * (stat(Stat.INTELLECT) - 5)
+    val carry get() = (4 + stat(Stat.STRENGTH) / 2 + perk(Perk.PACK_MULE, 1f).toInt()).coerceIn(4, 8)
+    val learning get() = 1f + 0.005f * (stat(Stat.INTELLECT) - 5) + perk(Perk.QUICK_STUDY, 0.15f)
     fun heals(item: ItemType) = (item.heal * healing).toInt()
     /** Experience still needed for the next level; 0 at the top. */
     val toNext get() = if (level >= Growth.MAX_LEVEL) 0 else growth.total(level + 1) - xp
@@ -134,6 +185,16 @@ class Inventory(val capacity: Int = 8) {
         private set
     val equipped get() = slots.getOrNull(equippedSlot)
 
+    /** Shots left in each slot's ammunition. */
+    val charges = IntArray(capacity)
+    /** Shots in the bag for [gun]. */
+    fun rounds(gun: Items.Gun) = slots.indices.sumOf { if (slots[it]?.id in gun.ammo) charges[it] else 0 }
+    /** Spends one shot for [gun]; false when there is none. A box that is empty is thrown away. */
+    fun spend(gun: Items.Gun): Boolean {
+        val i = slots.indices.firstOrNull { slots[it]?.id in gun.ammo && charges[it] > 0 } ?: return false
+        if (--charges[i] <= 0) remove(i)
+        return true
+    }
     /** How many slots may be filled just now (whoever carries the bag may not manage all of it). */
     var limit: () -> Int = { capacity }
     val count get() = slots.count { it != null }
@@ -141,11 +202,11 @@ class Inventory(val capacity: Int = 8) {
     fun add(item: ItemType): Boolean {
         val i = slots.indexOfFirst { it == null }
         if (i < 0 || count >= limit()) return false
-        slots[i] = item; return true
+        slots[i] = item; charges[i] = Items.shots(item); return true
     }
 
     fun remove(slot: Int) {
-        slots[slot] = null
+        slots[slot] = null; charges[slot] = 0
         if (equippedSlot == slot) equippedSlot = -1
     }
 
@@ -163,7 +224,7 @@ class Inventory(val capacity: Int = 8) {
     fun combine(a: Int, b: Int): ItemType? {
         if (a == b) return null
         val made = Items.combine(slots[a] ?: return null, slots[b] ?: return null) ?: return null
-        remove(a); remove(b); slots[a] = made
+        remove(a); remove(b); slots[a] = made; charges[a] = Items.shots(made)
         return made
     }
 }

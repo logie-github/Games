@@ -15,7 +15,7 @@ import kotlin.math.min
  * share of the bar) [onDone] gets true (and true again for its gold middle third); stopped outside it, or left to run out, false. The result shows for a moment
  * before the screen goes away.
  */
-class TimingView(context: Context, private val title: String, private val zone: Float, private val onDone: (hit: Boolean, perfect: Boolean) -> Unit) : View(context) {
+class TimingView(context: Context, private val title: String, private val zone: Float, private val gold: Float = Nerve.GOLD, private val onDone: (hit: Boolean, perfect: Boolean) -> Unit) : View(context) {
     private val bar = RectF()
     private val part = RectF()
     private val zoneStart = (0.15f + Math.random().toFloat() * (0.85f - zone - 0.15f).coerceAtLeast(0f)).coerceAtMost(1f - zone)
@@ -37,7 +37,7 @@ class TimingView(context: Context, private val title: String, private val zone: 
 
     private fun stop(at: Float, now: Long) {
         if (stoppedAt >= 0f) return
-        stoppedAt = at; hit = Nerve.hit(at, zoneStart, zone); perfect = hit && Nerve.perfect(at, zoneStart, zone); stopTime = now
+        stoppedAt = at; hit = Nerve.hit(at, zoneStart, zone); perfect = hit && Nerve.perfect(at, zoneStart, zone, gold); stopTime = now
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -61,7 +61,7 @@ class TimingView(context: Context, private val title: String, private val zone: 
         part.set(bar.left + bar.width() * zoneStart, bar.top, bar.left + bar.width() * (zoneStart + zone), bar.bottom)
         fill.color = if (stoppedAt >= 0f && !hit) 0xFF4A5A40.toInt() else Ui.PICK; c.drawRect(part, fill)
         // the gold middle third: the better result
-        part.set(bar.left + bar.width() * (zoneStart + zone / 3f), bar.top, bar.left + bar.width() * (zoneStart + zone * 2f / 3f), bar.bottom)
+        part.set(bar.left + bar.width() * (zoneStart + zone * (1f - gold) / 2f), bar.top, bar.left + bar.width() * (zoneStart + zone * (1f + gold) / 2f), bar.bottom)
         fill.color = if (stoppedAt >= 0f && !perfect) 0xFF6A6038.toInt() else Ui.GOLD; c.drawRect(part, fill)
         Ui.frame(c, bar, u)
         val at = if (stoppedAt >= 0f) stoppedAt else Nerve.marker(t)

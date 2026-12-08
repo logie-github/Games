@@ -68,13 +68,33 @@ class BattleTest {
         assertTrue(b.attack(0).isEmpty(), "no commands after the fight")
     }
 
+    @Test fun gunsSpendRoundsAndTheGaugeSetsThePace() {
+        val (b, _, inv) = fight(3, ZombieKind.BRUTE) { _, i -> i.remove(0); i.add(Items.pistol); i.toggleEquip(0); i.add(ItemCatalog.get("hand_gun_bullets")!!) }
+        b.start(); assertEquals(10, b.rounds)
+        val ev = b.attack(0, 1); assertEquals(9, b.rounds); assertTrue(ev.any { it.text.contains("shoot") && it.amount >= 16 })
+        repeat(9) { if (b.state == BattleState.COMMAND) b.attack(0, 1) }
+        if (b.state == BattleState.COMMAND) { assertEquals(0, b.rounds); assertTrue(inv.slots.none { it?.kind == ItemKind.AMMO }); assertTrue(b.attack(0, 1).any { it.text.startsWith("Click") }) }
+        // timing: glancing < clean < perfect, on the same rolls
+        fun dmg(grade: Int) = fight(7, ZombieKind.BRUTE).first.let { it.start(); it.attack(0, grade).first { e -> e.actor == -1 }.amount }
+        assertTrue(dmg(0) < dmg(1) && dmg(1) < dmg(2))
+        assertEquals(0, Nerve.swing(0.2f)); assertEquals(1, Nerve.swing(0.55f)); assertEquals(2, Nerve.swing(0.7f))
+        // the clock: nothing can be ordered until the gauge is full, and it fills in about FILL_SECONDS
+        val (c, _, _) = fight(5, ZombieKind.WALKER); c.start(wait = false); assertTrue(!c.ready)
+        var t = 0f; while (!c.ready && t < 10f) { c.tick(0.05f); t += 0.05f }
+        assertTrue(t in 2.4f..2.9f, "$t")
+        // perks come with the levels
+        val j = Player("j", Growth.of("jill")); assertTrue(!j.has(Perk.FIRST_STRIKE)); j.gain(1_000_000)
+        assertTrue(Perk.of("jill").all { j.has(it) } && !j.has(Perk.STEADY)); assertEquals(4, Perk.of("ben").size)
+        val f = Battle(j, Inventory(), listOf(Enemy(ZombieKind.RUNNER, "m", "Runner")), Random(1)); f.start(wait = false); assertTrue(f.ready)
+    }
+
     @Test fun bracingHalvesTheDamage() {
         var braced = 0; var open = 0
         for (seed in 0 until 300) {
             val a = fight(seed, ZombieKind.BRUTE); a.first.start(); val h0 = a.second.health
-            a.first.defend(); braced += h0 - a.second.health
+            a.first.defend(); a.first.waitTurn(); braced += h0 - a.second.health
             val b = fight(seed, ZombieKind.BRUTE); b.first.start(); val h1 = b.second.health
-            b.first.attack(0); open += h1 - b.second.health
+            b.first.attack(0); b.first.waitTurn(); open += h1 - b.second.health
         }
         assertTrue(braced < open, "braced $braced vs open $open")
     }

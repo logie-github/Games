@@ -14,7 +14,7 @@ object Loot {
 
     private val medical = listOf(Items.herb to 5, Items.painkillers to 5, Items.antiseptic to 4, spray to 1)
     private val drawer = listOf(Items.painkillers to 3, bullets to 3, Items.flashlight to 2, Items.herb to 2)
-    private val wardrobe = listOf(bullets to 4, shells to 3, Items.herb to 2, Items.flashlight to 1)
+    private val wardrobe = listOf(bullets to 4, shells to 3, Items.pistol to 1, Items.herb to 2, Items.flashlight to 1)
     private val general = listOf(Items.herb to 3, bullets to 3, Items.antiseptic to 2, Items.painkillers to 2, shells to 2, Items.flashlight to 1)
 
     /** The mix for a piece of furniture, by its name on the dot. */
@@ -29,7 +29,7 @@ object Loot {
     }
 
     /** The best of it, whatever the furniture: what is left in the bloodstained rooms nobody came back from. */
-    private val epic = listOf(spray to 5, Items.firstAid to 3, shells to 4, bullets to 4, Items.flashlight to 1, Items.herb to 2)
+    private val epic = listOf(spray to 5, Items.firstAid to 3, shells to 4, bullets to 4, Items.flashlight to 1, Items.herb to 2, Items.pistol to 2, Items.pumpgun to 1)
 
     /**
      * What a thing named [name] holds. In an untouched room: often nothing, usually one or two items. A turned-over

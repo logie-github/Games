@@ -23,13 +23,13 @@ class StatsView(context: Context, private val player: Player, private val onBack
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var left = 0f
     private var right = 0f
-    private fun rowY(i: Int) = u * (7.2f + i * 2.6f)
+    private fun rowY(i: Int) = u * (6.6f + i * 2.2f)
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         u = min(w, h) / 22f
         val cw = min(w - u * 2f, u * 30f); left = (w - cw) / 2f; right = left + cw
         for (i in plus.indices) plus[i].set(right - u * 2.2f, rowY(i) - u * 1.3f, right, rowY(i) + u * 0.5f)
-        backRect.set(left, h - u * 3f, left + u * 7f, h - u * 0.9f)
+        backRect.set(right - u * 6f, u * 1.0f, right, u * 3.2f)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -71,6 +71,11 @@ class StatsView(context: Context, private val player: Player, private val onBack
         val y = rowY(4) + u * 0.2f
         fit(c, "HEALTH ${player.health}/${player.maxHealth}   DAMAGE +${player.damageBonus}   ARMOUR ${player.armour}   SPEED +${player.speedBonus}", left, y)
         fit(c, "DODGE ${pc(player.dodge)}   CRITICAL ${pc(player.critChance)}   HEALING ${pc(player.healing)}   EXP ${pc(player.learning)}", left, y + u * 1.1f)
+        // what the levels have taught, and what is still to come
+        com.logie.brink.engine.Perk.of(player.growth.id).forEachIndexed { i, p ->
+            text.color = if (player.has(p)) GOLD else 0xFF55564E.toInt(); text.textSize = u * 0.7f
+            fit(c, "LV ${p.level}  ${p.label.uppercase()}: ${p.effect}", left, y + u * (2.2f + i * 0.9f))
+        }
         text.textSize = u * 1.05f; text.color = if (pressed === backRect) FG else DIM
         c.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
     }
