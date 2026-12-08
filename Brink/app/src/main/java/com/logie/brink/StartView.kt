@@ -21,7 +21,7 @@ import kotlin.math.sin
 
 /**
  * The title screen, over a camera feed tinted blood red ([FeedView.bloodTint]): a dark red vignette with blood
- * running down from the top edge, the Brink logo, "Tap to start" pulsing under it, and the rating mark in the
+ * running down from the top edge, the Brink logo in white, "Tap to start" pulsing under it, and the rating mark in the
  * bottom-left corner. The first tap plays the bite (assets/sfx/MenuBite.mp3) and calls [onStart].
  */
 class StartView(context: Context, private val onStart: () -> Unit) : View(context) {
@@ -31,6 +31,8 @@ class StartView(context: Context, private val onStart: () -> Unit) : View(contex
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+    /** The logo is drawn white: its own red would sink into the red picture. */
+    private val white = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = android.graphics.PorterDuffColorFilter(0xFFFFFFFF.toInt(), android.graphics.PorterDuff.Mode.SRC_IN) }
     private val vignette = Paint()
     private val dst = RectF()
     private var u = 1f
@@ -74,7 +76,7 @@ class StartView(context: Context, private val onStart: () -> Unit) : View(contex
         logo?.let {
             val lw = min(w * 0.5f, h * 0.9f); val lh = lw * it.height / it.width
             dst.set((w - lw) / 2, h * 0.42f - lh / 2, (w + lw) / 2, h * 0.42f + lh / 2)
-            c.drawBitmap(it, null, dst, smooth)
+            c.drawBitmap(it, null, dst, white)
         }
         val pulse = 0.55f + 0.45f * sin(SystemClock.uptimeMillis() / 1000f * 3.2f)
         text.textSize = u * 1.3f; text.letterSpacing = 0.18f
