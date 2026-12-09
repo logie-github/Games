@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         fun asset(name: String) = assets.open(name).use { it.readBytes().toString(Charsets.UTF_8) }
         game.neighborhood = com.logie.brink.engine.Neighborhood.parse(asset("map/houses.json"), asset("map/nav.json"), seed)
         feed = FeedView(this) { show(baseLayer) }
-        rooms = FeedView(this, "rooms", background = true) { }.apply { hero = game.player.growth.id }
+        rooms = FeedView(this, "rooms", background = true) { }.apply { hero = game.player.growth.id; household = game.party.map { it.growth.id }.toSet() }
         status = StatusView(this, game, onGo = { startExpedition(it) }) { show(baseLayer) }
         status.onStats = { StatsView(this, game.player) { show(status) }.also { statsSheet = it; show(it) } }
         status.onUse = { slot, item -> useCamera(status, null, slot, item) }
@@ -514,7 +514,7 @@ class MainActivity : Activity() {
     /** To bed: the day ends, and the next one starts with whatever the night brought. */
     private fun sleep(): Unit = curtain("DAY ${game.camp.day + 1}", "Morning") { morning() }
     /** The base's rooms in the light of the section of the day it is. */
-    private fun syncTime() { syncRooms(); syncSky(); feed.outlook = game.outlook
+    private fun syncTime() { syncRooms(); syncSky(); feed.outlook = game.outlook; rooms.household = game.party.map { it.growth.id }.toSet()
         feed.tracks = game.tracks(); feed.trails = game.trails.toList()
         Tutorial.state(this, game)
         feed.yardShut = !game.camp.breached; feed.optics = game.camp.level(com.logie.brink.engine.Upgrade.OPTICS) > 0; feed.vague = game.vague
@@ -804,7 +804,7 @@ class MainActivity : Activity() {
 
     /** Rounds in the bag for the gun in hand; 0 with no gun out. Fewer after a fight means shots were fired. */
     private fun shotsLeft(): Int = com.logie.brink.engine.Items.gun(game.inventory.equipped)?.let { game.inventory.rounds(it) } ?: 0
-    private fun syncHero() { rooms.hero = game.player.growth.id; houseRooms.hero = game.player.growth.id }
+    private fun syncHero() { rooms.hero = game.player.growth.id; houseRooms.hero = game.player.growth.id; rooms.household = game.party.map { it.growth.id }.toSet() }
     /** Somebody fell: home hurt, or under permadeath gone, with whoever is next in front. */
     private fun fallen() { game.collapse(); away = false; keep(); syncHero(); baseLayer.post { report() } }
     /** Tells what has happened and has not been told. */

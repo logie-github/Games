@@ -274,9 +274,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     }
     private val sim = Simulation(world, sprites.models).apply {
         if (explore) speed = 1.1f
-        else if (interior) { speed = 1.1f; uniqueModels = true; val r = Random(); 
-            // one person per room, in as many rooms as there are people to go round (one model is kept for the test figure)
-            world.areas.shuffled(r).take(sprites.models.size - 1).forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
+        // nobody is in the base until [household] says who lives there
+        else if (interior) { speed = 1.1f; uniqueModels = true }
         else {
             // The zombies come and go: the faces are the roster of the moment, the crowd swells at night, and each one
             // leaves for good after a while to be replaced by somebody else. The fenced yard starts shut.
@@ -332,6 +331,16 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
      *  is always in the base room being looked at. */
     var hero: String? = null
         set(v) { field = v; if (current >= 0) select(feeds[current].cam.id) }
+    /** Who lives in the base, by model id: each of them other than [hero] goes about the rooms on their own, and
+     *  nobody else is in the house. Leon alone at the start of a run. */
+    var household: Set<String> = emptySet()
+        set(v) { if (field == v) return; field = v
+            if (!interior || explore) return
+            sim.actors.removeAll { it.model.id !in v }
+            val r = Random()
+            for (m in sprites.models) if (m.id in v && m.id != hero && sim.actors.none { it.model === m })
+                world.areas.random().let { sim.spawnAt(it.id, it.nav.randomPoint(r), autonomous = true, model = m) }
+            if (current >= 0) select(feeds[current].cam.id) }
     private fun heroModel() = sprites.models.firstOrNull { it.id == hero }
     /** Puts the controlled character in the base room on show: coming in through the doorway from the area [from]
      *  when this room has one, otherwise standing where they are put. */
