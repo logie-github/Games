@@ -140,7 +140,7 @@ object Households {
                     out += "Word from ${Talk.name(b)}: " + all[t.told++ % all.size].text }
                 Intent.DESPERATE -> if (knows && t.request == null && bands.dealings.caller == null && due(b, day)) {
                     if (t.refused >= 2 && b.disposition < 25) {
-                        game.stash.filter { it.kind == ItemKind.HEAL }.minByOrNull { it.heal }?.let { item -> game.stash.remove(item); b.loot.add(item); b.knows = 3
+                        game.stash.filter { it.kind == ItemKind.FOOD || it.kind == ItemKind.HEAL }.minByOrNull { it.heal }?.let { item -> game.stash.remove(item); b.loot.add(item); b.knows = 3
                             out += "A pane was lifted out of the kitchen window in the night and a ${item.name} is gone. Whoever it was knew where to look, and took nothing else." }
                     } else bands.dealings.caller = Request(if (b.adults.any { it.broken > 0 } && b.loot.any { Requests.food(it) }) Want.MEDICINE else Want.FOOD, b, null, day)
                 }

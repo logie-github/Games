@@ -228,7 +228,7 @@ object Company {
     fun worries(game: Game, p: Player): List<String> {
         val b = game.neighborhood.bands; val camp = game.camp; val out = ArrayList<String>()
         val people = b.residents + b.captives; val mouths = game.party.size + people.sumOf { it.members.size }
-        val food = game.stash.count { it.kind == ItemKind.HEAL }; val nights = food / ((mouths + Camp.FED - 1) / Camp.FED).coerceAtLeast(1)
+        val food = game.stash.count { it.kind == ItemKind.HEAL || it.kind == ItemKind.FOOD }; val nights = food / ((mouths + Camp.FED - 1) / Camp.FED).coerceAtLeast(1)
         game.party.firstOrNull { it !== p && it.bitten != null }?.let { out += q("${it.growth.name}. The bite. Somebody has to say it and then somebody has to do it.") }
         if (nights < 2) out += q(if (food == 0) "There is nothing to eat in the house. That is all I can think about." else "There is food for one night. After that I do not know.")
         if (camp.breached) out += q("The barricades are forced. Anything that leans on that door comes in.")

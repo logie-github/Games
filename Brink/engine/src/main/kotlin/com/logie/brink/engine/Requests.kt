@@ -78,7 +78,7 @@ object Requests {
     const val SCRAPE = 0.3f
     const val SCRAPE_HURT = 10
 
-    fun food(item: ItemType) = item.kind == ItemKind.HEAL
+    fun food(item: ItemType) = item.kind == ItemKind.FOOD || item.kind == ItemKind.HEAL
     fun medicine(item: ItemType) = item === Items.painkillers || item === Items.antiseptic || (item.kind == ItemKind.HEAL && item.heal >= 100)
     private fun fits(want: Want, item: ItemType) = if (want == Want.MEDICINE) medicine(item) else food(item)
 

@@ -17,6 +17,7 @@ object Trade {
     /** What [item] is worth to anybody. Keys are not for trading. */
     fun value(item: ItemType): Int = when (item.kind) {
         ItemKind.HEAL -> 4 + item.heal / 10
+        ItemKind.FOOD -> 6
         ItemKind.AMMO -> 5 + Items.shots(item) / 2
         ItemKind.WEAPON -> 10 + (Items.gun(item)?.power ?: item.power)
         ItemKind.TOOL -> 6
@@ -29,7 +30,7 @@ object Trade {
      *  none, and three tenths more for a weapon when none of them has one. */
     fun worth(item: ItemType, band: Band): Int {
         var v = value(item)
-        if (item.kind == ItemKind.HEAL && (band.intent == Intent.DESPERATE || band.loot.none { it.kind == ItemKind.HEAL })) v = v * 3 / 2
+        if ((item.kind == ItemKind.HEAL || item.kind == ItemKind.FOOD) && (band.intent == Intent.DESPERATE || band.loot.none { it.kind == item.kind })) v = v * 3 / 2
         if (item.kind == ItemKind.WEAPON && band.adults.all { it.arms == Arms.FISTS }) v = v * 13 / 10
         return v
     }

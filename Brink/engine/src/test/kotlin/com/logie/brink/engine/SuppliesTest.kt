@@ -177,9 +177,10 @@ class SuppliesTest {
         // with morale steady the same approval would have kept her
         val k = solo(); val her = k.join(k.strangers[1])!!; her.approval = Morals.LEAVES + 5; k.stash.add(Supplies.tin); k.newDay(high); assertTrue(her in k.party)
         // low morale: scavengers bring in less
-        fun hauls(morale: Int): Int { val x = Game(true); val b = x.neighborhood.bands; val fam = b.wanderers(Random(1), listOf("a"), 1); b.settle(fam)
+        // a fresh house each time, so nothing a household does over the weeks gets into the count
+        fun hauls(morale: Int): Int = (0 until 300).count { val x = Game(true); val b = x.neighborhood.bands; val fam = b.wanderers(Random(1), listOf("a"), 1); b.settle(fam)
             while (x.camp.job(fam) != Job.SCAVENGER) x.camp.cycle(fam)
-            return (0 until 300).count { x.supplies.morale = morale; x.stash.add(Items.herb); x.newDay(Random(it)).any { l -> l.startsWith("The scavengers") } } }
+            x.supplies.morale = morale; x.stash.add(Items.herb); x.newDay(Random(it)).any { l -> l.startsWith("The scavengers") } }
         assertTrue(hauls(20) < hauls(60) - 30)
     }
 

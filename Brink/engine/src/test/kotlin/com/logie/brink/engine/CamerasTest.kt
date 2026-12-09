@@ -56,7 +56,7 @@ class CamerasTest {
 
     @Test fun inTheDarkOrOnADeadCameraNobodyIsSpotted() {
         val g = Game()
-        assertTrue(until(g) { it.lurker != null && it.vague && !it.outlook.fog })
+        assertTrue(until(g) { it.lurker != null && it.lurker != Game.Lurk.REFUGEES && it.vague && !it.outlook.fog })
         g.cams.bait(g.lurker!!, always); val trap = g.cams.ambush!!
         g.cams.look(trap.camera); assertFalse(trap.spotted); assertTrue(g.cams.notes(trap.camera).none { "crouched" in it })
     }
