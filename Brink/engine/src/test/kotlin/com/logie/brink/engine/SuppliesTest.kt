@@ -158,7 +158,7 @@ class SuppliesTest {
         repeat(2) { g.stash.add(Supplies.tin) }; g.newDay(high); assertEquals(Supplies.MORALE - Supplies.DRIFT + 1, s.morale)
         val fed = s.morale; g.stash.add(Supplies.tin); assertTrue(g.cook()); g.newDay(high); assertEquals(fed - Supplies.DRIFT + 1 + Supplies.HOT, s.morale)
         // what is built is a comfort: the level morale settles at rises with barricades and the infirmary
-        s.morale = Supplies.BASE; repeat(2) { g.stash.add(part) }; assertTrue(g.build(Upgrade.BARRICADES)); g.stash.add(Supplies.tin); g.newDay(high)
+        s.morale = Supplies.BASE; repeat(2) { g.stash.add(part) }; assertTrue(g.build(Upgrade.BARRICADES)); g.camp.pile = 0; g.camp.breached = false; g.stash.add(Supplies.tin); g.newDay(high)
         assertEquals(Supplies.BASE + Supplies.DRIFT + 1, s.morale)
         // hunger, and a cold night with no fire
         s.morale = 50; g.stash.clear(); g.newDay(high); assertEquals(50 + (if (g.camp.barricades > 0) Supplies.DRIFT else 0) + Supplies.HUNGRY, s.morale)

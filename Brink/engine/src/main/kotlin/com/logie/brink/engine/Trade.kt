@@ -80,6 +80,7 @@ object Trade {
         val kind = r >= need * KIND && giving.isNotEmpty()
         band.sour(Math.round((if (kind) 15 else 5) * bands.warmth()))
         if (kind) { band.ties.owed++; bands.wealth += 2 }
+        bands.onDeal?.invoke(band, if (kind) Deal.GENEROUS else Deal.ACCEPTED)
         return if (kind) Deal.GENEROUS else Deal.ACCEPTED
     }
 

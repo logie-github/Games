@@ -409,6 +409,8 @@ class Bands {
      *  the ones fought are gone from it and the rest hold it against the player. True when the band is finished. */
     /** Told of anything done to people that others will judge. */
     var onDeed: ((Deed) -> Unit)? = null
+    /** Told of a deal struck at the trade table, and with whom. */
+    var onDeal: ((Band, Deal) -> Unit)? = null
     fun felled(b: Band, who: List<Survivor>): Boolean {
         onDeed?.invoke(if (b.mood == Mood.HOSTILE) Deed.KILL_HOSTILE else Deed.KILL)
         if (who.containsAll(b.adults)) { beaten(b); return true }

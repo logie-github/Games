@@ -131,7 +131,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
             onFight(leg.enemies) { result ->
                 when (result) {
                     BattleState.LOST -> phase = Phase.FELL
-                    else -> { phase = Phase.WALKING; nextLeg(SystemClock.uptimeMillis()); try { steps?.start() } catch (e: IllegalStateException) { } }
+                    else -> { phase = Phase.WALKING; nextLeg(SystemClock.uptimeMillis()); if (phase == Phase.WALKING) try { steps?.start() } catch (e: IllegalStateException) { } }
                 }
             }
         }
@@ -141,7 +141,30 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
         legFrom += journey.current?.metres ?: 0f
         journey.next(); legStart = now
         if (journey.done) { walked = journey.totalMetres; phase = Phase.ARRIVED; stopSteps() }
+        else halt()
     }
+
+    /** Asked before each stretch after the first (by its index): whether something on the road has to be settled before it is walked. */
+    var stops: (Int) -> Boolean = { false }
+    /** Something does: the walk waits until [goOn], [turnBack] or [fall] is called. */
+    var onStop: (Int) -> Unit = {}
+    /** The trip was called off on the road. */
+    var onTurnBack: () -> Unit = {}
+    private fun halt() {
+        val at = journey.index; if (!stops(at)) return
+        phase = Phase.MEETING; stopSteps()
+        post { onStop(at) }
+    }
+    /** What was in the way is settled: on with the walk, unless something else waits at the same place. */
+    fun goOn() {
+        legStart = SystemClock.uptimeMillis(); phase = Phase.WALKING
+        halt(); invalidate()
+        if (phase == Phase.WALKING) try { steps?.start() } catch (e: IllegalStateException) { }
+    }
+    /** Back the way they came: the trip is over, without the house. */
+    fun turnBack() { finish { game.cancelTrip(); onTurnBack() } }
+    /** Whoever leads went down in something met on the road. */
+    fun fall() { phase = Phase.FELL; stopSteps(); invalidate() }
 
     private fun drawMap(c: Canvas, u: Float) {
         val bmp = map ?: return

@@ -80,7 +80,7 @@ object Raids {
 
     /** The raiders were beaten at the door. */
     fun won(game: Game, band: Band): Result {
-        game.neighborhood.bands.beaten(band); game.supplies.cheer(Supplies.DEFENDED)
+        game.neighborhood.bands.beaten(band); game.supplies.cheer(Supplies.DEFENDED); game.factions.beat(band)
         return Result("Driven off", listOf("They will not be back."), held = true)
     }
 
@@ -115,7 +115,7 @@ object Raids {
         val b = game.neighborhood.bands; val lines = ArrayList<String>()
         val took = seize(game.stash, SURRENDER, rnd); band.loot.addAll(took); lines += "They took their time over it, and nobody was touched."; lines += gone(took)
         for (c in b.captives.toList()) { b.escaped(c, rnd); lines += "${c.title}, held here, went out of the door with them." }
-        b.wealth -= 10; game.supplies.blow(Supplies.RAIDED - 2)
+        b.wealth -= 10; game.supplies.blow(Supplies.RAIDED - 2); game.factions.tribute(band, surrender = true)
         return Result("Surrendered", lines, took)
     }
 
@@ -128,7 +128,7 @@ object Raids {
         if (!canPay(game)) return null
         val took = currency(game).shuffled(rnd).sortedBy { rank(it) }.take(price(game))
         for (t in took) game.stash.remove(t)
-        band.loot.addAll(took); game.neighborhood.bands.wealth += 10; game.supplies.blow(3)
+        band.loot.addAll(took); game.neighborhood.bands.wealth += 10; game.supplies.blow(3); game.factions.tribute(band)
         return Result("Paid off", listOf("It goes out through the gap in the door, and they go with it.", gone(took), "They know now that this house pays."), took, held = true)
     }
 
@@ -150,7 +150,7 @@ object Raids {
      */
     fun away(game: Game, rnd: Random, ids: List<String>): Result? {
         val b = game.neighborhood.bands
-        val band = b.raid(rnd, game.raidEase * AWAY, ids) ?: return null
+        val band = game.factions.raid(game, rnd, game.raidEase * AWAY, ids) ?: return null
         return settle(game, band, rnd)
     }
     /** The raid by [band] on the base with the party out. */

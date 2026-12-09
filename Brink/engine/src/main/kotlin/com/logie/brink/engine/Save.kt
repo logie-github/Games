@@ -81,6 +81,8 @@ object Save {
             "camp" to linkedMapOf<String, Any?>("day" to c.day, "hour" to c.hour.name, "cooked" to c.cooked, "breached" to c.breached, "lights" to c.lights, "fire" to c.fire,
                 "depth" to c.depth, "pile" to c.pile, "hungry" to c.hungry) + c.save(),
             "supplies" to linkedMapOf("rationed" to s.rationed, "open" to s.open, "hunger" to s.hunger, "morale" to s.morale, "charge" to s.charge),
+            "factions" to g.factions.let { f -> linkedMapOf("standing" to f.standing.toList(), "asked" to f.asked.toList(), "warned" to f.warned, "guard" to f.guard,
+                "seenAlarm" to f.seenAlarm, "seenKills" to f.seenKills, "sworn" to f.sworn.entries.sortedBy { it.key }.map { listOf(it.key, it.value.name) }) },
             "cams" to g.cams.save(),
             "record" to linkedMapOf("kills" to r.kills, "perfect" to r.perfect, "recruited" to r.recruited, "locks" to r.locks, "objectives" to r.objectives,
                 "searched" to r.searched, "days" to r.days, "curios" to r.curios.toList(), "feats" to r.feats.map { it.name }),
@@ -219,6 +221,11 @@ object Save {
         val s = g.supplies; val sm = m.obj("supplies")
         s.rationed = sm.bool("rationed", s.rationed); s.open = sm.int("open", s.open).coerceAtLeast(0); s.hunger = sm.int("hunger", s.hunger).coerceAtLeast(0)
         s.morale = sm.int("morale", s.morale); s.charge = sm.int("charge", s.charge)
+        val f = g.factions; val fm = m.obj("factions")
+        fm.list("standing").forEachIndexed { i, v -> if (i < f.standing.size) v.num()?.let { f.standing[i] = it.toInt() } }
+        fm.list("asked").forEachIndexed { i, v -> if (i < f.asked.size) v.num()?.let { f.asked[i] = it.toInt() } }
+        f.warned = fm.bool("warned", f.warned); f.guard = fm.int("guard", f.guard); f.seenAlarm = fm.int("seenAlarm", f.seenAlarm); f.seenKills = fm.int("seenKills", f.seenKills)
+        for (e in fm.list("sworn")) { val l = e as? List<*> ?: continue; val id = l.getOrNull(0).num()?.toInt() ?: continue; named<Faction>(l.getOrNull(1))?.let { f.sworn[id] = it } }
         val r = g.record; val rm = m.obj("record")
         r.kills = rm.int("kills", r.kills); r.perfect = rm.int("perfect", r.perfect); r.recruited = rm.int("recruited", r.recruited); r.locks = rm.int("locks", r.locks)
         r.objectives = rm.int("objectives", r.objectives); r.searched = rm.int("searched", r.searched); r.days = rm.int("days", r.days)
