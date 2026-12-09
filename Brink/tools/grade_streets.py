@@ -89,6 +89,7 @@ def sky_mask(f):
         wgt = ndi.gaussian_filter(m.astype(float), 7)
         ext = np.stack([ndi.gaussian_filter(f[..., c] * m, 7) for c in range(3)], -1) / np.maximum(wgt, 1e-3)[..., None]
         add = (np.abs(f - ext).sum(-1) < 24) & (wgt > 0.04) & ~m
+        add &= (b - g) > (ext[..., 2] - ext[..., 1]) - 9      # pale trim is as light as the sky but greyer
         add[limit:] = False
         add = ndi.binary_opening(add, iterations=1)
         touch = ndi.binary_propagation(m, mask=m | ndi.binary_erosion(add, iterations=1)) & ~m
@@ -255,15 +256,21 @@ def house_lights(f, sky_hard, heads):
         core = core | extra; windows |= extra
     # a pane missed by all that but lying wholly inside the frame of a window found (the dimmer of the
     # two lower panes, say) is part of it
+    # (warm and bright enough: a third of the window's own warmth and half its lightness; glazing bars, frame and wall
+    # are greyer). The frame may reach a little past the panes found, below most of all.
     lab, n = ndi.label(ndi.binary_closing(windows, iterations=4))
     for i, sl in enumerate(ndi.find_objects(lab), 1):
         if (lab[sl] == i).sum() < 220: continue
-        inside = cand[sl] & ~core[sl]
+        m = (lab[sl] == i) & windows[sl]
+        hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+        ex = (slice(max(sl[0].start - hh // 4, 0), min(sl[0].stop + hh // 3, h)), slice(max(sl[1].start - ww // 10, 0), min(sl[1].stop + ww // 10, w)))
+        dim = (rb[ex] > max(12, 0.3 * np.median(rb[sl][m]))) & (l[ex] > 0.45 * np.median(l[sl][m])) & ~sky_hard[ex]
+        inside = (cand[ex] | dim) & ~core[ex]
         il, k = ndi.label(inside)
         for j, isl in enumerate(ndi.find_objects(il), 1):
             blob = il[isl] == j
             if blob.sum() < 20 or isl[0].start == 0 or isl[1].start == 0 or isl[0].stop == inside.shape[0] or isl[1].stop == inside.shape[1]: continue
-            sub = (slice(sl[0].start + isl[0].start, sl[0].start + isl[0].stop), slice(sl[1].start + isl[1].start, sl[1].start + isl[1].stop))
+            sub = (slice(ex[0].start + isl[0].start, ex[0].start + isl[0].stop), slice(ex[1].start + isl[1].start, ex[1].start + isl[1].stop))
             core[sub] |= blob; windows[sub] |= blob
     return core, windows
 
@@ -406,8 +413,9 @@ def grade(f, name, an, seed=0, lit=False):
                 halo = np.zeros((h, w), bool)
                 for k in range(1, 13): halo[k:] |= heads[:-k]
                 halo &= near
-    if name == "midnight":
-        # blood would go black under the blue grade: it keeps its red, only darker
+    if name == "midnight" and an.get("blood", True):
+        # blood would go black under the blue grade: it keeps its red, only darker. Only on the bloodied
+        # plates: elsewhere the red is a car's paint, which should darken like everything else
         src = f if lit else off_plate
         red = (smooth(src[..., 0] / np.maximum(src[..., 1], 1), 1.5, 2.1) * smooth(src[..., 0], 40, 60) * (1 - panes))[..., None]
         red = red * (1 - smooth(src[..., 0], 150, 190))[..., None]       # tail-lights and indicators are brighter than blood: they go dark
@@ -566,13 +574,23 @@ def surfaces(f, an):
     asphalt = ndi.binary_opening(asphalt, iterations=3)
     # the grey bumper or sill of a car next to the road is as even as the road, but only a short strip
     # of it, between the body above and the shadow below: road in the near ground runs further down
-    road = asphalt | blood                     # blood on the road cuts it into strips too
+    # (it stands over the car's dark shadow, where a strip of road between a car and the kerb does not)
+    road = asphalt | ndi.binary_dilation(blood, iterations=4)      # blood on the road cuts it into strips too
     runs, k = ndi.label(road, structure=[[0, 1, 0], [0, 1, 0], [0, 1, 0]])
     if k:
-        tall = np.concatenate([[0], ndi.sum(road, runs, range(1, k + 1))])[runs]
-        near = np.arange(h)[:, None] - hz
-        asphalt &= ~((tall < np.minimum(0.08 * near, 40)) & (near > 60))
+        idx = range(1, k + 1); rows = np.arange(h)[:, None] * np.ones((1, w), int)
+        tall = np.concatenate([[0], ndi.sum(road, runs, idx)])[runs]
+        foot = np.concatenate([[0], ndi.maximum(rows, runs, idx)]).astype(int)        # last row of each run
+        cols = np.concatenate([[0], ndi.minimum(np.arange(w)[None, :] * np.ones((h, 1), int), runs, idx)]).astype(int)
+        under = l[np.minimum(foot + 3, h - 1), cols]; under[foot >= h - 4] = 255
+        near = rows - hz
+        asphalt &= ~((tall < np.minimum(0.15 * near, 40)) & (near > 60) & (under[runs] < 45))
         asphalt = ndi.binary_opening(asphalt, iterations=2)
+    # and a small patch on its own in the near ground is a car window or a shadow, not a stretch of road
+    lab, n = ndi.label(asphalt)
+    if n:
+        area = ndi.sum(asphalt, lab, range(1, n + 1)); top = np.array([sl[0].start for sl in ndi.find_objects(lab)])
+        asphalt &= ~np.isin(lab, 1 + np.nonzero((area < 2500) & (top > hz + 60))[0])
     holes = ndi.binary_fill_holes(asphalt) & ~asphalt & ~blood        # patches and drain covers; a car is bigger
     lab, n = ndi.label(holes)
     if n: asphalt |= np.isin(lab, 1 + np.nonzero(ndi.sum(holes, lab, range(1, n + 1)) < 1500)[0])
@@ -649,6 +667,18 @@ def surfaces(f, an):
     holes = ndi.binary_fill_holes(concrete) & ~concrete & level                                                  # a stain or drain in the paving
     lab, n = ndi.label(holes)
     if n: concrete |= np.isin(lab, 1 + np.nonzero(ndi.sum(holes, lab, range(1, n + 1)) < 1500)[0])
+    # the far sidewalk, seen square on, is ruled by its own edges like siding and the climb passes it by;
+    # but it is a long flat band of paving colour lying straight on the far side of the road
+    band = conc_c & ~grass & ~asphalt & ~concrete & ~lavender
+    band = ndi.binary_opening(band, iterations=1)
+    on_road = np.zeros((h, w), bool)
+    for k in range(1, 7): on_road[:-k] |= asphalt[k:]
+    lab, n = ndi.label(band)
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        m = lab[sl] == i; ww, hh = sl[1].stop - sl[1].start, sl[0].stop - sl[0].start
+        if ww < 40 or ww < 3 * hh: continue
+        cols = m.any(0); touch = (m & on_road[sl]).any(0)
+        if touch.sum() > 0.4 * cols.sum(): concrete[sl] |= m
     concrete &= ~blood
     ground = concrete | asphalt
     dark = (b - g > 6) & (l > 28) & (l < 74) & ~hard & ~ground
@@ -1010,6 +1040,7 @@ def main(argv):
     for p in plates(only):
         a = np.array(Image.open(p).convert("RGB")); f = a.astype(float)
         an = analyse(f); seed = sum(map(ord, p.stem)); hz = an["horizon"] / a.shape[0]
+        an["blood"] = p.parent.name == "streets_bloody"
         imgs = {name: u8(grade(f, name, an, seed)) for name in TOD}
         layer = light_layer(imgs["midnight"].astype(float), grade(f, "midnight", an, seed, lit=True), an["boxes"])
         info = {"size": [a.shape[1], a.shape[0]], "horizon": an["horizon"], "eye_line": round(HORIZON * a.shape[0]),
