@@ -701,7 +701,9 @@ def snow_cover(f, an, sidewalk=None):
     return {"dust": d, "settled": settled, "tone": tone, "wear": np.clip(np.maximum(wear * 0.75 + track * 0.5, pwear), 0, 1),
             "stain": ndi.binary_dilation(sf["blood"] & onground & (ndi.uniform_filter(sf["blood"].astype(float), 41) > 0.08), iterations=4) | sf["film"]}
 
-SIDEWALK = "plain"
+# The owner chose C or D: "crisp" (trodden) is the default; "shovelled" is the second mask per plate, for when the
+# house in view is lived in, since somebody clears their own path.
+SIDEWALK = "crisp"
 SIDEWALKS = {    # --sidewalk NAME: how snow lies on the paving (sidewalks, paths, driveways, kerbs)
     "plain":     "an even sheet at the top of the ramp, every slab joint drawn as a dark line",
     "lawn":      "the lawns' snow carried over: same tones and lumps, joints buried",
