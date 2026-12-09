@@ -58,6 +58,7 @@ class HouseClock(private val game: Game, private val visit: HouseVisit,
             ticks++
             if (dark && torch) { reload(); if (game.supplies.charge > 0 && --game.supplies.charge == 0) { reload(); if (game.supplies.charge == 0) said += "The light gives out. It is black in here." } }
             if (ticks == LIMIT + 1) said += "You have been in here too long."
+            if (ticks == LIMIT + LATE) said += game.roads.overstayed()
             if (over && rnd.nextFloat() < (RISK + RISK_STEP * (ticks - LIMIT - 1)).coerceAtMost(RISK_MOST)) trouble()
         }
     }
@@ -142,6 +143,8 @@ class HouseClock(private val game: Game, private val visit: HouseVisit,
 
     companion object {
         const val LIMIT = 18
+        /** Ticks past the limit at which the trip costs one more section of the day ([Roads.overstayed]). */
+        const val LATE = 12
         const val TIDY = 2
         const val BURY = 3
         const val RISK = 0.1f

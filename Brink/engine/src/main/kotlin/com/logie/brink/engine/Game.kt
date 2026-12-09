@@ -277,7 +277,7 @@ class Game(private val full: Boolean = false) {
     val house = House()
     /** The houses on the map: generated from a seed, kept until [newGame]. */
     var neighborhood: Neighborhood = Neighborhood.empty()
-        set(v) { field = v; v.bands.onDeed = { deed(it) } }
+        set(v) { field = v; v.bands.onDeed = { deed(it) }; v.bands.onDeal = { b, d -> factions.deal(b, d) } }
     /** The walk planned on the map, if any. */
     var trip: Trip? = null
         private set
@@ -333,6 +333,9 @@ class Game(private val full: Boolean = false) {
     val supplies = Supplies(!full)
     /** The cameras: the base's own going dark, the ones put up elsewhere, and what is seen on them. */
     val cams = Cameras(this)
+    /** Where things stand with the neighbourhood's organised groups, and the road of the trip under way. */
+    val factions = Factions()
+    val roads = Roads()
     /** How the one who leads has behaved, -100..100. */
     var morality = 0
         private set
@@ -352,9 +355,9 @@ class Game(private val full: Boolean = false) {
             Reactions.said(p, d, by, left == null || p === companion, said.deeds.size)?.let { notices.add(it) }
             notices.addAll(Reactions.crossed(p, was, p.approval))
         }
-        said.note(d, camp.day)
+        said.note(d, camp.day); factions.deed(d)
     }
-    init { neighborhood.bands.onDeed = { deed(it) } }
+    init { neighborhood.bands.onDeed = { deed(it) }; neighborhood.bands.onDeal = { b, d -> factions.deal(b, d) } }
     /** After a fight with the dead that drew blood: seldom, and far more seldom with a weapon in the hand, teeth got through. */
     fun bite(hurt: Boolean, rnd: kotlin.random.Random): Limb? {
         val p = player
@@ -489,7 +492,7 @@ class Game(private val full: Boolean = false) {
             else -> { for (p in party) p.health += 10; "A quiet day. Everybody is the better for it." }
         })
         // those with a reason to turn give a sign or act on it, and the households out there go about their business
-        out.addAll(Betrayal.night(this)); out.addAll(Households.day(this, rnd))
+        out.addAll(Betrayal.night(this)); out.addAll(Households.day(this, rnd)); out.addAll(factions.night(this))
         return out
     }
 
@@ -520,7 +523,7 @@ class Game(private val full: Boolean = false) {
     private fun restart() {
         party.clear(); party.addAll((if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
         strangers.clear(); if (!full) strangers.addAll(Growth.all.drop(1)); dropped = null
-        camp.reset(); supplies.reset(); cams.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
+        camp.reset(); supplies.reset(); cams.reset(); record.reset(); factions.reset(); roads.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
         inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
         if (!full) { stash.add(Supplies.tin); stash.add(Supplies.dried) }
         newGame()

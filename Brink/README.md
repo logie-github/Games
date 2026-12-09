@@ -834,6 +834,64 @@ what it thinks of the player and how things stand.
 - **The camp sheet** (`PromptView`): a sheet too tall for the screen puts four or more choices in two columns, and
   squeezes rows and lines if that is still not enough.
 
+## Factions and the road
+
+Engine: `Factions.kt` (`Game.factions`), `Routes.kt` (`Game.roads`), `Doorstep.kt`. Camp > Journal > Factions shows
+each standing, the word for it and what follows, and asks a friendly faction for help. None of the standing rules is a
+roll; the random meetings on the road come only with `Game.extremes` on.
+
+- **The four** (`Faction`): the Tally (the armed gang on the cameras, who send the scouts and raid; starts -25), the
+  Row (households that keep their own doors; 0), the Carriers (lone traders with packs; 5), the Wardens (a drilled
+  armed group that clears streets of the dead and of people; 0). Standing runs -100..100: hostile to -50, cold to
+  -15, neutral to 24, friendly from 25, allied from 60.
+- **What moves it**: only what somebody lived to tell. Deeds count with the Row (give or shelter +3, help +4, release
+  +1, rob -5, degrade or capture -6, threaten or abandon -1); a killing counts once the street takes alarm at it: each
+  night the Wardens lose 1 for every 3 points of fresh alarm and gain 1 for every 5 of the dead put down (2 at most). A
+  deal with a household is +1 with the Row and the Carriers (+2 generous); with a faction's own it is +2 with them
+  (+4). A fight won with a faction's own -10; a scout killed at the door -5; a toll paid +4; raiders paid off +8, let
+  in +3; talk at a checkpoint that works +1.
+- **Relations** (`Factions.REL`): any change spills over by a share. What pleases the Row costs half as much with the
+  Tally and pleases the Carriers by half and the Wardens by a quarter; what pleases the Wardens costs half with the
+  Tally and pleases the Row by a quarter; the Carriers' gains cost the Tally a quarter; the Tally's gains cost the Row and Wardens half and the Carriers a quarter.
+- **Raids** (`Factions.raid`, in place of `Bands.raid` at the door and while away): a household with a grudge comes as
+  before. Strangers come for the Tally, or for the Wardens once they are hostile (by turns, day about, when both are)
+  a weapon step better armed. Friendly, the Tally turn back at the corner and say so. While the Wardens stand guard
+  nobody gets in. A raid that was warned of finds the house ready: every raider's nerve is broken once more.
+- **Warning and help**: with the base looked over and the Row or the Carriers friendly, word comes in the night that a
+  raid is due. A friendly faction can be asked once in 4 days for 6 of their standing: the Tally call off whoever is
+  casing the house, the Row leave two things to eat, a Carrier leaves something good and a true word about the
+  streets, the Wardens put two at the gate for 3 nights.
+- **Ground** (`Factions.ground`): beyond 150 map pixels of the base the map is in quarters, dealt by the seed to the
+  Tally, the Row, the Wardens and nobody. The Carriers hold none.
+- **The way** (asked after the loadout; `Roads.begin`): direct, the road as planned, a meeting half the time (by the
+  road's luck). The back streets: half the dead, meetings 0.4 as often, and one more section of the day when wet,
+  foggy, snowy or after dark, 25% otherwise. Through somebody's ground (the house's own or the nearest held):
+  friendly, 0.4 of the dead, meetings 0.2 as often and nobody stops the party; otherwise a checkpoint and meetings 0.6
+  as often.
+- **A checkpoint**: pay 1 (hostile 2) of the food, ammunition and medicine in the bag, the least first; talk once
+  (35%, 4 points a point of spirit over 5, half a point a point of standing, 10% to 90%; not when hostile); turn back
+  (the trip is over and the section spent); or force it, a fight with 2 of theirs (3 when hostile). Won: -10 and alarm
+  +4; run from, the trip is over.
+- **Meetings** (40% a figure, 30% a stalled car, 30% a call for help). A figure is a carrier (45 in 100, a trade; gone
+  if the Carriers are hostile), a lookout for whoever raids (30, who reports the party: `Bands.watched` and 2 more known
+  of the base, unless they are friendly, when he gives a tip) or one of the dead. Waiting it out costs a section 40% of
+  the time; going round, a 25% fall for 5 health with a sprain one time in five, and a lookout sees 30% of the time. A
+  car searched is loud 30% of the time (a third of those the alarm, which draws the street as gunfire does) and brings 1
+  or 2 of the dead first; there is something under the coat 65% of the time, a better find in a quarter of those. A
+  call answered is bait 40% of the time when whoever raids is not friendly (a 10 health blow and two of theirs; won,
+  -10 and alarm +4); otherwise the dead to put down and a man who gives what he has (`Deed.HELP`, reputation +2).
+  Walking past is `Deed.ABANDON`. Shots in a fight with people on the road may be heard, and draw the street.
+- **Out front** (`Doorstep`; "Talk to them" with a scout, a tail, the wounded or refugees): who are you, who sent you,
+  what do you want. Scouts and tails sent by a faction lie; the wounded tell the truth; refugees answer by `Talk.motive`
+  and what they would ask for can be handed out from the stash. The party's presence (a blade 1, a gun 2, one each for
+  somebody along, Intimidate, a leader who reads people, standing with the sender no worse than neutral, two if
+  friendly) against their nerve (a scout 3, a tail 2, one more for the Wardens): a point short and they answer
+  straight, naming the faction (the next raid is then warned of); at it they can be told to go and report nothing.
+  One tail in four (by the day) is a Carrier, who tells the truth. Each question warms the wounded and honest
+  refugees 10, up to 30.
+- **Overstaying** (`HouseClock.LATE`): 12 ticks past the house's limit the trip costs one more section of the day.
+  That, the back streets' delay and a long wait are each told and spent on coming home (`Roads.settle`).
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

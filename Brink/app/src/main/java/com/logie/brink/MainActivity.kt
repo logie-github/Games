@@ -81,24 +81,79 @@ class MainActivity : Activity() {
         busy = pack; show(pack)
     }
 
+    /** Before the walk: which way to take, the road as planned, the back streets, or through somebody's ground. */
     private fun setOut(house: MapHouse) {
         val trip = game.trip?.takeIf { it.house === house } ?: return
-        game.depart(house); syncSky()
+        val layer = FrameLayout(this).apply { setBackgroundColor(0xFF07060D.toInt()) }
+        busy = layer; show(layer)
+        val ways = game.roads.ways(game, house)
+        ask(layer, "Which way", ways.map { game.roads.brief(game, it, house) }, ways.map { game.roads.name(game, it, house) } + "Back") { pick ->
+            val way = ways.getOrNull(pick)
+            if (way == null) startExpedition(house) else walkOut(house, trip, way, layer)
+        }
+    }
+
+    /** The walk to [house] by [way], shown in [layer]: every meeting with the dead is a battle, and what waits on the road is put as a choice. */
+    private fun walkOut(house: MapHouse, trip: com.logie.brink.engine.Trip, way: com.logie.brink.engine.Way, layer: FrameLayout) {
+        val rnd = kotlin.random.Random.Default
+        game.depart(house); game.roads.begin(game, way, trip, rnd); syncSky()
         val models = ZombieSprites(assets).models
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
-        val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
-            game.camp.hour.clock, inside = 0, crowd = game.cams.over(house).crowd, special = game.cams.over(house).special)   // the ones inside are met room by room
+        val about = models.filter { it.id in roster.active(epoch) }
+        val journey = Journey.plan(trip, rnd, about,
+            game.camp.hour.clock, inside = 0, crowd = game.cams.over(house).crowd * game.roads.crowd(game), special = game.cams.over(house).special)   // the ones inside are met room by room
         lateinit var walk: ExpeditionView
+        fun battle(enemies: List<com.logie.brink.engine.Enemy>, spoils: List<ItemType>?, done: (BattleState) -> Unit) {
+            val fight = BattleView(this, game, game.fight(enemies, spoils = spoils, where = com.logie.brink.engine.Spot.ROAD)) { result -> busy = layer; show(layer); done(result) }
+            busy = fight; show(fight)
+        }
         walk = ExpeditionView(this, game, journey,
-            onFight = { enemies, done ->
-                val fight = BattleView(this, game, game.fight(enemies, where = com.logie.brink.engine.Spot.ROAD)) { result -> busy = walk; show(walk); done(result) }
-                busy = fight; show(fight)
-            },
+            onFight = { enemies, done -> battle(enemies, null, done) },
             onArrive = { val road = com.logie.brink.engine.Road.event(kotlin.random.Random.Default, game)
                 curtain("HOUSE ${house.number}", game.neighborhood.quest(house)?.takeIf { !game.neighborhood.questDone(house) }?.label ?: "") { enter(house, road) } },
             onFinish = { busy = null; show(baseLayer); syncHero(); report() })
-        busy = walk; show(walk)
+        /** Something on the road: what is seen of it, what can be done, and what came of the choice. */
+        fun meet(stop: com.logie.brink.engine.Stop) {
+            val r = game.roads; val title = stop.meeting.title; val picks = r.choices(game, stop)
+            ask(layer, title, r.lines(game, stop), picks.map { r.label(game, stop, it) }) { i ->
+                val o = r.choose(game, stop, picks[i.coerceIn(0, picks.size - 1)], rnd, npcIds)
+                fun after(more: List<String>) {
+                    val said = more + game.notices; game.notices.clear()
+                    if (said.isEmpty()) { busy = layer; walk.goOn() } else ask(layer, title, said, listOf("OK")) { busy = layer; walk.goOn() }
+                }
+                fun next() {
+                    val foes = o.foes; val pack = o.trade
+                    if (o.again) meet(stop)
+                    else if (o.back) walk.turnBack()
+                    else if (foes != null || o.dead > 0) {
+                        val enemies = foes?.enemies() ?: List(o.dead) { about[rnd.nextInt(about.size)].let { m -> Zombies.enemy(Zombies.kindOf(m), m.id) } }
+                        val had = shotsLeft()
+                        battle(enemies, foes?.loot?.toList()) { result ->
+                            // shots carry: somebody near may have heard
+                            if (foes != null && shotsLeft() < had) { game.neighborhood.bands.heard(rnd); game.loud() }
+                            when (result) {
+                                BattleState.LOST -> walk.fall()
+                                BattleState.WON -> after(o.won?.invoke() ?: emptyList())
+                                else -> if (o.flee) tell(layer, title, "You get clear of them, back the way you came.") { walk.turnBack() }
+                                    else after(listOf("You get clear, and go on by another street."))
+                            }
+                        }
+                    }
+                    else if (pack != null) {
+                        val table = TradeView(this, game, pack, "${pack.speaker.name}, a carrier") { busy = layer; show(layer); walk.goOn() }
+                        busy = table; show(table)
+                    }
+                    else after(emptyList())
+                }
+                if (o.lines.isEmpty()) next() else ask(layer, title, o.lines, listOf("OK")) { next() }
+            }
+        }
+        walk.stops = { game.roads.due(it) != null }
+        walk.onStop = { at -> val stop = game.roads.due(at); if (stop != null) meet(stop) else walk.goOn() }
+        walk.onTurnBack = { home(layer) }
+        layer.addView(walk, FrameLayout.LayoutParams(MATCH, MATCH))
+        busy = layer
     }
 
     /** The rooms of other houses, loaded the first time one is entered. */
@@ -432,6 +487,7 @@ class MainActivity : Activity() {
     private fun comeIn(hide: Boolean) {
         // raiders may have come while the party was out: it is told with the rest on the way in
         com.logie.brink.engine.Raids.away(game, kotlin.random.Random.Default, npcIds)?.let { game.notices.addAll(it.lines) }
+        game.notices.addAll(game.roads.settle(game))              // the back streets, a long wait and overstaying in the house each cost a section more
         game.arrive(hide)                                         // the trip was a section of the day, or two in rain or deep snow; one more for the long way
         curtain(game.camp.hour.label.uppercase(), "Day ${game.camp.day}") {
             busy = null; show(baseLayer); syncHero(); syncTime()
@@ -478,23 +534,45 @@ class MainActivity : Activity() {
             }
             busy = view; show(view)
         }
+        /** Questions put from the step before anything is done: who they are, who sent them, what they want. A sharp listener is shown when an answer was not straight. */
+        fun questions(band: Band?, lines: List<String>, extra: List<Pair<String, () -> Unit>>, back: () -> Unit) {
+            val asks = com.logie.brink.engine.Ask.values().toList()
+            ask(baseLayer, "Out front", lines, asks.map { it.label } + extra.map { it.first } + "Enough talk") { i ->
+                val more = extra.getOrNull(i - asks.size)
+                if (i in asks.indices) { val t = com.logie.brink.engine.Doorstep.answer(game, who, asks[i], band)
+                    questions(band, listOfNotNull("\u201C${t.text}\u201D", t.motive?.takeIf { com.logie.brink.engine.Talk.reads(game.player) }?.tell), extra, back) }
+                else if (more != null) more.second() else back()
+            }
+        }
         if (who == Game.Lurk.WOUNDED) {
             val band = bands.wanderers(rnd, npcIds, 1)
-            ask(baseLayer, "Out front", listOf("A stranger, face down, breathing. A bag under one arm. Nobody else on the street that you can see."), listOf("Carry them in (1 healing item)", "Take the bag", "Leave them")) { i ->
+            fun step() { ask(baseLayer, "Out front", listOf("A stranger, face down, breathing. A bag under one arm. Nobody else on the street that you can see."), listOf("Carry them in (1 healing item)", "Take the bag", "Leave them", "Talk to them")) { i ->
                 when (i) {
+                    3 -> questions(band, listOf("One eye opens. They are listening."), emptyList()) { step() }
                     0 -> { val at = game.stash.indexOfFirst { it.kind == com.logie.brink.engine.ItemKind.HEAL }
                         if (at < 0) tell(baseLayer, "Out front", "There is nothing in the stash to treat them with.") { busy = null }
                         else { game.stash.removeAt(at); game.deed(com.logie.brink.engine.Deed.HELP); bands.settle(band); done("They come round on the kitchen floor two hours later and do not ask where they are. One more at the base, and one more mouth. " + gained(band.loot.toList().also { band.loot.clear() })) } }
                     1 -> { val took = bands.fleece(band); bands.heard(rnd); done("They do not wake while you take it. If anybody was watching from a window, they saw. " + gained(took)) }
                     else -> { game.deed(com.logie.brink.engine.Deed.ABANDON); done("You go back in. When you look again the pavement is empty.") }
                 }
-            }
-            return
+            } }
+            step(); return
         }
         if (who == Game.Lurk.REFUGEES) {
             val band = bands.wanderers(rnd, npcIds, 2 + rnd.nextInt(2))
-            ask(baseLayer, "Out front", listOf("${band.members.size} of them, with bags. They stop when you raise a hand, and the one in front keeps the others behind.", "They know now that somebody lives here."), listOf("Offer them a place", "Trade (1 healing item for a part)", "Let them in, then turn on them", "Send them on")) { i ->
+            fun step() { ask(baseLayer, "Out front", listOf("${band.members.size} of them, with bags. They stop when you raise a hand, and the one in front keeps the others behind.", "They know now that somebody lives here."), listOf("Offer them a place", "Trade (1 healing item for a part)", "Let them in, then turn on them", "Send them on", "Talk to them")) { i ->
                 when (i) {
+                    4 -> {
+                        // what they ask for can be handed out from the stash, and they go on
+                        val r = com.logie.brink.engine.Doorstep.want(game, band)
+                        val handOut: () -> Unit = {
+                            val gave = if (r == null) null else com.logie.brink.engine.Requests.give(r, bands, null, game.stash)
+                            if (gave == null) tell(baseLayer, "Out front", "There is nothing of the kind in the stash.") { step() }
+                            else { bands.noise(1f); done("You hand out the ${gave.name}. They take it, and go on up the street. They will say where they got it.") }
+                        }
+                        val extra: List<Pair<String, () -> Unit>> = if (r == null) emptyList() else listOf("Give them ${r.ask} from the stash" to handOut)
+                        questions(band, listOf("The one in front waits for you to speak."), extra) { step() }
+                    }
                     0 -> { bands.settle(band); done("They come in without believing it. ${band.members.size} more at the base, and ${band.members.size} more mouths. " + gained(band.loot.toList().also { band.loot.clear() })) }
                     1 -> { val at = game.stash.indexOfFirst { it.kind == com.logie.brink.engine.ItemKind.HEAL }; val part = com.logie.brink.engine.ItemCatalog.all.filter { it.kind == com.logie.brink.engine.ItemKind.PART }.random(rnd)
                         if (at < 0) { bands.noise(3f); done("You have nothing they want. They go on, and they will remember the house.") }
@@ -508,25 +586,38 @@ class MainActivity : Activity() {
                     }
                     else -> { bands.noise(3f); done("They go on up the street. They know somebody lives here now.") }
                 }
-            }
-            return
+            } }
+            step(); return
         }
-        ask(baseLayer, "Out front", listOf(if (who == Game.Lurk.SCOUT) "He does not run. He looks past you at the door, and at the windows, and then at you." else "They stop when they see you come out, half turned to go, and wait to see what you will do."),
-            listOf("Warn them off", "Attack", "Go back in")) { i ->
+        fun kerb() { ask(baseLayer, "Out front", listOf(if (who == Game.Lurk.SCOUT) "He does not run. He looks past you at the door, and at the windows, and then at you." else "They stop when they see you come out, half turned to go, and wait to see what you will do."),
+            listOf("Warn them off", "Attack", "Go back in", "Talk to them")) { i ->
             when (i) {
+                3 -> {
+                    // talked down, they go and report nothing: it takes looking more dangerous than they are paid to face
+                    val send: () -> Unit = {
+                        if (com.logie.brink.engine.Doorstep.talkDown(game, who)) { syncTime()
+                            tell(baseLayer, "Out front", if (who == Game.Lurk.SCOUT) "He looks at what you are holding, and at who is behind you, and decides the house is not worth what he is paid. He will report nothing." else "They nod, once, and go back the way they came. Nobody will hear from them which door it was.") { busy = null } }
+                        else tell(baseLayer, "Out front", "They hear it, and do not move. It will take more than words from where you are standing.") { kerb() }
+                    }
+                    questions(null, listOf(if (who == Game.Lurk.SCOUT) "He waits, with his hands where you can see them." else "They wait, half turned to go."), listOf("Tell them to go, and to say nothing" to send)) { kerb() }
+                }
                 0 -> { val ok = game.warn(rnd); syncTime()
                     tell(baseLayer, "Out front", if (ok) "They go, and do not look back. You do not think you will see them again." else "They hear you out, and go. You do not think that is the end of it.") { busy = null } }
                 1 -> { val band = game.neighborhood.bands.loner(rnd, npcIds); val had = shotsLeft()
                     val view = BattleView(this, game, game.fight(band.enemies(), spoils = band.loot, where = com.logie.brink.engine.Spot.STREET)) { result ->
                         busy = null; show(baseLayer)
                         if (shotsLeft() < had) game.supplies.gunfire(game)
-                        if (result == BattleState.WON) { game.dealt(); game.cams.fell(1); game.neighborhood.bands.heard(rnd); syncTime(); tell(baseLayer, "Out front", "Whatever they came to learn, nobody will hear it from them. The body is on your own street.") { busy = null } }
+                        if (result == BattleState.WON) { game.dealt(); game.cams.fell(1); game.neighborhood.bands.heard(rnd); syncTime()
+                            // whoever sent them knows which house they were sent to
+                            com.logie.brink.engine.Doorstep.sender(game, who)?.let { game.factions.fought(it, com.logie.brink.engine.Doorstep.SCOUT_LOST) }
+                            tell(baseLayer, "Out front", "Whatever they came to learn, nobody will hear it from them. The body is on your own street.") { busy = null } }
                         else if (result == BattleState.LOST) fallen() else syncTime()
                     }
                     busy = view; show(view) }
                 else -> busy = null
             }
-        }
+        } }
+        kerb()
     }
     private fun worked(title: String, line0: String) {
         // night work with the lights out: about one time in three somebody is hurt at it
@@ -537,7 +628,7 @@ class MainActivity : Activity() {
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
         game.notices.addAll(game.newDay(rnd)); syncHero(); syncTime()
         game.recruit(com.logie.brink.engine.Where.DOOR, rnd)?.let { r -> stranger(baseLayer, r) { busy = null }; return }
-        val raiders = bands.raid(rnd, game.raidEase, npcIds)
+        val raiders = game.factions.raid(game, rnd, game.raidEase, npcIds)       // who comes, if anybody, follows from the standings
         if (raiders != null) {
             Tutorial.show(this, com.logie.brink.engine.Topic.RAID)
             report()
@@ -728,7 +819,17 @@ class MainActivity : Activity() {
             "Feats ${r.feats.size}/${all.size}: " + (if (r.feats.isEmpty()) "none yet" else r.feats.joinToString(", ") { it.label }) + ".",
             "Next: " + (all.filter { it !in r.feats }.take(3).joinToString("; ") { "${it.label} (${it.what})" }.ifEmpty { "nothing left" }) + ".",
             com.logie.brink.engine.Curios.sets.joinToString("  ") { s -> "${s.name} ${s.items.count { it.id in r.curios }}/${s.items.size}" } + ". A full set leaves something in the stash."),
-            listOf("Back")) { campMenu() }
+            listOf("Factions", "Back")) { i -> if (i == 0) factions() else campMenu() }
+    }
+    /** Camp > Journal > Factions: where each stands and what follows from it, and help asked of the ones that are friends. */
+    private fun factions() {
+        val f = game.factions; val day = game.camp.day; val all = com.logie.brink.engine.Faction.values().toList()
+        val can = all.filter { f.canAsk(it, day) }
+        ask(baseLayer, "Factions", all.map { f.line(it, day) } + "Standing moves with what somebody lived to tell: deeds, deals, tolls and tribute paid, fights with their own. What pleases one may anger another.",
+            can.map { "Ask ${it.named}: ${f.offer(it).replaceFirstChar { c -> c.lowercase() }}" } + listOf("Back")) { i ->
+            val who = can.getOrNull(i)
+            if (who == null) journal() else tell(baseLayer, who.label, f.ask(game, who, kotlin.random.Random.Default) ?: "They will not hear it.") { factions() }
+        }
     }
     private fun jobsMenu() {
         val camp = game.camp; val b = game.neighborhood.bands; val people = (b.residents + b.captives).take(5)
