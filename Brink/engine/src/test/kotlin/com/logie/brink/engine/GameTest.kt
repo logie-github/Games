@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class GameTest {
     @Test fun healingItemsAreConsumedOnlyWhenHurt() {
-        val g = Game(); val slot = g.inventory.slots.indexOf(Items.herb)
+        val g = Game(true); val slot = g.inventory.slots.indexOf(Items.herb)
         g.use(slot); assertSame(Items.herb, g.inventory.slots[slot])      // full health: kept
         g.player.health = 40; assertEquals(Condition.CAUTION, g.player.condition)
         g.use(slot); assertEquals(80, g.player.health); assertNull(g.inventory.slots[slot])
@@ -17,7 +17,7 @@ class GameTest {
     }
 
     @Test fun combiningFollowsRecipesInEitherOrder() {
-        val g = Game(); val inv = g.inventory
+        val g = Game(true); val inv = g.inventory
         val f = inv.slots.indexOf(Items.flashlight)
         assertNull(inv.combine(f, inv.slots.indexOf(Items.knife)))
         val made = inv.combine(inv.slots.indexOf(Items.herb), inv.slots.indexOf(Items.antiseptic))
@@ -26,7 +26,7 @@ class GameTest {
     }
 
     @Test fun equipTogglesAndFollowsTheItem() {
-        val inv = Game().inventory; val k = inv.slots.indexOf(Items.knife)
+        val inv = Game(true).inventory; val k = inv.slots.indexOf(Items.knife)
         assertTrue(inv.toggleEquip(k)); assertSame(Items.knife, inv.equipped)
         assertTrue(!inv.toggleEquip(inv.slots.indexOf(Items.houseKey))); assertSame(Items.knife, inv.equipped)
         inv.remove(k); assertNull(inv.equipped)
@@ -43,11 +43,11 @@ class ItemCatalogTest {
     }
 
     @Test fun aFallOnTheRoadEndsTheTripAndLeavesYouHurt() {
-        val g = Game()
+        val g = Game(true)
         val house = MapHouse(2, 100f, 100f, 60f, 60f, Vec2(0f, 1f), false)
         g.neighborhood = Neighborhood(listOf(MapHouse(1, 10f, 10f, 60f, 60f, Vec2(0f, 1f), true), house), null, 1L)
         g.player.health = 90
-        g.collapse()
+        g.permadeath = false; g.collapse()
         assertEquals(Game.COLLAPSE_HEALTH, g.player.health)
         assertTrue(g.trip == null)
     }

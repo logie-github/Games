@@ -55,11 +55,10 @@ class MainActivity : Activity() {
         val titleFeed = FeedView(this, background = true) { }.apply { cover = true; selectRandom(); bloodTint = true }
         val start = FrameLayout(this)
         start.addView(titleFeed, FrameLayout.LayoutParams(MATCH, MATCH))
-        game.permadeath = prefs.getBoolean("permadeath", false)
         base.onOpenCamp = { campMenu() }
         base.clock = { "${game.camp.hour.label.uppercase()}, DAY ${game.camp.day}" }
         syncTime()
-        start.addView(StartView(this, game.permadeath, { on -> game.permadeath = on; prefs.edit().putBoolean("permadeath", on).apply() }) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        start.addView(StartView(this, true) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
         show(start)
         Updater.check(this)
     }
@@ -122,7 +121,9 @@ class MainActivity : Activity() {
             }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setBodies(visit.bodies); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (road != null) ask(layer, "On the way", listOf(road), listOf("OK")) { busy = layer }
+        val back = game.reclaim(house)
+        val onTheWay = listOfNotNull(road, if (back.isEmpty()) null else "What was dropped here is where it fell: " + back.joinToString(", ") { it.name } + ".")
+        if (onTheWay.isNotEmpty()) ask(layer, "On the way", onTheWay, listOf("OK")) { busy = layer }
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             // everything in the room joins in: one meeting, however many there are (the fight has room for four)
@@ -171,6 +172,8 @@ class MainActivity : Activity() {
                             BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                             BattleState.WON -> {
                                 spoils.forEach { band.loot.remove(it) }
+                                // shots carry: somebody near may have heard, and that is a witness
+                                if ((game.inventory.equipped?.let { com.logie.brink.engine.Items.shots(it) } ?: 0) > 0) bands.heard(rnd)
                                 if (!captured) { val spots = houseRooms.peopleSpots()
                                     targets.filter { it.adult }.forEachIndexed { i, t -> spots.getOrNull(band.members.indexOf(t).takeIf { it >= 0 } ?: i)?.let { p -> visit.fell(t.modelId, true, t.lookSeed, p.x, p.y, game.camp.day) } }
                                     houseRooms.setBodies(visit.bodies) }
@@ -320,7 +323,7 @@ class MainActivity : Activity() {
         busy = null; show(baseLayer)
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
         game.notices.addAll(game.newDay(rnd)); syncHero(); syncTime()
-        val raiders = bands.raid(rnd, game.raidEase)
+        val raiders = bands.raid(rnd, game.raidEase, npcIds)
         if (raiders != null) {
             report()
             ask(baseLayer, "At the door", listOf("Somebody is forcing the door. It is people you let go, back with ${raiders.armed}."), listOf("Defend the base")) {
@@ -377,7 +380,7 @@ class MainActivity : Activity() {
         ask(baseLayer, "Camp: ${camp.hour.label.lowercase()}, day ${camp.day}", listOf(
             if (left > 0) "$left of the day's sections left. Building, cooking, repairs, the bench, treating wounds, a nap and a trip out each take one." else "Midnight: only sleep is left.",
             "Parts in the stash: ${camp.parts(game.stash)}. Food in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day)." + if (camp.cooked) " A meal is cooked for tonight." else "",
-            "Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "") + if (game.permadeath) " Permadeath is on." else ""),
+            "Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "")),
             listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "Close")) { pick ->
             when (pick) {
                 0 -> ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),

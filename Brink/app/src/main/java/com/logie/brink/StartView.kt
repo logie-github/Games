@@ -50,8 +50,7 @@ class StartView(context: Context, private var permadeath: Boolean = false, priva
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN && !started) {
-            if (deathRect.contains(e.x, e.y)) { permadeath = !permadeath; onPermadeath(permadeath); invalidate() }
-            else { started = true; bite(); onStart() }
+            started = true; bite(); onStart()
         }
         return true
     }
@@ -91,7 +90,7 @@ class StartView(context: Context, private var permadeath: Boolean = false, priva
         deathRect.set(w - u * 13f, h - u * 3.2f, w - u * 0.9f, h - u * 0.9f)
         fill.color = 0xB0000000.toInt(); c.drawRect(deathRect, fill); fill.color = BLOOD
         text.textSize = u * 0.8f; text.letterSpacing = 0.05f; text.alpha = 255; text.color = if (permadeath) 0xFFE05050.toInt() else 0xFFB0A8A0.toInt()
-        c.drawText(if (permadeath) "PERMADEATH: ON" else "PERMADEATH: OFF", deathRect.centerX(), deathRect.centerY() + u * 0.3f, text)
+        c.drawText("THE DEAD STAY DEAD", deathRect.centerX(), deathRect.centerY() + u * 0.3f, text)
         rating?.let {
             val rh = u * 4.6f; val rw = rh * it.width / it.height
             dst.set(u * 0.9f, h - u * 0.9f - rh, u * 0.9f + rw, h - u * 0.9f)

@@ -89,7 +89,7 @@ class LevelTest {
     }
 
     @Test fun thePartyTheStashAndTheSteadyHand() {
-        val g = Game(); assertEquals(6, g.party.size); assertSame(g.party[0], g.player); assertEquals("LEON", g.player.name)
+        val g = Game(true); assertEquals(6, g.party.size); assertSame(g.party[0], g.player); assertEquals("LEON", g.player.name)
         g.lead(g.party[4]); assertEquals("ben", g.player.growth.id); g.lead(Player("x")); assertEquals("BEN", g.player.name)
         g.party[0].health = 10; assertEquals(g.player.maxHealth, g.player.health)                 // each their own health
         val n = g.stash.size; val k = g.inventory.slots.indexOf(Items.knife)
@@ -140,7 +140,7 @@ class LevelTest {
     }
 
     @Test fun theDaysTheCampAndTheDead() {
-        val g = Game(); val bands = g.neighborhood.bands
+        val g = Game(true); val bands = g.neighborhood.bands
         g.party[2].health = 10; g.stash.clear(); g.stash.add(Items.herb)
         assertTrue(g.newDay(never).isEmpty()); assertEquals(2, g.camp.day); assertEquals(30, g.party[2].health); assertTrue(g.stash.isEmpty())   // six eat one thing
         assertTrue(g.newDay(never).any { it.contains("not enough") }); assertEquals(40, g.party[2].health); assertTrue(g.camp.hungry); assertEquals(2f, g.revoltHeat)
@@ -159,7 +159,7 @@ class LevelTest {
         assertEquals(Job.SCAVENGER, g.camp.cycle(b)); g.stash.clear(); g.stash.add(Items.herb); g.stash.add(Items.herb)
         assertTrue(g.newDay(always).any { it.startsWith("The scavengers") })
         val c = bands.family(2) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
-        bands.capture(c); assertEquals(47, bands.reputation)
+        bands.capture(c); assertEquals(55, bands.reputation)   // nobody left free to tell of it
         val p = Player("t"); assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, p, c.adults, 10) > Nerve.zone(Nerve.Act.EXPLOIT, p, c.adults, 50))
         // the dead stay dead when that is asked for, and somebody from the base steps up
         g.permadeath = true; g.lead(g.party[0], g.party[1]); val leon = g.party[0]; val jill = g.party[1]
@@ -174,7 +174,7 @@ class GoalsTest {
     private val dots = HouseVisit.parseDots(java.io.File("../app/src/main/assets/house_rooms/dots.json").readText())
 
     @org.junit.jupiter.api.Test fun theDayHasFourSectionsAndEndsInSleep() {
-        val g = Game(); val eq = { a: Any?, b: Any? -> org.junit.jupiter.api.Assertions.assertEquals(a, b) }
+        val g = Game(true); val eq = { a: Any?, b: Any? -> org.junit.jupiter.api.Assertions.assertEquals(a, b) }
         eq(Hour.MORNING, g.camp.hour); org.junit.jupiter.api.Assertions.assertTrue(g.nap()); eq(Hour.AFTERNOON, g.camp.hour)
         g.stash.add(Items.herb); g.stash.add(Items.herb); org.junit.jupiter.api.Assertions.assertTrue(g.cook()); eq(Hour.NIGHT, g.camp.hour)
         org.junit.jupiter.api.Assertions.assertFalse(g.cook())                       // one meal a day
@@ -203,7 +203,7 @@ class GoalsTest {
     }
 
     @org.junit.jupiter.api.Test fun objectivesLocksNoiseAndTheJournal() {
-        val g = Game(); val n = hood(); g.neighborhood = n
+        val g = Game(true); val n = hood(); g.neighborhood = n
         val with = n.houses.filter { n.quest(it) != null }
         org.junit.jupiter.api.Assertions.assertTrue(with.size in 1 until n.houses.size, "some houses have something to do")
         // a keepsake is in one of the things of the house, and finding it pays
@@ -232,7 +232,7 @@ class GoalsTest {
         org.junit.jupiter.api.Assertions.assertTrue(came); org.junit.jupiter.api.Assertions.assertEquals(before + 1, v.zombies.size)
         v.hush(1000f); org.junit.jupiter.api.Assertions.assertEquals(0f, v.noise)
         // curios: every one can be found, and a full set leaves its reward in the stash
-        val g2 = Game(); val stash = g2.stash.size; var k = 0L
+        val g2 = Game(true); val stash = g2.stash.size; var k = 0L
         while (g2.record.curios.size < Curios.all.size && k < 10_000) Curios.find(kotlin.random.Random(k++), g2, 1f)
         org.junit.jupiter.api.Assertions.assertEquals(Curios.all.size, g2.record.curios.size); org.junit.jupiter.api.Assertions.assertEquals(stash + Curios.sets.size, g2.stash.size)
         g2.feats(); org.junit.jupiter.api.Assertions.assertTrue(Feat.COLLECTOR in g2.record.feats)

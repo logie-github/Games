@@ -25,7 +25,7 @@ import kotlin.math.min
  * room the player came from, CAMERAS in the bottom-right and STATUS in the top-right. Things in the room that
  * can be used carry a round dot button; tapping one opens its panel.
  */
-class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit,
+class BaseView(context: Context, private val game: Game, private val onOpenCameras: () -> Unit, private val onOpenMenu: () -> Unit,
                private val onRoomChanged: (roomId: String) -> Unit = {}) : View(context) {
     private val walk = game.walk
     private val updates = UpdateOverlay(this, context)
@@ -238,6 +238,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
         canvas.drawText(walk.room.name.uppercase(), u * 1f, u * 3.5f, text); text.typeface = Ui.type
         text.clearShadowLayer()
+        drawReadout(canvas)
 
         stroke.strokeWidth = u * 0.05f
         // The two edges: a chevron on each that leads somewhere, and where to, breathing a little so it reads as a way on.
@@ -324,6 +325,40 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         val black = fadeLevel()
         if (black > 0f) { fill.color = Color.argb((black * 255).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill) }
         if (fading) postInvalidateOnAnimation()
+    }
+
+    /** What the household has, in a row under the room's name: an icon and a count each for food and medicine, rounds,
+     *  parts and people, and a bowl that is full or empty for whether everybody ate. */
+    private fun drawReadout(c: Canvas) {
+        val all = game.stash + game.inventory.slots.filterNotNull()
+        val b = game.neighborhood.bands
+        val chips = listOf(
+            0 to all.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }.toString(),
+            1 to all.count { it.kind == com.logie.brink.engine.ItemKind.AMMO }.toString(),
+            2 to all.count { it.kind == com.logie.brink.engine.ItemKind.PART }.toString(),
+            3 to (game.party.size + (b.residents + b.captives).sumOf { it.members.size }).toString(),
+            4 to if (game.camp.hungry) "HUNGRY" else "FED")
+        var x = u * 1f; val y = u * 4.3f; val h = u * 1.3f
+        text.textSize = u * 0.7f; text.typeface = Ui.typeBold; text.textAlign = Paint.Align.LEFT
+        for ((icon, label) in chips) {
+            val w = h + text.measureText(label) + u * 0.75f
+            val r = RectF(x, y, x + w, y + h)
+            fill.color = 0xC0141B22.toInt(); c.drawRoundRect(r, h / 2f, h / 2f, fill)
+            val cx = x + h * 0.55f; val cy = y + h / 2f; val s = h * 0.26f
+            val hot = icon == 4 && game.camp.hungry
+            fill.color = if (hot) Ui.DANGER else Ui.GOLD; stroke.color = fill.color; stroke.strokeWidth = u * 0.09f
+            when (icon) {
+                0 -> { c.drawCircle(cx - s * 0.15f, cy + s * 0.1f, s * 0.9f, fill); c.drawLine(cx + s * 0.2f, cy - s * 0.7f, cx + s * 0.8f, cy - s * 1.2f, stroke) }                 // something to eat
+                1 -> { c.drawRoundRect(cx - s * 0.45f, cy - s * 1.1f, cx + s * 0.45f, cy + s * 1.1f, s * 0.45f, s * 0.45f, fill) }                                              // a round
+                2 -> { c.drawCircle(cx, cy, s * 0.8f, stroke); for (k in 0 until 6) { val a = k * 1.0472f; c.drawLine(cx + kotlin.math.cos(a) * s * 0.8f, cy + kotlin.math.sin(a) * s * 0.8f, cx + kotlin.math.cos(a) * s * 1.25f, cy + kotlin.math.sin(a) * s * 1.25f, stroke) } }   // a cog
+                3 -> { c.drawCircle(cx, cy - s * 0.55f, s * 0.5f, fill); c.drawRoundRect(cx - s * 0.9f, cy + s * 0.1f, cx + s * 0.9f, cy + s * 1.2f, s * 0.5f, s * 0.5f, fill) }  // somebody
+                else -> { c.drawArc(cx - s, cy - s * 1.1f, cx + s, cy + s * 0.9f, 0f, 180f, true, if (hot) stroke else fill) }                                                  // a bowl
+            }
+            text.color = if (hot) Ui.DANGER else Ui.FG
+            c.drawText(label, x + h * 1.05f, cy + u * 0.26f, text)
+            x += w + u * 0.35f
+        }
+        text.typeface = Ui.type
     }
 
     /** A translucent button, so the room shows through. */

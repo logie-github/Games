@@ -67,9 +67,30 @@ class SurvivorsTest {
         assertNull(Bands().give(band(Bands(), 2), Inventory()))
     }
 
+    @Test fun whatIsKnownOfTheBaseBringsPeopleToIt() {
+        val bands = Bands(); val ids = listOf("m1", "m2")
+        // unknown, strangers hardly ever come; known to several households, they come often
+        assertEquals(0, bands.exposure)
+        val quiet = (0 until 1000).count { Bands().raid(Random(it), 1f, ids) != null }
+        assertTrue(quiet in 5..45, "quiet $quiet")
+        val kind = List(4) { band(bands, it + 1).also { b -> bands.share(b, Random(it), Inventory().apply { add(Items.herb) }) } }
+        assertTrue(bands.exposure >= 4 * Survivors.KNOWS && bands.wealth > 0)
+        val known = (0 until 1000).count { val b = bands.raid(Random(it), 1f, ids); if (b != null) bands.roaming.remove(b); b != null }
+        assertTrue(known > quiet * 2, "known $known")
+        // a household wiped out tells nobody: what they knew goes with them, and nothing is thought the worse of the player
+        val before = bands.exposure; val rep = bands.reputation
+        bands.felled(kind[0], kind[0].adults)
+        assertTrue(bands.exposure < before); assertEquals(rep, bands.reputation)
+        // one left alive is a witness
+        val two = band(bands, 9); bands.felled(two, listOf(two.adults[0])); assertTrue(bands.reputation < rep && bands.alarm > 0)
+        // a solo start, and the rest to be met
+        val g = Game(); assertEquals(1, g.party.size); assertEquals(5, g.strangers.size); assertTrue(g.permadeath)
+        assertNotNull(g.join(g.strangers[0])); assertEquals(2, g.party.size)
+    }
+
     @Test fun hostileBandsRaidAndPlunder() {
         val bands = Bands(); val b = band(bands, 1)
-        bands.release(b, Random(1), Inventory()); b.mood = Mood.HOSTILE
+        bands.release(b, Random(1), Inventory()); b.mood = Mood.HOSTILE; b.knows = 1
         val raids = (0 until 1000).count { bands.raid(Random(it)) === b }
         assertTrue(raids in 180..320, "raids $raids")
         val bag = Inventory().apply { add(Items.knife); add(Items.houseKey); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); toggleEquip(0) }

@@ -474,8 +474,33 @@ tube.
 less, Share always comes the player's way, and new families start friendly; low, the reverse, and the timing bar's zone
 is wider.
 
-PERMADEATH on the title screen (kept between runs): when on, whoever falls is dead. An adult from a recruited household
+Whoever falls is dead (permadeath is always on). An adult from a recruited household
 takes the place under their own name, with the fallen one's growth and sprite; with nobody left the game starts again.
+
+## Secrecy, witnesses and starting alone
+
+A run starts with Leon alone. The other five wait in `Game.strangers` and come in through `Game.join(who)`; the
+events that bring them are not written yet, so for now nobody can be recruited from that list. `Game(true)` gives the
+full party (tests use it). Whoever falls is dead: the title-screen toggle is gone. What the dead were carrying stays
+in the house where they fell (`Game.dropped`) and comes back on the next visit (`Game.reclaim`).
+
+Three hidden numbers on `Bands` replace the single visible reputation as the cause of raids:
+
+- **Exposure** (`exposure`): `leak` plus 6 for each point of `Band.knows` (0..3) across households still at large.
+  Talking, giving, sharing, releasing a captive and being visited teach a household where the base is.
+- **Wealth** (`wealth`): what others think the base holds; it goes up when gifts are handed out and sets the size
+  and arms of a raid.
+- **Alarm** (`alarm`): the neighbourhood noticing violence. Rooms with bodies, survivors who got away and shots that
+  were heard raise it; at 50 some households meet the party hostile.
+
+`raid(rnd, ease, ids)` sends a grudging household that knows the way first; otherwise strangers come at
+`0.02 + 0.30 * exposure / 100` a night. Kindness therefore raises the chance of a raid, and a household killed to the
+last member takes what it knew with it, changing reputation only when somebody lived to tell it (`felled` partial,
+`release`) or a shot carried (`heard`). `dusk` fades leak and alarm a little each night and lets gossip move between
+households. Each household has an `Intent` (desperate, honest, opportunist, predator) that is not shown.
+
+The base screen has a row of chips under the room name: medicine, ammunition, parts, people and whether everybody
+ate.
 
 ## Controls
 

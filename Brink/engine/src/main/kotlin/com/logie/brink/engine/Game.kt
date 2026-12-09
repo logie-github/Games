@@ -246,7 +246,8 @@ object AreaMap {
 }
 
 /** Everything the player carries between screens. */
-class Game {
+/** A game. It starts with one person, Leon; with [full] all six are there from the first day. */
+class Game(private val full: Boolean = false) {
     val house = House()
     /** The houses on the map: generated from a seed, kept until [newGame]. */
     var neighborhood: Neighborhood = Neighborhood.empty()
@@ -260,15 +261,29 @@ class Game {
     /** The walk ended at the house's door. */
     fun finishTrip() { trip = null }
     /** Knocked out on the road: dragged back to the base, hurt, with the trip called off. */
-    fun collapse() { trip = null; if (permadeath) { aftermath(); lose(player) } else player.health = COLLAPSE_HEALTH }
+    fun collapse() { val at = trip?.house; trip = null; if (permadeath) { aftermath(); lose(player, at) } else player.health = COLLAPSE_HEALTH }
+    /** What the one who fell was carrying, and the house it lies in, until somebody goes back for it. */
+    var dropped: Pair<Int, List<ItemType>>? = null
+        private set
+    /** Back in [house]: whatever was dropped there goes into the bag, as far as it fits. Returns what was picked up. */
+    fun reclaim(house: MapHouse): List<ItemType> {
+        val d = dropped?.takeIf { it.first == house.id } ?: return emptyList()
+        val got = d.second.filter { inventory.add(it) }; val rest = d.second - got.toSet()
+        dropped = if (rest.isEmpty()) null else d.first to rest
+        return got
+    }
     /** Starts over: every house on the map is generated afresh. */
     fun newGame(seed: Long = kotlin.random.Random.nextLong()) { neighborhood.reroll(seed); trip = null }
     val walk = Walkthrough(house)
     /** Everybody who can go out, each with a level, stats and health of their own. */
-    val party: MutableList<Player> = Growth.all.map { Player(it.name.uppercase(), it) }.toMutableList()
+    val party: MutableList<Player> = (if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }.toMutableList()
+    /** The ones not met yet: they join through what happens out there. */
+    val strangers: MutableList<Growth> = (if (full) emptyList() else Growth.all.drop(1)).toMutableList()
+    /** [who] of the [strangers] joins the party. */
+    fun join(who: Growth): Player? { if (!strangers.remove(who)) return null; return Player(who.name.uppercase(), who).also { party.add(it) } }
     val camp = Camp()
-    /** When set, anybody who falls is gone for good. */
-    var permadeath = false
+    /** Anybody who falls is gone for good. */
+    var permadeath = true
     /** Things that happened and have not been told yet. */
     val notices = ArrayList<String>()
     /** What has been done so far, and the marks earned for it. */
@@ -292,7 +307,7 @@ class Game {
         val late = camp.hour == Hour.MIDNIGHT; val meal = camp.cooked
         val out = ArrayList<String>(); camp.day++; camp.hour = Hour.MORNING; camp.cooked = false
         if (late) out.add("It was a short night. Nobody is properly rested.")
-        neighborhood.dawn(camp.day)
+        neighborhood.dawn(camp.day); neighborhood.bands.dusk(rnd)
         val b = neighborhood.bands; val people = b.residents + b.captives
         val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0
         for (p in party) p.health += heal
@@ -322,9 +337,12 @@ class Game {
      * leads, or the next of the party; one of the people living at the base by choice steps up in their place; and
      * with nobody left at all it starts over. What happened is put in [notices].
      */
-    private fun lose(p: Player) {
+    private fun lose(p: Player, at: MapHouse? = null) {
         party.remove(p)
         notices.add("${p.name} is dead.")
+        // what the leader carried stays where they fell
+        if (player === p && at != null) { val had = inventory.slots.filterNotNull(); for (i in inventory.slots.indices) inventory.remove(i)
+            if (had.isNotEmpty()) { dropped = at.id to had; notices.add("What ${p.name} was carrying is still in house ${at.number}.") } }
         val b = neighborhood.bands; val band = b.residents.firstOrNull { it.adults.isNotEmpty() }
         if (band != null) {
             val who = band.adults[0]; band.members.remove(who); if (band.members.none { it.adult }) b.residents.remove(band)
@@ -339,7 +357,8 @@ class Game {
         }
     }
     private fun restart() {
-        party.clear(); party.addAll(Growth.all.map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
+        party.clear(); party.addAll((if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
+        strangers.clear(); if (!full) strangers.addAll(Growth.all.drop(1)); dropped = null
         camp.reset(); record.reset(); stash.clear(); for (i in inventory.slots.indices) inventory.remove(i)
         inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
         newGame()

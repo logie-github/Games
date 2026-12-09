@@ -13,6 +13,9 @@ enum class Arms(val label: String, val atk: Int, val verb: String) {
     fun up(by: Int) = values()[(ordinal + by).coerceAtMost(values().size - 1)]
 }
 
+/** What a household is really after, whatever it says: it decides what they do with what they learn. Not shown. */
+enum class Intent { DESPERATE, HONEST, OPPORTUNIST, PREDATOR }
+
 /** How a group of survivors takes the player: unsure, well disposed, or out to get even. */
 enum class Mood { WARY, FRIENDLY, HOSTILE }
 
@@ -35,6 +38,10 @@ class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>
     var mood = Mood.WARY
     /** Taken to the base without a hand raised: they will never turn on the player there. */
     var cowed = false
+    /** How much they know of where the player lives, 0 (nothing) to 3 (they have been to the door). */
+    var knows = 0
+        set(v) { field = v.coerceIn(0, 3) }
+    val intent: Intent get() = Intent.values()[Math.floorMod((members.firstOrNull()?.lookSeed ?: id) * 13 + 5, Intent.values().size)]
     /** How many times the player has stood in front of them before. */
     var met = 0
     /** How many times they have come back better prepared. */
@@ -96,6 +103,15 @@ object Survivors {
     const val APPEAR = 0.3f
     /** The chance, on each return to the base, that a hostile band tries the door, or a friendly one left something. */
     const val RAID = 0.25f
+    /** A night's chance of strangers at the door when nobody knows the place, and how much more when everybody does. */
+    const val RAID_BASE = 0.02f
+    const val RAID_KNOWN = 0.30f
+    /** What each thing a free household knows adds to exposure, how fast loose talk fades a day, the chance a friendly
+     *  household lets something slip that day, and the chance the dead left lying are found. */
+    const val KNOWS = 6
+    const val FADE = 2f
+    const val GOSSIP = 0.1f
+    const val FOUND = 0.15f
     const val VISIT = 0.25f
     /** The chance, on each later visit, that a house whose people are gone has been moved into by others. */
     const val SETTLE = 0.15f
@@ -172,13 +188,42 @@ class Bands {
     internal val home = HashMap<Int, Band?>()
     val roaming = ArrayList<Band>()
     private var nextId = 1
-    fun clear() { home.clear(); roaming.clear(); captives.clear(); residents.clear(); reputation = 50 }
+    fun clear() { home.clear(); roaming.clear(); captives.clear(); residents.clear(); reputation = 50; leak = 0f; wealth = 0; alarm = 0; scenes.clear() }
     /** How the neighbourhood speaks of the player, 0 to 100, from how its people have been treated. Well spoken of,
      *  gifts come more often, raids less, and strangers start out friendlier; feared, the other way about, though
      *  frightened people give way more easily. */
     var reputation = 50
         set(v) { field = v.coerceIn(0, 100) }
     private fun rep(by: Int) { reputation += by }
+
+    // ---- what the neighbourhood knows. None of it is shown.
+    /** Loose talk, light and noise that point at the base; it fades a little every day. */
+    var leak = 0f
+    /** How rich the base looks from outside, 0 to 100: it decides who bothers to come and how many. */
+    var wealth = 0
+        set(v) { field = v.coerceIn(0, 100) }
+    /** How sure people are that somebody dangerous is about, 0 to 100. */
+    var alarm = 0
+        set(v) { field = v.coerceIn(0, 100) }
+    /** Places where the dead lie to be found, as days left before they are past noticing. */
+    private val scenes = ArrayList<Int>()
+    private val free get() = (home.values.filterNotNull() + roaming).distinct()
+    /** How well the base's whereabouts are known, 0 to 100: what everybody alive and free knows of it, and the loose talk. */
+    val exposure: Int get() = (leak + free.sumOf { it.knows } * Survivors.KNOWS).toInt().coerceIn(0, 100)
+    private fun learn(b: Band, by: Int = 1) { b.knows += by }
+    /** Something at the base that carries: a lamp, smoke, hammering, shots. */
+    fun noise(by: Float) { leak = (leak + by).coerceIn(0f, 100f) }
+    /** A fight was loud enough to carry: half the time somebody near heard it, and that is a witness. */
+    fun heard(rnd: Random) { if (rnd.nextFloat() < 0.5f) { rep(-3); alarm += 5 } }
+    /** A day's end: talk fades, the well-meaning talk a little more, and the dead left lying may be found. */
+    fun dusk(rnd: Random) {
+        leak = (leak - Survivors.FADE).coerceAtLeast(0f); wealth -= 1; alarm -= 1
+        for (b in free) if (b.mood == Mood.FRIENDLY && b.knows > 0 && rnd.nextFloat() < Survivors.GOSSIP) leak += 2f
+        for (i in scenes.indices.reversed()) {
+            if (rnd.nextFloat() < Survivors.FOUND) { alarm += 10; leak += 1f; scenes.removeAt(i) }
+            else if (--scenes[i] <= 0) scenes.removeAt(i)
+        }
+    }
     /** The spirit of whoever is doing the talking; set before a meeting. Kindness lands harder and wrongs are held less
      *  against them the more of it they have. */
     var spirit = 5
@@ -189,7 +234,9 @@ class Bands {
     internal fun family(houseId: Int, roll: () -> Triple<List<Survivor>, List<ItemType>, Int>?): Band? {
         if (!home.containsKey(houseId)) home[houseId] = roll()?.let { (m, l, room) -> Band(nextId++, m, l.toMutableList()).also { it.houseId = houseId; it.roomId = room
             // word gets round before the player does
-            if (reputation >= 75) { it.mood = Mood.FRIENDLY; it.sour(25) } else if (reputation <= 25 && it.id % 2 == 0) it.mood = Mood.HOSTILE } }
+            if (reputation >= 75) { it.mood = Mood.FRIENDLY; it.sour(25) } else if (reputation <= 25 && it.id % 2 == 0) it.mood = Mood.HOSTILE
+            // with killings found nearby, some are ready for whoever comes through the door
+            if (it.mood == Mood.WARY && alarm >= 50 && it.id % 3 == 0) it.mood = Mood.HOSTILE } }
         return home[houseId]
     }
 
@@ -201,8 +248,9 @@ class Bands {
 
     private fun leave(b: Band) { b.houseId?.let { home[it] = null }; b.houseId = null; b.roomId = null }
 
-    /** Beaten in a fight: they are not met again. */
-    fun beaten(b: Band) { rep(-5); leave(b); roaming.remove(b); captives.remove(b) }
+    /** Beaten in a fight: they are not met again. Nobody is left to say who did it, so nothing is thought the worse of
+     *  the player and what they knew dies with them; but they lie there to be found. */
+    fun beaten(b: Band) { leave(b); roaming.remove(b); captives.remove(b); scenes.add(Body.DAYS) }
 
     /** A fight was started and not finished: they hold it against the player. */
     fun provoked(b: Band) { b.mood = Mood.HOSTILE }
@@ -212,13 +260,13 @@ class Bands {
      * come to think well of the player, some come back armed (see [Survivors.prepare]), the rest stay unsure.
      */
     fun release(b: Band, rnd: Random, bag: Inventory): Parting {
-        rep(2); leave(b)
+        rep(2); leave(b); if (rnd.nextFloat() < 0.5f) learn(b)
         if (b !in roaming) roaming.add(b)
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         if (b.mood != Mood.HOSTILE && rnd.nextFloat() < Survivors.GIFT) repeat(1 + rnd.nextInt(2)) { hand(b, bag, given, left) }
         if (b.mood == Mood.WARY) {
             val v = rnd.nextFloat()
-            if (v < Survivors.GRUDGE) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) }
+            if (v < Survivors.GRUDGE) { b.mood = Mood.HOSTILE; learn(b); Survivors.prepare(b, rnd) }
             else if (v < Survivors.GRUDGE + Survivors.FRIEND) b.mood = Mood.FRIENDLY
         }
         return Parting(given, left)
@@ -234,7 +282,7 @@ class Bands {
     fun give(b: Band, bag: Inventory): ItemType? {
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal } ?: return null
         val item = bag.slots[slot]!!
-        bag.remove(slot); b.loot.add(item); b.mood = Mood.FRIENDLY
+        bag.remove(slot); b.loot.add(item); b.mood = Mood.FRIENDLY; learn(b); wealth += 3
         leave(b); if (b !in roaming) roaming.add(b)
         return item
     }
@@ -247,7 +295,16 @@ class Bands {
     }
 
     /** The hostile band that tries the base's door on this return, if any. People living at the base halve the chance. */
-    fun raid(rnd: Random, ease: Float = 1f): Band? = roaming.filter { it.mood == Mood.HOSTILE }.firstOrNull { rnd.nextFloat() < Survivors.RAID * (if (residents.isEmpty()) 1f else 0.5f) * ease * (1.5f - reputation / 100f) }
+    fun raid(rnd: Random, ease: Float = 1f, ids: List<String> = emptyList()): Band? {
+        // those with a grudge who know the way come first
+        roaming.filter { it.mood == Mood.HOSTILE && it.knows > 0 }.firstOrNull { rnd.nextFloat() < Survivors.RAID * (if (residents.isEmpty()) 1f else 0.5f) * ease * (1.5f - reputation / 100f) }?.let { return it }
+        // otherwise strangers, seldom while nobody knows the place and oftener the better it is known: more of them,
+        // and better armed, the richer it looks
+        if (ids.isEmpty() || rnd.nextFloat() >= (Survivors.RAID_BASE + Survivors.RAID_KNOWN * exposure / 100f) * ease) return null
+        val n = 1 + wealth / 34 + rnd.nextInt(2)
+        return Band(nextId++, List(n) { Survivor(ids[rnd.nextInt(ids.size)], true, Arms.values()[(1 + wealth / 30 + rnd.nextInt(2)).coerceAtMost(Arms.values().size - 1)], rnd.nextInt()) }, ArrayList())
+            .also { it.mood = Mood.HOSTILE; it.knows = 3; roaming.add(it) }
+    }
 
     /** Bands held at the base and made to work, and bands that came to live there by choice. */
     val captives = ArrayList<Band>()
@@ -308,19 +365,19 @@ class Bands {
      *  the ones fought are gone from it and the rest hold it against the player. True when the band is finished. */
     fun felled(b: Band, who: List<Survivor>): Boolean {
         if (who.containsAll(b.adults)) { beaten(b); return true }
-        b.members.removeAll(who); provoked(b); return false
+        // the ones left saw it, and will say so
+        b.members.removeAll(who); provoked(b); rep(-5); alarm += 5; return false
     }
 
     /** Hostile: Enslave, after the fight with [who] is won. They are taken to the base and made to work: the whole
      *  family when all its adults were fought, otherwise the ones fought, as a band of their own. True when the
      *  whole band went. */
     fun capture(b: Band, who: List<Survivor> = b.adults, cowed: Boolean = false): Boolean {
-        rep(-8)
         if (who.containsAll(b.adults)) {
             leave(b); roaming.remove(b); residents.remove(b); if (b !in captives) captives.add(b); b.sour(-100); b.mood = Mood.HOSTILE; b.cowed = cowed
             return true
         }
-        b.members.removeAll(who); provoked(b)
+        b.members.removeAll(who); provoked(b); rep(-8)                // the ones left behind are witnesses
         captives.add(Band(nextId++, who, ArrayList()).also { it.sour(-100); it.mood = Mood.HOSTILE; it.cowed = cowed })
         return false
     }
@@ -333,7 +390,7 @@ class Bands {
     }
 
     /** Friendly: Talk. They think 25 better of the player; the unsure come round half the time. */
-    fun talk(b: Band, rnd: Random) { rep(1); feel(b, Survivors.TALK); if (b.mood == Mood.WARY && rnd.nextFloat() < 0.5f) b.mood = Mood.FRIENDLY }
+    fun talk(b: Band, rnd: Random) { rep(1); if (rnd.nextFloat() < 0.3f) learn(b); feel(b, Survivors.TALK); if (b.mood == Mood.WARY && rnd.nextFloat() < 0.5f) b.mood = Mood.FRIENDLY }
 
     /** What changed hands in a Share: [gave] from the player to them, or [got] from them to the player ([left] when
      *  the bag had no room for it). */
@@ -348,8 +405,8 @@ class Bands {
         val theirs = b.loot.firstOrNull { it === Items.herb } ?: b.loot.firstOrNull()
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal }
         val give = if (slot == null) false else if (theirs == null) true else if (haggle) false else rnd.nextBoolean()
-        b.mood = Mood.FRIENDLY; feel(b, Survivors.SHARE); rep(3)
-        if (give) { val mine = bag.slots[slot!!]!!; bag.remove(slot); b.loot.add(mine); return Shared(mine, null, null) }
+        b.mood = Mood.FRIENDLY; feel(b, Survivors.SHARE); rep(3); learn(b)
+        if (give) { wealth += 3; val mine = bag.slots[slot!!]!!; bag.remove(slot); b.loot.add(mine); return Shared(mine, null, null) }
         if (theirs == null) return Shared(null, null, null)
         if (!bag.add(theirs)) return Shared(null, null, theirs)
         b.loot.remove(theirs); return Shared(null, theirs, null)
@@ -392,6 +449,7 @@ class Bands {
     /** What a friendly band left at the base on this return, if anything: in the bag when it fits ([Parting.given]). */
     fun visit(rnd: Random, bag: Inventory): Parting? {
         val b = roaming.filter { it.mood == Mood.FRIENDLY && it.loot.isNotEmpty() }.firstOrNull { rnd.nextFloat() < Survivors.VISIT * (0.5f + reputation / 100f) } ?: return null
+        b.knows = 3; wealth += 5                                       // they have been to the door, and seen what is behind it
         return greet(b, bag)
     }
 }
