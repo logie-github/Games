@@ -51,6 +51,9 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     private val prevRect = RectF()
     private val nextRect = RectF()
     private val leaveRect = RectF()
+    /** Opens the bag (to use something here, such as a camera unit); the button shows only when this is set. */
+    var onItems: (() -> Unit)? = null
+    private val itemsRect = RectF()
     private var pressed: RectF? = null
     private var shown: Fixture? = null
     private var message: String? = null
@@ -94,6 +97,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
         prevRect.set(edge, height / 2f - bw / 2, edge + bw, height / 2f + bw / 2)
         nextRect.set(width - edge - bw, height / 2f - bw / 2, width - edge, height / 2f + bw / 2)
         leaveRect.set(u * 1f, height - u * 3f, u * 8f, height - u * 0.9f)
+        itemsRect.set(width - u * 5.6f, u * 1f, width - u * 1f, u * 2.9f)
         // The room's picture is 4:3, fitted to the screen the way FeedView draws it.
         val s = min(width / PLATE_W, height / PLATE_H)
         val left = (width - PLATE_W * s) / 2f; val top = (height - PLATE_H * s) / 2f
@@ -148,6 +152,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                     ?: prevRect.takeIf { many && it.contains(e.x, e.y) }
                     ?: nextRect.takeIf { many && it.contains(e.x, e.y) }
                     ?: leaveRect.takeIf { it.contains(e.x, e.y) }
+                    ?: itemsRect.takeIf { onItems != null && it.contains(e.x, e.y) }
                 invalidate()
                 if (pressed == null) { heading = null; return false }      // the floor belongs to the room underneath
             }
@@ -178,6 +183,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                     p === prevRect -> turn(-1)
                     p === nextRect -> turn(1)
                     p === leaveRect -> onLeave()
+                    p === itemsRect -> onItems?.invoke()
                 }
             }
         }
@@ -217,6 +223,8 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
         text.color = if (pressed === leaveRect) FG else DIM
         canvas.drawText("< Leave", leaveRect.left, leaveRect.centerY() + u * 0.38f, text)
         text.clearShadowLayer()
+        if (onItems != null) { panel(canvas, itemsRect, pressed === itemsRect); text.textAlign = Paint.Align.CENTER; text.color = FG; text.textSize = u * 0.85f
+            canvas.drawText("ITEMS", itemsRect.centerX(), itemsRect.centerY() + u * 0.3f, text); text.textAlign = Paint.Align.LEFT }
 
         shown?.let { f ->
             val nowP = android.os.SystemClock.uptimeMillis()

@@ -650,6 +650,59 @@ the card's key; cards asked for together queue up, and wait while a `Curtain` is
   with marks at 25 and 10 (`Morals.SOUR`, `Morals.LEAVES`), wounds and a bite with the days left, and limbs lost.
   Whoever leads is not judged and has no bar. How the leader has behaved (`Game.morality`) is under the title.
 
+## More from the cameras
+
+`Cameras` (engine, `Game.cams`) holds what the monitors show beyond the street's reading. The random parts happen only
+with `Game.extremes` on. `MainActivity.syncCams` hands the state to `FeedView` each time the section turns.
+
+- **Decoy at the door**: when somebody alone comes to stand out front (a scout, a wounded stranger or a tail, not
+  refugees), there is a 15% chance (`DECOY`) they are bait, with 2 or 3 more waiting at the side yard (CAM 02) or the
+  back yard (CAM 06). Putting that camera on the monitor while they are there shows them (`FeedView.onLook`,
+  `Cameras.look`); it cannot be done through a broken camera, in fog, or at night without the optics. Going out
+  after that offers "Stay in" or "Go out and hit them first", which starts the fight with the one at the kerb at half
+  health. Going out without having looked is the ambush: whoever leads loses 15 health (`AMBUSH_HIT`, never the last
+  of it) and the fight is against all of them.
+- **The five, seen first**: from the day before one of the five in `Recruits` can be met, each section has a 25%
+  chance (`SIGHTING`) that they go by on the front cameras: a figure crossing the street and a line with no name in
+  it (`Cameras.SEEN`). Each is seen once. Not in fog, with a herd in the street, or at night without the optics. If
+  nobody is on watch the sighting reaches the morning log half the time; with a watch it always does and is reported
+  at once.
+- **The fence pile**: with `camp.pile` above 0 the side yard and back yard cameras show the dead at the side fence,
+  two for each point of pile (`Cameras.pressed`), and say how many.
+- **Bodies in the street**: armed people passing leave 2 bodies (`RAIDER_BODIES`), and a fight out front leaves one
+  for each who fell there; at most 6 lie at once and each lasts 4 sections. Tapping a body on a front camera sends
+  whoever leads out of the front door to it (`Cameras.search`). It takes no section. 55% of the time there is one
+  thing on it, which goes to the stash; 12% of the time it is not dead and costs 8 health; it always adds 2 to how
+  much is known of the base, and armed people who are passing see which door was used at the street's usual odds.
+- **Lit windows**: the four houses nearest the base (`NEAR`) are in view of the camera that faces them. After dark,
+  a house with somebody living in it has a 6% chance a section (`LIT`) of showing a light, as a line on that camera
+  and on a placed camera at that house. Never in fog, and nothing is drawn on the map.
+- **The flare**: a night section has a 2% chance (`FLARE`) of a red flare from one house: a notice with the bearing
+  and distance, and a line on that house's card on the map until the end of the next day. Going there finds 2 things
+  from the better loot table (`Loot.bonus`); 60% of the time (`FLARE_ARMED`) two armed people are there first and
+  must be fought or run from, and running gives the find up.
+- **Placed cameras**: a camera unit (`camera_unit`) is found in 0.8% of the things first looked into in other houses
+  (`FIND`), or built under Camp > Cameras for 6 parts and a section once the night optics are built. In a house, ITEMS
+  (top right of the house screen) opens the bag; USE on the unit asks for a name (16 letters) and puts it up there
+  without spending a section. One to a house, 6 in all. Each is a teal dot on the map, and a tap on the dot opens it;
+  on the monitor they follow CAM 06 in the order they were put up. The picture is a street from `assets/streets/`
+  chosen by `StreetViews.asset` (the house's state and the time of day), with static that grows with distance: the
+  signal is 100% at the base falling to 10% at 160 m (`PlacedCamera.signal`). The readout is that street's own
+  reading (`Cameras.local`: the base's weather, the dead a step fewer or more a quarter of the time each, its own
+  rolls for armed people and for the worst of the dead) and then who comes and goes at the house. A trip to any house
+  within 40 m of a placed camera (`RANGE`) goes out into that camera's reading and not the base's (`Cameras.over`,
+  used by `Game.depart`). Arriving at a house with a camera offers to take it down: a section, and it goes back in the
+  bag.
+- **Camera damage**: a section of storm has a 3% chance (`STORM_BREAK`) of putting one of the six base cameras out,
+  and a scout left alone has a 5% chance (`SMASH`) of smashing one of the three front ones as he leaves. A camera that
+  is out shows static and NO SIGNAL, and nothing can be seen through it, until it is mended under Camp > Cameras: 2
+  parts and a section.
+- **The back yard**: nothing wanders into the back yard while the fence holds. `Simulation.closed` puts out anything
+  already there when the yard is shut, and armed people on the cameras are not placed in it.
+- **One of your own on watch**: Camp > Jobs lists the party's members other than whoever leads; a tap sets one to the
+  monitors (`Cameras.post`). While they are at the base, alive and not going along, `Game.watched` is true just as it
+  is with a resident on `Job.WATCH`: scouts and tails are reported when they come, and the morning log misses nothing.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

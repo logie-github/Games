@@ -113,19 +113,127 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
     var onConfront: (() -> Unit)? = null
     private var stalker: Actor? = null
+
+    // ---- more from the cameras: what each base camera adds to the reading, cameras that are out, placed cameras,
+    // and the figures that go with them (the dead on the fence, bodies in the street, people keeping out of sight,
+    // one of the five going by)
+    /** Lines for each base camera (by number, from 1) beyond the street's reading. Setting them counts as a fresh look. */
+    var notes: Map<Int, List<String>> = emptyMap()
+        set(v) { field = v; lookedAt = -1 }
+    /** Base cameras (by number) that are out: static and no picture. */
+    var dark: Set<Int> = emptySet()
+    /** Told the number of each base camera as it comes up on the monitor with a picture. */
+    var onLook: ((Int) -> Unit)? = null
+    private var lookedAt = -1
+    /** The cameras put up at other houses; they follow the base's own in the cycle. */
+    var placed: List<PlacedCam> = emptyList()
+        set(v) { field = v; if (extra >= v.size) extra = -1 }
+    /** Which of [placed] is on the monitor, or -1 for one of the base's own. */
+    private var extra = -1
+    /** Puts placed camera [index] on the monitor. */
+    fun showPlaced(index: Int) { if (index in placed.indices) { extra = index; burst() } }
+    private val isDark: Boolean get() = extra < 0 && (current + 1) in dark
+    private val sceneRect = RectF()
+    /** People the cameras show who are neither the dead nor whoever is out front: nobody goes for them. */
+    private val bystanders = HashSet<Actor>()
+    private val fenceDead = ArrayList<Actor>()
+    private val streetDead = ArrayList<Actor>()
+    private val hiders = ArrayList<Actor>()
+    private var walker: Actor? = null
+    private var walkerTurn = 0f
+    /** Figures put on the cameras by hand; the crowd of the dead is kept up beside them. */
+    private val staged: Int get() = fenceDead.size + streetDead.size + hiders.size + (if (walker != null) 1 else 0)
+    /** How many of the dead stand pressed against the side fence. */
+    var fence = 0
+        set(v) {
+            if (v == field || interior) { field = v; return }
+            field = v
+            fenceDead.forEach { sim.actors.remove(it) }; fenceDead.clear()
+            val area = world.area("side"); val gate = area.exits["gate"] ?: return
+            repeat(v) {
+                val at = gate + Vec2((rnd.nextFloat() - 0.5f) * 260f, (rnd.nextFloat() - 0.2f) * 140f)
+                fenceDead.add(sim.spawnAt(area.id, at, autonomous = false).also { z -> val d = gate - z.pos; val l = d.length(); if (l > 1e-3f) z.facing = d * (1f / l) })
+            }
+        }
+    /** Bodies lying in the street out front. A tap on one sends the player's figure out of the front door to it, and
+     *  [onSearch] is called when the two meet. */
+    var bodies = 0
+        set(v) {
+            if (v == field || interior) { field = v; return }
+            field = v
+            if (quarry != null) recall()
+            streetDead.forEach { sim.actors.remove(it); corpses.remove(it) }; streetDead.clear()
+            val area = world.area("front"); val spots = listOf("kerb", "street_e", "apron", "lawn_e").mapNotNull { area.exits[it] }
+            if (spots.isEmpty()) return
+            repeat(v) { i ->
+                val a = sim.spawnAt(area.id, spots[i % spots.size] + Vec2((rnd.nextFloat() - 0.5f) * 3f, (rnd.nextFloat() - 0.5f) * 2f), autonomous = false)
+                corpses[a] = null; streetDead.add(a)
+            }
+        }
+    var onSearch: (() -> Unit)? = null
+    /** The body the player's figure is walking out to. */
+    private var quarry: Actor? = null
+    private val bodyBoxes = HashMap<Actor, RectF>()
+    private val bodiesShown = HashSet<Actor>()
+    /** The body under a touch, as this camera shows it this frame. */
+    private fun bodyAt(x: Float, y: Float): Actor? {
+        if (bodiesShown.isEmpty() || current < 0) return null
+        val cam = feeds[current].cam; val n = unlens(x, y); val px = (n[0] + 1f) / 2f * cam.width; val py = (n[1] + 1f) / 2f * cam.height
+        return bodiesShown.firstOrNull { bodyBoxes[it]?.contains(px, py) == true }
+    }
+    /** People keeping out of sight of the door: the base camera (by number) that has them in view, and how many. */
+    var hidden: Pair<Int, Int>? = null
+        set(v) {
+            if (v == field || interior) { field = v; return }
+            field = v
+            hiders.forEach { sim.actors.remove(it); folk.remove(it); bystanders.remove(it) }; hiders.clear()
+            if (v == null) return
+            val cam = feeds.getOrNull(v.first - 1)?.cam ?: return
+            val area = world.area(cam.area); val at = area.exits[if (cam.area == "back") "lawn" else "far"] ?: area.nav.randomPoint(rnd)
+            repeat(v.second) {
+                val m = gangSprites.models[rnd.nextInt(gangSprites.models.size)]
+                val a = sim.spawnAt(area.id, at + Vec2((rnd.nextFloat() - 0.5f) * 160f, (rnd.nextFloat() - 0.5f) * 90f), autonomous = false, model = m)
+                folk[a] = Folk(gangSprites.rollLook(m.id, kotlin.random.Random(rnd.nextLong())), 1f); hiders.add(a); bystanders.add(a)
+            }
+        }
+    /** One of the five going by on the street before they are met: their id in the humans set, or null. */
+    var passer: String? = null
+        set(v) {
+            if (v == field || interior) { field = v; return }
+            field = v
+            walker?.let { sim.actors.remove(it); bystanders.remove(it) }; walker = null
+            val m = heroSprites.models.firstOrNull { it.id == v } ?: return
+            val area = world.area("front"); val from = area.exits["street_w"] ?: return
+            walker = sim.spawnAt(area.id, from, autonomous = false, model = m).also { it.pace = 0.9f; bystanders.add(it) }; walkerTurn = 0f
+        }
+    /** Keeps the one going by walking: up the street, and back down it. */
+    private fun stage(dt: Float) {
+        val w = walker ?: return
+        walkerTurn -= dt
+        if (w.state != ActorState.IDLE || walkerTurn > 0f) return
+        walkerTurn = 3f
+        listOfNotNull(w.area.exits["street_far"], w.area.exits["street_w"]).maxByOrNull { it.dist(w.pos) }?.let { sim.walkTo(w, it) }
+    }
+    /** The camera before or after the one on the monitor: the base's own in order, then the placed ones. */
+    private fun step(by: Int) {
+        if (interior || placed.isEmpty()) { switchTo(current + by); return }
+        val count = feeds.size + placed.size; val at = Math.floorMod((if (extra >= 0) feeds.size + extra else current) + by, count)
+        if (at < feeds.size) { extra = -1; switchTo(at) } else { extra = at - feeds.size; burst() }
+    }
     private val stalkerBox = RectF()
     private var stalkerSeen = 0L
     private val heroSprites by lazy { ZombieSprites(context.assets, "humans", "humans.json") }
     private var outHero: Actor? = null
     /** Takes the player's figure back off the street. */
-    fun recall() { outHero?.let { sim.actors.remove(it) }; outHero = null }
-    /** Out of the front door and over to whoever is standing there. */
-    private fun goOut() {
-        val s = stalker ?: return
+    fun recall() { outHero?.let { sim.actors.remove(it) }; outHero = null; quarry = null }
+    /** Out of the front door and over to whoever is standing there, or to the body [to]. */
+    private fun goOut(to: Actor? = null) {
+        val s = to ?: stalker ?: return
         if (outHero != null) return
         val area = world.area("front"); val door = area.exits["door"] ?: return
         val m = heroSprites.models.firstOrNull { it.id == hero } ?: heroSprites.models.firstOrNull() ?: return
-        outHero = sim.spawnAt(area.id, door, autonomous = false, model = m).also { it.pace = 1f; sim.walkTo(it, s.pos) }
+        quarry = to
+        outHero = sim.spawnAt(area.id, door, autonomous = false, model = m).also { it.pace = 1f; if (!sim.walkTo(it, s.pos)) heroOff = true }
     }
     private val gangSprites by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
     private val gang = ArrayList<Actor>()
@@ -136,9 +244,10 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private fun raiders(dt: Float) {
         val iter = downed.entries.iterator()
         while (iter.hasNext()) { val e = iter.next(); e.setValue(e.value - dt); if (e.value <= 0f) { sim.actors.remove(e.key); corpses.remove(e.key); iter.remove() } }
-        if (!outlook.raiders) { marked = if (!outlook.special) null else marked?.takeIf { it in sim.actors } ?: sim.actors.firstOrNull { it !in corpses && !it.leaving && it !== stalker && it !== outHero }; return }
+        if (!outlook.raiders) { marked = if (!outlook.special) null else marked?.takeIf { it in sim.actors } ?: sim.actors.firstOrNull { it !in corpses && !it.leaving && it !== stalker && it !== outHero && it !in bystanders }; return }
         if (gang.isEmpty()) {
-            val area = world.area(feeds[if (current >= 0) current else 0].cam.area)
+            // they come up the street: never over the fence into a yard that is shut
+            val area = world.area(feeds[if (current >= 0) current else 0].cam.area.takeIf { it !in sim.closed } ?: "front")
             val at = area.nav.randomPoint(rnd)
             repeat(3) {
                 val m = gangSprites.models[rnd.nextInt(gangSprites.models.size)]
@@ -146,7 +255,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 gang.add(a); folk[a] = Folk(gangSprites.rollLook(m.id, kotlin.random.Random(rnd.nextLong())), 1f)
             }
         }
-        val dead = sim.actors.filter { it !in gang && it !in corpses && !it.leaving && it !== stalker && it !== outHero }
+        val dead = sim.actors.filter { it !in gang && it !in corpses && !it.leaving && it !== stalker && it !== outHero && it !in bystanders }
         marked = if (!outlook.special) null else marked?.takeIf { it in sim.actors } ?: dead.firstOrNull()
         for (g in gang) dead.firstOrNull { sim.touching(g, it) }?.let { z ->
             sim.actors.remove(z)
@@ -160,7 +269,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private var bumped = false
     private fun tideTarget(): Int {
         val c = Calendar.getInstance()
-        return (ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f) * outlook.crowd).toInt().coerceIn(1, 14)
+        return (ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f) * outlook.crowd).toInt().coerceIn(1, 14) + staged
     }
     private val sim = Simulation(world, sprites.models).apply {
         if (explore) speed = 1.1f
@@ -169,7 +278,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             world.areas.shuffled(r).take(sprites.models.size - 1).forEach { spawnAt(it.id, it.nav.randomPoint(r), autonomous = true) } }
         else {
             // The zombies come and go: the faces are the roster of the moment, the crowd swells at night, and each one
-            // leaves for good after a while to be replaced by somebody else.
+            // leaves for good after a while to be replaced by somebody else. The fenced yard starts shut.
+            closed = setOf("back")
             modelFilter = { it.id in roster.activeAt(System.currentTimeMillis()) }
             target = tideTarget()
             repeat(target) { spawnAnywhere().lifespan = 15f + kotlin.random.Random.nextFloat() * 110f }
@@ -468,9 +578,10 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 val held = e.eventTime - downAt >= 600
                 when {
                     !background && backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
-                    !background && e.x < width * EDGE -> switchTo(current - 1)
-                    !background && e.x > width * (1 - EDGE) -> switchTo(current + 1)
+                    !background && e.x < width * EDGE -> step(-1)
+                    !background && e.x > width * (1 - EDGE) -> step(1)
                     !interior && !background && stalker != null && current >= 0 && SystemClock.uptimeMillis() - stalkerSeen < 300 && tapped(e.x, e.y) -> goOut()
+                    !interior && !background && bodyAt(e.x, e.y) != null -> goOut(bodyAt(e.x, e.y))
                     explore -> if (current >= 0 && feedRect.contains(e.x, e.y)) steer(e.x, e.y, floorOnly = true)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && todRects.any { it.contains(e.x, e.y) } -> {
@@ -514,11 +625,13 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
         if (bumped) behind = 0f
         if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
+        val lapse = behind
         while (behind > 0f) { val dt = min(0.1f, behind); if (!interior) raiders(dt); sim.update(dt); behind -= dt }
-        outHero?.let { h -> val s = stalker
+        if (!interior) stage(lapse)
+        outHero?.let { h -> val q = quarry; val s = q ?: stalker
             if (h.state == ActorState.WALKING) heroOff = true
             if (s == null) recall()
-            else if (sim.touching(h, s) || (heroOff && h.state == ActorState.IDLE)) { heroOff = false; recall(); val f = onConfront; post { f?.invoke() } } }
+            else if (sim.touching(h, s) || (heroOff && h.state == ActorState.IDLE)) { heroOff = false; recall(); val f = if (q != null) onSearch else onConfront; post { f?.invoke() } } }
         if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
 
         canvas.drawColor(0xFF0B0A10.toInt())
@@ -529,9 +642,19 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val sc = scene?.takeIf { it.width == cam.width && it.height == cam.height }
             ?: Bitmap.createBitmap(cam.width, cam.height, Bitmap.Config.ARGB_8888).also { scene = it; sceneCanvas = Canvas(it) }
         val g = sceneCanvas!!                       // from here on: image pixel coordinates
-        g.drawBitmap(plate, 0f, 0f, plainPaint)
-        for (s in sim.visibleIn(cam)) drawActor(g, feed, s)
-        if (showLayers) drawLayers(g, feed)
+        val far = if (interior) null else placed.getOrNull(extra)
+        bodiesShown.clear()
+        if (far != null) {
+            // a placed camera: its street, with nothing composited into it yet
+            g.drawColor(Color.BLACK)
+            StreetViews.load(context.assets, far, tod)?.let { sceneRect.set(0f, 0f, cam.width.toFloat(), cam.height.toFloat()); g.drawBitmap(it, null, sceneRect, plainPaint) }
+        } else if (isDark) g.drawColor(Color.BLACK)     // a camera that is out shows nothing
+        else {
+            if (!interior && !background && lookedAt != current) { lookedAt = current; onLook?.invoke(current + 1) }
+            g.drawBitmap(plate, 0f, 0f, plainPaint)
+            for (s in sim.visibleIn(cam)) drawActor(g, feed, s)
+            if (showLayers) drawLayers(g, feed)
+        }
 
         canvas.save()
         canvas.clipRect(feedRect)
@@ -564,7 +687,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val dead = a in corpses
         val who = folk[a] ?: corpses[a]
         if (a === stalker) { stalkerBox.set(s.view.foot.x - 60f, s.view.head.y - 20f, s.view.foot.x + 60f, s.view.foot.y + 20f); stalkerSeen = SystemClock.uptimeMillis() }
-        val sprites = if (a === outHero) heroSprites else if (who != null) (folkSprites ?: gangSprites) else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
+        val sprites = if (a === outHero || a === walker) heroSprites else if (who != null) (folkSprites ?: gangSprites) else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
         var foot = s.view.foot; var head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
         // A seat can ask for a smaller figure (someone lying on a bed shorter than they are): shrunk about the middle
         // of the posed body, which lies a good third of a body above the frame's foot anchor, so it stays on the bed.
@@ -572,6 +695,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (k != 1f) { val pivot = foot + (head - foot) * 0.36f; head = pivot + (head - pivot) * k; foot = pivot + (foot - pivot) * k }
         val up = head - foot; val len = up.length()
         if (len < 3f) return
+        if (dead && a in streetDead) { bodyBoxes.getOrPut(a) { RectF() }.set(foot.x - len * 0.25f, foot.y - len * 0.45f, foot.x + len, foot.y + len * 0.85f); bodiesShown.add(a) }
         // Affine map from frame pixels to the plate: the frame's foot anchor lands on the
         // actor's foot, and one body height above it lands on the projected head.
         val body = sprites.bodyPx(set)
@@ -638,7 +762,9 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val burst = now < staticUntil
         // in a storm the picture comes and goes under static, without ever cutting out
         val storm = if (outlook.rain == com.logie.brink.engine.Rain.STORM) (150 * kotlin.math.max(0.0, kotlin.math.sin(now / 900.0) * kotlin.math.sin(now / 2300.0 + 1.0))).toInt() + 25 else 0
-        noisePaint.alpha = if (burst) 235 else maxOf(storm, if (tod == TimeOfDay.NIGHT) 40 else 14)
+        // a placed camera's picture breaks up the same way, the more the farther it is from the base; one that is out is all static
+        val weak = if (isDark) 235 else placed.getOrNull(extra)?.let { ((1f - it.signal) * (150f + 90f * kotlin.math.sin(now / 700.0).toFloat())).toInt().coerceIn(0, 235) } ?: 0
+        noisePaint.alpha = if (burst) 235 else maxOf(storm, weak, if (tod == TimeOfDay.NIGHT) 40 else 14)
         val m = Matrix().apply {
             setRectToRect(RectF(0f, 0f, noise.width.toFloat(), noise.height.toFloat()), feedRect, Matrix.ScaleToFit.FILL)
             preTranslate(-rnd.nextInt(40).toFloat(), -rnd.nextInt(30).toFloat()); preScale(1.3f, 1.3f)
@@ -660,16 +786,22 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
         hud.textSize = u; hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
         hud.textAlign = Paint.Align.RIGHT
-        canvas.drawText(if (interior) cam.name else "CAM %02d  %s".format(current + 1, cam.name), feedRect.right - u, feedRect.top + u * 1.6f, hud)
+        val far = if (interior) null else placed.getOrNull(extra)
+        canvas.drawText(if (interior) cam.name else if (far != null) "CAM %02d  %s".format(feeds.size + extra + 1, far.name.uppercase()) else "CAM %02d  %s".format(current + 1, cam.name), feedRect.right - u, feedRect.top + u * 1.6f, hud)
         clockTime.timeInMillis = System.currentTimeMillis(); clockTime.set(Calendar.HOUR_OF_DAY, tod.hour)
         canvas.drawText(clock.format(clockTime.time), feedRect.right - u, feedRect.top + u * 2.9f, hud)
         hud.textAlign = Paint.Align.LEFT
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         // what the street says about going out, read off the picture for whoever is watching
         if (!interior) { hud.textSize = u * 0.85f
-            val lines = outlook.read(vague, scanner) + (if (outlook.fog) emptyList() else tracks) + (if (stalker != null) listOf(lurkLine) else emptyList()) + log.map { "Overnight: $it" }
-            lines.forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed") || line.startsWith("Blood") || line == lurkLine) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
-                canvas.drawText(line.uppercase(), feedRect.left + u, feedRect.top + u * (4.4f + i * 1.25f), hud) }
+            val lines: List<String> = if (far != null) listOf("Signal ${(far.signal * 100).toInt()}%") + far.lines
+                else if (isDark) listOf("No signal. This camera is out until it is mended (Camp > Cameras).")
+                else outlook.read(vague, scanner) + (if (outlook.fog) emptyList() else tracks + notes[current + 1].orEmpty()) + (if (stalker != null) listOf(lurkLine) else emptyList()) + log.map { "Overnight: $it" }
+            var row = 0
+            for (line in lines) { hud.color = if (line.startsWith("Armed") || line.startsWith("Blood") || line.startsWith("No signal") || line == lurkLine) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
+                for (part in wrap(line.uppercase(), 66)) { canvas.drawText(part, feedRect.left + u, feedRect.top + u * (4.4f + row * 1.25f), hud); row++ } }
+            if (isDark) { hud.textAlign = Paint.Align.CENTER; hud.textSize = u * 2.2f; hud.color = 0xFFFF7060.toInt()
+                canvas.drawText("NO SIGNAL", feedRect.centerX(), feedRect.centerY(), hud); hud.textAlign = Paint.Align.LEFT }
             hud.color = 0xFFE8E6F0.toInt() }
         hud.clearShadowLayer()
     }
@@ -693,15 +825,18 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         hud.textSize = u * 1.6f; hud.textAlign = Paint.Align.CENTER; hud.alpha = 150
         hud.setShadowLayer(u * 0.12f, 0f, 0f, Color.BLACK)
         hud.alpha = 255; hud.clearShadowLayer()
-        val gap = u * 1.3f; val x0 = feedRect.centerX() - gap * (feeds.size - 1) / 2; val y = feedRect.bottom - u * 1.1f
-        for (i in feeds.indices) {
-            val motion = sim.motionIn(feeds[i].cam)
+        // the base's cameras, then the placed ones (teal); one that is out does not report movement
+        val count = feeds.size + (if (interior) 0 else placed.size); val on = if (!interior && extra >= 0) feeds.size + extra else current
+        val gap = u * 1.3f; val x0 = feedRect.centerX() - gap * (count - 1) / 2; val y = feedRect.bottom - u * 1.1f
+        for (i in 0 until count) {
+            val motion = i < feeds.size && (i + 1) !in dark && sim.motionIn(feeds[i].cam)
             fill.color = when {
                 motion && now / 350 % 2 == 0L -> 0xFFE03030.toInt()
-                i == current -> 0xFFE8E6F0.toInt()
+                i == on -> 0xFFE8E6F0.toInt()
+                i >= feeds.size -> 0xA03FC8B4.toInt()
                 else -> 0x80706C88.toInt()
             }
-            canvas.drawCircle(x0 + i * gap, y, if (i == current) u * 0.36f else u * 0.24f, fill)
+            canvas.drawCircle(x0 + i * gap, y, if (i == on) u * 0.36f else u * 0.24f, fill)
         }
     }
 
@@ -717,6 +852,19 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         const val MAX_CATCH_UP = 180f
         /** Length of the static burst on a feed change, in milliseconds; sfx/static.mp3 is trimmed to it. */
         const val STATIC_MS = 260L
+
+        /** Breaks [s] at its spaces into rows of at most [width] letters. */
+        fun wrap(s: String, width: Int): List<String> {
+            if (s.length <= width) return listOf(s)
+            val rows = ArrayList<String>(); var row = StringBuilder()
+            for (w in s.split(' ')) {
+                if (row.isNotEmpty() && row.length + 1 + w.length > width) { rows.add(row.toString()); row = StringBuilder() }
+                if (row.isNotEmpty()) row.append(' ')
+                row.append(w)
+            }
+            if (row.isNotEmpty()) rows.add(row.toString())
+            return rows
+        }
 
         fun pathOf(poly: Polygon) = Path().apply {
             moveTo(poly[0].x, poly[0].y)

@@ -80,7 +80,7 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
     private fun commands(): List<Command> {
         val item = game.inventory.slots.getOrNull(selected) ?: return emptyList()
         val out = ArrayList<Pair<String, () -> Unit>>()
-        out.add("USE" to { message = game.use(selected); if (game.inventory.slots[selected] == null) selected = -1 })
+        out.add("USE" to { message = onUse?.invoke(selected, item) ?: game.use(selected); if (game.inventory.slots[selected] == null) selected = -1 })
         if (item.equippable) out.add((if (game.inventory.equippedSlot == selected) "UNEQUIP" else "EQUIP") to {
             game.inventory.toggleEquip(selected)
             message = if (game.inventory.equippedSlot == selected) "Equipped the ${item.name}." else "Put the ${item.name} away."
@@ -126,6 +126,9 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         }
         val b = mapBox; if (!b.contains(x, y)) return
         val k = mapScale()
+        // a placed camera's dot comes before the roof it sits by
+        val cams = game.cams.placed
+        cams.indexOfFirst { hypot(b.centerX() + (it.x - mapCx) * k - x, b.centerY() + (it.y - mapCy) * k - y) < 26f }.takeIf { it >= 0 }?.let { onCamera?.invoke(it); return }
         val hit = game.neighborhood.houseAt(Vec2(mapCx + (x - b.centerX()) / k, mapCy + (y - b.centerY()) / k))
         selHouse = hit
         preview = hit?.takeIf { !it.base }?.let { game.neighborhood.tripTo(it) }
@@ -214,12 +217,21 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
 
     /** Opens the character sheet (a tap on the player's panel). */
     var onStats: (() -> Unit)? = null
+    /** Asked first when USE is tapped on the thing in a slot: the line to show when it was dealt with here, or null to use it the ordinary way. */
+    var onUse: ((slot: Int, item: ItemType) -> String?)? = null
+    /** Opened away from the base, only the bag is there: no files, no map. */
+    var itemsOnly = false
+    /** A tap on a placed camera's dot on the map: its place in the game's list. */
+    var onCamera: ((Int) -> Unit)? = null
+    /** Shows [line] in the message box (something asked for through [onUse] has been settled). */
+    fun say(line: String) { message = line; if (game.inventory.slots.getOrNull(selected) == null) selected = -1; invalidate() }
 
     private fun tap(x: Float, y: Float) {
         if (rPlayer.contains(x, y)) { onStats?.invoke(); return }
         for (i in 0..3) if (tabRect(i).contains(x, y)) {
             val t = Tab.values()[i]
             if (t == Tab.EXIT) { onExit(); return }
+            if (itemsOnly && t != Tab.ITEM) return
             tab = t; combining = false; message = ""; openFile = -1; if (t != Tab.ITEM) selected = -1
             return
         }
@@ -495,6 +507,13 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
             val end = shown.route.last()
             fill.color = if (planned) ROUTE else 0xCCFFFFFF.toInt(); c.drawCircle(x0 + end.x * k, y0 + end.y * k, 9f, fill)
         }
+        // the cameras put up out there: a teal dot each, ringed, with its name once zoomed in
+        for (cam in game.cams.placed) {
+            val px = x0 + cam.x * k; val py = y0 + cam.y * k
+            fill.color = 0xFF3FC8B4.toInt(); c.drawCircle(px, py, 8f, fill)
+            line.color = 0xFFEDF1F4.toInt(); line.strokeWidth = 2f; line.pathEffect = null; c.drawCircle(px, py, 12f, line)
+            if (k >= 1.6f) { text.textAlign = Paint.Align.LEFT; text.color = 0xFF3FC8B4.toInt(); text.textSize = 20f; c.drawText(cam.name, px + 18f, py + 7f, text) }
+        }
         c.restore()
         drawCard(c)
     }
@@ -510,6 +529,8 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = 25f
         c.drawText(if (plan != null) plan.summary else "${game.house.rooms.size} rooms", card.left + 34f, card.top + 102f, text)
         val trip = game.trip?.takeIf { it.house === h } ?: preview?.takeIf { it.house === h }
+        if (!h.base && game.cams.flareAt(h) != null) { text.textAlign = Paint.Align.RIGHT; text.color = 0xFFE07070.toInt(); text.textSize = 22f
+            c.drawText("A flare went up from here", card.right - 34f, card.top + 102f, text); text.textAlign = Paint.Align.LEFT; text.textSize = 25f }
         if (!h.base) {
             text.color = if (trip != null) 0xFFF2B544.toInt() else 0xFFE07070.toInt()
             c.drawText(if (trip != null) "${trip.metres.toInt()} m   ${trip.duration} on foot" else "No way there from here", card.left + 34f, card.top + 140f, text)
