@@ -8,6 +8,7 @@ enum class Upgrade(val label: String, val effect: String) {
     WORKSHOP("Workshop", "A new recipe a level"),
     BARRICADES("Barricades", "Raids a fifth less likely a level"),
     OPTICS("Night optics", "The cameras see in the dark"),
+    SCANNER("Camera scanner", "Marks the worst of the dead in green"),
 }
 
 /** What the people living at the base, by choice or not, can be set to. */
@@ -35,6 +36,10 @@ class Camp {
         internal set
     /** The barricades were forced and count a level lower until they are mended. */
     var breached = false
+    /** Lights on after dark: work goes as by day, and the house can be seen from the street. */
+    var lights = true
+    /** The dead leaning on the fence, 0..[PILE]: at the top it gives. */
+    var pile = 0
         internal set
     val barricades get() = (level(Upgrade.BARRICADES) - if (breached) 1 else 0).coerceAtLeast(0)
     private val levels = IntArray(Upgrade.values().size)
@@ -58,7 +63,7 @@ class Camp {
         internal set
     internal fun reset() { day = 1; hour = Hour.MORNING; cooked = false; breached = false; levels.fill(0); jobs.clear(); hungry = false }
 
-    companion object {
+    companion object { const val PILE = 4;
         const val MAX_LEVEL = 3
         /** People fed by one thing to eat, the share of days on which something happens, and a scavenger's luck. */
         const val FED = 6

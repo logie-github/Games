@@ -133,7 +133,7 @@ class ItemCatalogTest {
         val always = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
         // enough is known of the place that a section seldom passes without somebody looking it over
         var g = Game(); var tries = 0
-        g.neighborhood.bands.leak = 100f
+        g.neighborhood.bands.leak = 100f; g.extremes = false
         while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay() else g.spend() }
         org.junit.jupiter.api.Assertions.assertEquals(Game.Lurk.SCOUT, g.lurker)
         // warned off, they are gone and nothing follows
@@ -141,7 +141,7 @@ class ItemCatalogTest {
         org.junit.jupiter.api.Assertions.assertNull(g.lurker)
         org.junit.jupiter.api.Assertions.assertEquals(0, g.neighborhood.bands.cased)
         // left alone, they go back with what they saw, and the morning's log may have it
-        g = Game(); g.neighborhood.bands.leak = 100f; tries = 0
+        g = Game(); g.neighborhood.bands.leak = 100f; g.extremes = false; tries = 0
         while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay() else g.spend() }
         if (g.canAct) g.spend() else g.newDay()
         org.junit.jupiter.api.Assertions.assertEquals(2, g.neighborhood.bands.cased)
@@ -182,5 +182,26 @@ class ItemCatalogTest {
         val h = Game(true); h.bite(true, always); val who = h.player
         h.newDay(); org.junit.jupiter.api.Assertions.assertTrue(who in h.party)
         h.newDay(); org.junit.jupiter.api.Assertions.assertFalse(who in h.party)
+    }
+
+    @Test fun herdsFencesAndLights() {
+        val o = Outlook.section(kotlin.random.Random(1), Rain.CLEAR, Hour.MORNING, herd = true)
+        org.junit.jupiter.api.Assertions.assertTrue(o.herd && o.dead == Dead.SWARM && o.luck == -3 && o.crowd == 3f)
+        org.junit.jupiter.api.Assertions.assertTrue(o.read().any { it.startsWith("A herd") })
+        // the special is only called out once the scanner is fitted
+        val sp = Outlook(Rain.CLEAR, Dead.FEW, false, special = true)
+        org.junit.jupiter.api.Assertions.assertTrue(sp.read().none { it.startsWith("One of them") } && sp.read(scanner = true).any { it.startsWith("One of them") })
+        // the dead on the fence: braced with a part, or it goes
+        val g = Game(true); g.camp.pile = 2; g.stash.add(ItemCatalog.all.first { it.kind == ItemKind.PART })
+        org.junit.jupiter.api.Assertions.assertTrue(g.brace()); org.junit.jupiter.api.Assertions.assertEquals(0, g.camp.pile)
+        // lights out: nothing goes wrong by day, and the house tells nobody where it is at night
+        g.camp.lights = false
+        val always = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
+        g.camp.hour = Hour.MORNING; org.junit.jupiter.api.Assertions.assertFalse(g.fumbled(always))
+        g.camp.hour = Hour.NIGHT; org.junit.jupiter.api.Assertions.assertTrue(g.fumbled(always))
+        val leak = g.neighborhood.bands.leak; g.newDay(); org.junit.jupiter.api.Assertions.assertTrue(g.neighborhood.bands.leak <= leak)
+        // people let in and robbed leave knowing the house
+        val b = g.neighborhood.bands; val fam = b.wanderers(kotlin.random.Random(3), listOf("a", "b"), 3)
+        b.fleece(fam); org.junit.jupiter.api.Assertions.assertTrue(fam.knows == 3 && fam.mood == Mood.HOSTILE && fam.loot.isEmpty())
     }
 }

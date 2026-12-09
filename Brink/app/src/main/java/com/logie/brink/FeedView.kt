@@ -79,6 +79,12 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** The fenced yard: nothing wanders into it while the fence holds. */
     var yardShut = true
         set(v) { field = v; if (!interior) sim.closed = if (v) setOf("back") else emptySet() }
+    /** The cameras mark the worst of the dead in green. */
+    var scanner = false
+    /** What the camera screen says of whoever is out front. */
+    var lurkLine = "Somebody is standing out front. Tap them to go out."
+    private var marked: Actor? = null
+    private val greenPaint = Paint().apply { isFilterBitmap = false; colorFilter = android.graphics.PorterDuffColorFilter(0xFF40FF70.toInt(), android.graphics.PorterDuff.Mode.SRC_IN) }
     /** The cameras have been fitted to see in the dark. */
     var optics = false
     /** What the cameras caught overnight, shown under the reading in the morning. */
@@ -125,7 +131,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private fun raiders(dt: Float) {
         val iter = downed.entries.iterator()
         while (iter.hasNext()) { val e = iter.next(); e.setValue(e.value - dt); if (e.value <= 0f) { sim.actors.remove(e.key); corpses.remove(e.key); iter.remove() } }
-        if (!outlook.raiders) return
+        if (!outlook.raiders) { marked = if (!outlook.special) null else marked?.takeIf { it in sim.actors } ?: sim.actors.firstOrNull { it !in corpses && !it.leaving && it !== stalker && it !== outHero }; return }
         if (gang.isEmpty()) {
             val area = world.area(feeds[if (current >= 0) current else 0].cam.area)
             val at = area.nav.randomPoint(rnd)
@@ -135,7 +141,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 gang.add(a); folk[a] = Folk(gangSprites.rollLook(m.id, kotlin.random.Random(rnd.nextLong())), 1f)
             }
         }
-        val dead = sim.actors.filter { it !in gang && it !in corpses && !it.leaving }
+        val dead = sim.actors.filter { it !in gang && it !in corpses && !it.leaving && it !== stalker && it !== outHero }
+        marked = if (!outlook.special) null else marked?.takeIf { it in sim.actors } ?: dead.firstOrNull()
         for (g in gang) dead.firstOrNull { sim.touching(g, it) }?.let { z ->
             sim.actors.remove(z)
             val body = sim.spawnAt(z.area.id, z.pos, autonomous = false, model = z.model)
@@ -581,6 +588,12 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.save(); canvas.concat(spriteMatrix)
         val sheet = if (who != null) (if (posed) sprites.poseAtlas(a.model.id, set, who.look) else sprites.atlas(a.model.id, set, who.look))
             else if (posed) sprites.poseAtlas(a.model.id, set) else sprites.atlas(a.model.id, set)
+        if (a === marked && scanner && !dead) {
+            // the scanner's mark: the figure again, a little larger and breathing, in irradiated green
+            val k = 1.06f + 0.05f * kotlin.math.sin(SystemClock.uptimeMillis() / 260.0).toFloat()
+            canvas.save(); canvas.scale(k, k, sprites.anchorX, sprites.anchorY - sprites.bodyPx(set) / 2f)
+            greenPaint.alpha = 120; canvas.drawBitmap(sheet, frameSrc, frameDst, greenPaint); canvas.restore()
+        }
         canvas.drawBitmap(sheet, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
         canvas.restore()
 
@@ -648,8 +661,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         // what the street says about going out, read off the picture for whoever is watching
         if (!interior) { hud.textSize = u * 0.85f
-            val lines = outlook.read(vague) + (if (stalker != null) listOf("Somebody is standing out front. Tap them to go out.") else emptyList()) + log.map { "Overnight: $it" }
-            lines.forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed") || line.startsWith("Somebody")) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
+            val lines = outlook.read(vague, scanner) + (if (stalker != null) listOf(lurkLine) else emptyList()) + log.map { "Overnight: $it" }
+            lines.forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed") || line == lurkLine) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
                 canvas.drawText(line.uppercase(), feedRect.left + u, feedRect.top + u * (4.4f + i * 1.25f), hud) }
             hud.color = 0xFFE8E6F0.toInt() }
         hud.clearShadowLayer()

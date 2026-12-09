@@ -86,7 +86,7 @@ class MainActivity : Activity() {
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
         val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
-            game.camp.hour.clock, inside = 0, crowd = game.outlook.crowd)   // the ones inside are met room by room
+            game.camp.hour.clock, inside = 0, crowd = game.outlook.crowd, special = game.outlook.special)   // the ones inside are met room by room
         lateinit var walk: ExpeditionView
         walk = ExpeditionView(this, game, journey,
             onFight = { enemies, done ->
@@ -340,6 +340,8 @@ class MainActivity : Activity() {
     private fun syncTime() { syncRooms(); feed.outlook = game.outlook
         feed.yardShut = !game.camp.breached; feed.optics = game.camp.level(com.logie.brink.engine.Upgrade.OPTICS) > 0; feed.vague = game.vague
         feed.log = if (game.camp.hour == com.logie.brink.engine.Hour.MORNING) game.log.toList() else emptyList()
+        feed.scanner = game.camp.level(com.logie.brink.engine.Upgrade.SCANNER) > 0
+        feed.lurkLine = when (game.lurker) { Game.Lurk.WOUNDED -> "Somebody is down on the pavement out front. Tap them to go out."; Game.Lurk.REFUGEES -> "A family is passing the front of the house. Tap them to call them over."; else -> "Somebody is standing out front. Tap them to go out." }
         feed.hero = game.player.growth.id; feed.lurker = game.lurker != null
         feed.onConfront = { confront() }
         feed.setTime(when (game.camp.hour) { com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
@@ -353,6 +355,49 @@ class MainActivity : Activity() {
         val who = game.lurker ?: return
         busy = null; show(baseLayer)
         val rnd = kotlin.random.Random.Default
+        val bands = game.neighborhood.bands
+        fun gained(items: List<ItemType>): String { game.stash.addAll(items); return if (items.isEmpty()) "They had nothing." else "Into the stash: " + items.joinToString(", ") { it.name } + "." }
+        fun done(line: String) { game.dealt(); syncTime(); tell(baseLayer, "Out front", line) { busy = null } }
+        fun fightThem(band: com.logie.brink.engine.Band, won: () -> Unit) {
+            val view = BattleView(this, game, game.fight(band.enemies(), spoils = band.loot)) { result ->
+                busy = null; show(baseLayer)
+                if (result == BattleState.WON) won() else if (result == BattleState.LOST) fallen() else { game.dealt(); syncTime() }
+            }
+            busy = view; show(view)
+        }
+        if (who == Game.Lurk.WOUNDED) {
+            val band = bands.wanderers(rnd, npcIds, 1)
+            ask(baseLayer, "Out front", listOf("A stranger, face down, breathing. A bag under one arm. Nobody else on the street that you can see."), listOf("Carry them in (1 healing item)", "Take the bag", "Leave them")) { i ->
+                when (i) {
+                    0 -> { val at = game.stash.indexOfFirst { it.kind == com.logie.brink.engine.ItemKind.HEAL }
+                        if (at < 0) tell(baseLayer, "Out front", "There is nothing in the stash to treat them with.") { busy = null }
+                        else { game.stash.removeAt(at); game.deed(com.logie.brink.engine.Deed.HELP); bands.settle(band); done("They come round on the kitchen floor two hours later and do not ask where they are. One more at the base, and one more mouth. " + gained(band.loot.toList().also { band.loot.clear() })) } }
+                    1 -> { val took = bands.fleece(band); bands.heard(rnd); done("They do not wake while you take it. If anybody was watching from a window, they saw. " + gained(took)) }
+                    else -> { game.deed(com.logie.brink.engine.Deed.ABANDON); done("You go back in. When you look again the pavement is empty.") }
+                }
+            }
+            return
+        }
+        if (who == Game.Lurk.REFUGEES) {
+            val band = bands.wanderers(rnd, npcIds, 2 + rnd.nextInt(2))
+            ask(baseLayer, "Out front", listOf("${band.members.size} of them, with bags. They stop when you raise a hand, and the one in front keeps the others behind.", "They know now that somebody lives here."), listOf("Offer them a place", "Trade (1 healing item for a part)", "Let them in, then turn on them", "Send them on")) { i ->
+                when (i) {
+                    0 -> { bands.settle(band); done("They come in without believing it. ${band.members.size} more at the base, and ${band.members.size} more mouths. " + gained(band.loot.toList().also { band.loot.clear() })) }
+                    1 -> { val at = game.stash.indexOfFirst { it.kind == com.logie.brink.engine.ItemKind.HEAL }; val part = com.logie.brink.engine.ItemCatalog.all.filter { it.kind == com.logie.brink.engine.ItemKind.PART }.random(rnd)
+                        if (at < 0) { bands.noise(3f); done("You have nothing they want. They go on, and they will remember the house.") }
+                        else { game.stash.removeAt(at); game.stash.add(part); bands.noise(3f); done("A fair swap on the step: ${part.name}. They go on, and they will remember the house.") } }
+                    2 -> ask(baseLayer, "Inside", listOf("The door is shut behind them. They are looking at the room, not at you."), listOf("Take everything they have", "Kill them", "Keep them to work")) { j ->
+                        when (j) {
+                            0 -> done("They are put out of the back with nothing. " + gained(bands.fleece(band)) + " They know the house, and they will not forget it.")
+                            1 -> fightThem(band) { bands.felled(band, band.adults); done("It is over quickly. Nobody outside heard, or nobody has come. " + gained(band.loot.toList().also { band.loot.clear() })) }
+                            else -> { bands.capture(band, cowed = true); done("They are shown where they will sleep, and what happens if they try the door.") }
+                        }
+                    }
+                    else -> { bands.noise(3f); done("They go on up the street. They know somebody lives here now.") }
+                }
+            }
+            return
+        }
         ask(baseLayer, "Out front", listOf(if (who == Game.Lurk.SCOUT) "He does not run. He looks past you at the door, and at the windows, and then at you." else "They stop when they see you come out, half turned to go, and wait to see what you will do."),
             listOf("Warn them off", "Attack", "Go back in")) { i ->
             when (i) {
@@ -369,7 +414,10 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun worked(title: String, line0: String) { val line = (listOf(line0) + game.notices).joinToString(" "); game.notices.clear(); syncTime(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
+    private fun worked(title: String, line0: String) {
+        // night work with the lights out: about one time in three somebody is hurt at it
+        val dark = if (!game.camp.lights && !game.canAct && kotlin.random.Random.nextFloat() < Game.DARK) { game.player.health -= 8; listOf("Working by feel in the dark, somebody opens a hand on the tools.") } else emptyList()
+        val line = (listOf(line0) + dark + game.notices).joinToString(" "); game.notices.clear(); syncTime(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
     private fun morning() {
         busy = null; show(baseLayer)
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
@@ -442,7 +490,7 @@ class MainActivity : Activity() {
                     else tell(baseLayer, ups[i].label, if (!game.canAct) "It is too late to start on that." else "That cannot be built now: it takes parts from the stash.") { campMenu() }
                 }
                 1 -> ask(baseLayer, "Work", listOf("Each of these takes a section of the day."),
-                    listOf("Cook a meal (1 food)", "Treat wounds (1 healing item)", "Nap", if (camp.breached) "Mend the barricades (1 part)" else "Barricades are sound", game.bitten?.let { "Take off ${it.growth.name}'s ${it.bitten!!.first.label} (1 healing item)" } ?: "Nobody is bitten", "Back")) { i ->
+                    listOf("Cook a meal (1 food)", "Treat wounds (1 healing item)", "Nap", if (camp.breached) "Mend the barricades (1 part)" else "Barricades are sound", game.bitten?.let { "Take off ${it.growth.name}'s ${it.bitten!!.first.label} (1 healing item)" } ?: "Nobody is bitten", if (camp.pile > 0) "Brace the fence (1 part)" else "The fence is clear", if (camp.lights) "Lights: ON after dark" else "Lights: OFF after dark", "Back")) { i ->
                     when (i) {
                         0 -> if (game.cook()) worked("Cooked", "A hot meal for tonight: one thing fewer will be eaten, and everybody sleeps the better for it.")
                             else tell(baseLayer, "Cook", if (camp.cooked) "There is already a meal for tonight." else if (!game.canAct) "It is too late to cook." else "There is nothing in the stash to cook.") { campMenu() }
@@ -452,6 +500,8 @@ class MainActivity : Activity() {
                         4 -> { val who = game.bitten
                             if (who == null) campMenu() else if (game.amputate() != null) worked("Done", "It is done with what there was, on the kitchen table. ${who.growth.name} will live.")
                             else tell(baseLayer, "The bite", if (!game.canAct) "It is too late for that tonight." else "There is nothing in the stash to dress it with.") { campMenu() } }
+                        5 -> if (game.brace()) worked("Braced", "The fence is shored up and the ones leaning on it pushed off.") else tell(baseLayer, "The fence", if (game.camp.pile == 0) "Nothing is leaning on the fence." else if (!game.canAct) "It is too late for that." else "Bracing it takes a part from the stash.") { campMenu() }
+                        6 -> { camp.lights = !camp.lights; tell(baseLayer, "Lights", if (camp.lights) "Lights on after dark: work goes as by day, and the house can be seen from the street." else "Lights out after dark: the house tells nobody it is lived in, and night work may go wrong.") { campMenu() } }
                         3 -> if (game.repair()) worked("Mended", "The barricades are sound again.")
                             else tell(baseLayer, "Barricades", if (!camp.breached) "There is nothing to mend." else if (!game.canAct) "It is too late for that." else "Mending them takes a part from the stash.") { campMenu() }
                         else -> campMenu()

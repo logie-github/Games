@@ -424,6 +424,8 @@ class Game(private val full: Boolean = false) {
                 Dead.MANY -> "The dead go by the front of the house in numbers, most of the night."; Dead.SWARM -> "The street in front of the house is full of the dead until first light." })
         } else log.add("Fog sits on the street all night. The cameras show nothing.")
         if (night.rain.ordinal >= Rain.RAIN.ordinal) log.add("Rain falls until first light.")
+        if (camp.lights) neighborhood.bands.noise(LIT)
+        if (extremes && herd == 0 && sky.nextFloat() < Outlook.HERD) { herd = Outlook.HERD_SECTIONS; log.add("The dead come down the street in a body that takes the whole road, and keep coming.") }
         val wet = Outlook.weather(sky, night.rain)
         turn(wet, extremes && wet == Rain.CLEAR && sky.nextFloat() < Outlook.FOG, extremes && sky.nextFloat() < Outlook.COLD)
         log.addAll(0, unseen); unseen.clear()
@@ -537,6 +539,18 @@ class Game(private val full: Boolean = false) {
     fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; turn(outlook.rain, outlook.fog, outlook.cold); return true }
     /** Whether fog and cold snaps come at all (not in the full-party game the tests use). */
     var extremes = !full
+    /** Sections a herd still has to pass. */
+    private var herd = 0
+    /** Braces the fence before it goes: a part and a section, and the dead on it are pushed off. */
+    fun brace(): Boolean {
+        if (!canAct || camp.pile == 0) return false
+        val i = stash.indexOfFirst { it.kind == ItemKind.PART }; if (i < 0) return false
+        stash.removeAt(i); val ok = spend(); camp.pile = 0; return ok
+    }
+    /** The ones on the fence have been put down by hand. */
+    fun cleared() { camp.pile = 0 }
+    /** After dark with the lights out, work goes wrong about one time in three: the section is spent all the same. */
+    fun fumbled(rnd: kotlin.random.Random): Boolean = !camp.lights && camp.hour == Hour.NIGHT && rnd.nextFloat() < DARK
     /** Sections of the day the dead stay drawn by a noise, and how many are left of that. */
     private var drawn = 0
     /** Shots, or a fight loud enough to carry: more of the dead on the street for a day. */
@@ -544,6 +558,8 @@ class Game(private val full: Boolean = false) {
     /** Somebody outside with an interest in the house: sent ahead of a raid, or come along behind after a trip. */
     enum class Lurk(val seen: String, val missed: String) {
         SCOUT("A man is standing at the end of the drive, looking at the house.", "A man stands at the end of the drive for a long while, looking at the house, and walks off the way he came."),
+        WOUNDED("Somebody has gone down on the pavement out front and is not getting up.", "Somebody lies on the pavement out front for an hour, and is gone by the time anybody looks again."),
+        REFUGEES("A family is coming up the street with everything they own on their backs.", "A family with bags goes by the front of the house without stopping."),
         TAIL("Somebody has come up the street behind you and stopped where the door can be seen.", "Somebody follows you back as far as the corner, watches which door you use, and goes.")
     }
     /** Whoever is out there this section, if anybody; the cameras show them, and they can be gone out to. */
@@ -561,12 +577,18 @@ class Game(private val full: Boolean = false) {
     private fun turn(rain: Rain, fog: Boolean, cold: Boolean) {
         val b = neighborhood.bands
         lurker?.let { l ->
-            if (l == Lurk.SCOUT) b.cased = 2 else b.noise(TAILED)
+            if (l == Lurk.SCOUT) b.cased = 2 else if (l == Lurk.TAIL) b.noise(TAILED)
             if (watched || sky.nextFloat() < 0.5f) unseen.add(l.missed)
         }
         lurker = null
-        outlook = Outlook.section(sky, rain, camp.hour, fog, cold, drawn > 0); if (drawn > 0) drawn--
-        if (canAct && sky.nextFloat() < (SCOUT + SCOUT_KNOWN * b.exposure / 100f) * outlook.seen) spot(Lurk.SCOUT)
+        outlook = Outlook.section(sky, rain, camp.hour, fog, cold, drawn > 0, herd > 0); if (drawn > 0) drawn--; if (herd > 0) herd--
+        // the dead lean on the fence when there are enough of them, and drift off it when the street is quiet
+        camp.pile = (camp.pile + when { outlook.herd -> 2; outlook.dead.ordinal >= Dead.MANY.ordinal -> 1; outlook.dead == Dead.QUIET -> -1; else -> 0 }).coerceIn(0, Camp.PILE)
+        if (camp.pile >= Camp.PILE && !camp.breached) { camp.breached = true; camp.pile = 0; notices.add("The fence has gone over under the weight of them. The yard is open.") }
+        else if (camp.pile == Camp.PILE - 1) notices.add("The dead are stacked against the side fence. It will not hold much longer.")
+        if (!canAct || outlook.herd) return
+        if (sky.nextFloat() < (SCOUT + SCOUT_KNOWN * b.exposure / 100f) * outlook.seen) spot(Lurk.SCOUT)
+        else if (extremes && sky.nextFloat() < PASSERS * outlook.road) spot(if (sky.nextFloat() < 0.4f) Lurk.WOUNDED else Lurk.REFUGEES)
     }
     private fun spot(l: Lurk) { lurker = l; if (watched) notices.add("From the monitors: " + l.seen) }
     /** Talked to from the step: a steady voice sends them off for good more often than not. False when it did not take. */
@@ -620,7 +642,7 @@ class Game(private val full: Boolean = false) {
     fun nap(): Boolean { if (!canAct) return false; for (p in party) p.health += NAP; return spend() }
 
     companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15; const val TREAT_DAYS = 3; const val SCAR = 0.35f; const val ESCAPE = 0.6f
-        const val SCOUT = 0.03f; const val SCOUT_KNOWN = 0.15f; const val TAIL = 0.08f; const val TAIL_KNOWN = 0.2f; const val TAILED = 8f }
+        const val SCOUT = 0.03f; const val SCOUT_KNOWN = 0.15f; const val TAIL = 0.08f; const val TAIL_KNOWN = 0.2f; const val TAILED = 8f; const val PASSERS = 0.07f; const val LIT = 1.5f; const val DARK = 0.33f }
 
     /** Uses the item in [slot] on the player. Returns the line to show. */
     fun use(slot: Int): String {

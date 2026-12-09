@@ -304,7 +304,7 @@ class Journey(val trip: Trip, val legs: List<Leg>) {
 
         /** Rolls the encounters of a walk. [roster] are the zombie models about right now, [hour] the time of day
          *  (0..24) and [inside] how many zombies are in the house itself. */
-        fun plan(trip: Trip, rnd: Random, roster: List<ActorModel>, hour: Float, inside: Int, crowd: Float = 1f): Journey {
+        fun plan(trip: Trip, rnd: Random, roster: List<ActorModel>, hour: Float, inside: Int, crowd: Float = 1f, special: Boolean = false): Journey {
             val total = trip.metres
             val count = Math.max(1, Math.round(total / LEG_METRES))
             val per = total / count
@@ -319,6 +319,9 @@ class Journey(val trip: Trip, val legs: List<Leg>) {
                 val n = if (meet) 1 + (if (rnd.nextFloat() < 0.35f + 0.3f * ZombieTide.night(hour)) 1 else 0) + (if (rnd.nextFloat() < 0.1f) 1 else 0) else 0
                 Leg(per, if (n > 0) group(n) else emptyList(), "Street")
             }.toMutableList()
+            // the one seen on the cameras is on the road somewhere: bigger, harder and worth more than its kind
+            if (special && legs.isNotEmpty()) { val at = rnd.nextInt(legs.size); val m = roster[rnd.nextInt(roster.size)]; val k = ZombieKind.BRUTE
+                legs[at] = Leg(legs[at].metres, legs[at].enemies + Enemy(m.id, "Abomination", k.hp * 2, k.atk + 4, k.speed + 2, k.defense + 2, xp = k.xp * 3), legs[at].label) }
             if (inside > 0) legs.add(Leg(0f, group(inside), "At the door"))
             else legs.add(Leg(0f, emptyList(), "At the door"))
             return Journey(trip, legs)

@@ -566,6 +566,23 @@ The bitten have two days. Camp > Work > "Take off ..." (`Game.amputate`) costs a
 hand (strength -3, agility -1) or foot (agility -3, stamina -1) for good, 30 health, and 8 approval from everybody.
 The base readout shows the days left. The bandaged stump is not drawn on the figure yet.
 
+## Herds, the worst of the dead, the fence, lights and passers-by
+
+- **Herd**: 5% a morning; for three sections the street is a swarm whatever else (`Outlook.herd`, crowd 3x, luck -3).
+  Trips are allowed and go through it. The morning log says when one has set out.
+- **Special**: 10% a section (20% in a herd) one of the dead is an Abomination (a Brute at twice the health), and a
+  trip that section meets it on the road. `Upgrade.SCANNER` makes the cameras say so and draws it with a pulsing green
+  copy a few percent larger.
+- **Fence** (`Camp.pile`, 0..4): rises a step each section the street is at "many" or worse (two in a herd), falls
+  when quiet. At 4 the fence goes over (`breached`, which also opens the yard to the dead). Camp > Work > Brace costs
+  a part and a section and clears it.
+- **Lights** (`Camp.lights`, Camp > Work): on, each night adds 1.5 to what is known of the base; off, a third of night
+  jobs cost the one doing them 8 health.
+- **Wounded stranger / refugees** (`Game.Lurk`, 7% a section, fewer in rain): shown out front on the cameras like a
+  scout. The wounded can be carried in (a healing item; they become a resident), robbed, or left. Refugees can be
+  given a place, traded with, sent on, or let in and then robbed, killed or kept to work. Each choice goes through
+  `Game.deed`, so the companions judge it.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

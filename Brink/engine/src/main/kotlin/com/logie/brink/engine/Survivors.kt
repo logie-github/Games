@@ -311,6 +311,13 @@ class Bands {
         if (ids.isEmpty() || rnd.nextFloat() >= (Survivors.RAID_BASE + Survivors.RAID_KNOWN * exposure / 100f) * ease * seen) return null
         return party(rnd, ids)
     }
+    /** People on the road with what they carry: [n] of them, belonging to no house. */
+    fun wanderers(rnd: Random, ids: List<String>, n: Int): Band =
+        Band(nextId++, List(n) { i -> Survivor(ids[rnd.nextInt(ids.size)], i < 2, if (i == 0 && rnd.nextFloat() < 0.4f) Arms.KNIFE else Arms.FISTS, rnd.nextInt()) }, Survivors.loot(rnd, n, 1f, 0f, 0f).toMutableList())
+    /** [b] comes to live at the base by choice. */
+    fun settle(b: Band) { onDeed?.invoke(Deed.SHELTER); b.mood = Mood.FRIENDLY; b.knows = 3; if (b !in residents) residents.add(b) }
+    /** [b] was let in and robbed: they go with nothing, knowing the house and hating it. */
+    fun fleece(b: Band): List<ItemType> { onDeed?.invoke(Deed.ROB); val took = b.loot.toList(); b.loot.clear(); b.mood = Mood.HOSTILE; b.knows = 3; b.sour(-100); if (b !in roaming) roaming.add(b); return took }
     /** Nights left in which whoever looked the place over may come back for it. */
     var cased = 0
     /** One armed stranger, standing where the cameras can see: belongs to nobody's household. */
