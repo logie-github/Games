@@ -122,8 +122,10 @@ class MainActivity : Activity() {
             onArrive = { val road = com.logie.brink.engine.Road.event(kotlin.random.Random.Default, game)
                 curtain("HOUSE ${house.number}", game.neighborhood.quest(house)?.takeIf { !game.neighborhood.questDone(house) }?.label ?: "") { enter(house, road) } },
             onFinish = { away = false; keep(); busy = null; show(baseLayer); syncHero(); report() })
+        val street = RoadScene(this, game, house)                 // the street behind each meeting's choice
         /** Something on the road: what is seen of it, what can be done, and what came of the choice. */
         fun meet(stop: com.logie.brink.engine.Stop) {
+            street.show(stop)
             val r = game.roads; val title = stop.meeting.title; val picks = r.choices(game, stop)
             ask(layer, title, r.lines(game, stop), picks.map { r.label(game, stop, it) }) { i ->
                 val o = r.choose(game, stop, picks[i.coerceIn(0, picks.size - 1)], rnd, npcIds)
@@ -162,6 +164,7 @@ class MainActivity : Activity() {
         walk.onStop = { at -> val stop = game.roads.due(at); if (stop != null) meet(stop) else walk.goOn() }
         walk.onTurnBack = { home(layer) }
         layer.addView(walk, FrameLayout.LayoutParams(MATCH, MATCH))
+        layer.addView(street, FrameLayout.LayoutParams(MATCH, MATCH))
         busy = layer
     }
 
@@ -657,10 +660,10 @@ class MainActivity : Activity() {
                 ask(baseLayer, "At the door", listOf("Somebody is forcing the door.") + raids.stakes(game, raiders),
                     listOf("Fight", "Hide", "Surrender", if (can) "Pay them off (${raids.price(game)} things)" else "Pay them off (not enough)")) { pick ->
                     when (pick) {
-                        1 -> over(raids.hide(game, raiders, rnd))
-                        2 -> over(raids.surrender(game, raiders, rnd))
-                        3 -> { val r = raids.pay(game, raiders, rnd); if (r == null) door() else over(r) }
-                        else -> {
+                        1 -> raids.hide(game, raiders, rnd).let { r -> staged(RaidScene.Act.HIDE, raiders, r) { over(r) } }
+                        2 -> raids.surrender(game, raiders, rnd).let { r -> staged(RaidScene.Act.SURRENDER, raiders, r) { over(r) } }
+                        3 -> { val r = raids.pay(game, raiders, rnd); if (r == null) door() else staged(RaidScene.Act.PAY, raiders, r) { over(r) } }
+                        else -> staged(RaidScene.Act.FIGHT, raiders) {
                             val had = shotsLeft()
                             val view = BattleView(this, game, game.fight(raiders.enemies(), spoils = raiders.loot.toList())) { result ->
                                 game.waking = false; busy = null; show(baseLayer)
@@ -678,7 +681,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            door()
+            staged(RaidScene.Act.ARRIVE, raiders) { door() }      // first they are seen coming up the drive
             return
         }
         // People held at the base may turn on the player; otherwise whoever lives there has been busy.
@@ -703,6 +706,14 @@ class MainActivity : Activity() {
         val gift = bands.visit(rnd, game.inventory); game.waking = false; keep()
         val lines = game.notices.toList().also { game.notices.clear() } + listOfNotNull(made?.let { handed(it.given, it.left, "The people at the base have for you: ", "") }, gift?.let { handed(it.given, it.left, "People you were kind to came by and left: ", "") })
         if (lines.isNotEmpty()) ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null; caller() } else caller()
+    }
+
+    /** A raid at the door played out in pictures (it decides nothing; [r] is how it was settled, when it has been). A tap
+     *  skips it. The base comes back up after it, except before the fight, which [then] puts up itself. */
+    private fun staged(act: RaidScene.Act, band: Band, r: com.logie.brink.engine.Raids.Result? = null, then: () -> Unit) {
+        val scene = RaidScene(this, game, band, act, found = r?.found == true, carried = r?.taken?.isNotEmpty() == true) {
+            busy = null; if (act != RaidScene.Act.FIGHT) show(baseLayer); then() }
+        busy = scene; show(scene)
     }
 
     // ---- the one saved run
@@ -1062,7 +1073,7 @@ class MainActivity : Activity() {
     }
 
     /** Leaving the app at the base writes the run; in a fight it keeps the save from before. */
-    override fun onPause() { if (busy !is BattleView) keep(); super.onPause() }
+    override fun onPause() { if (busy !is BattleView && busy !is RaidScene) keep(); super.onPause() }
 
     override fun onStop() {
         music?.let { try { musicPosition = it.currentPosition } catch (e: IllegalStateException) { }; it.release() }

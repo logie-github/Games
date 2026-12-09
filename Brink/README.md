@@ -953,6 +953,32 @@ roll; the random meetings on the road come only with `Game.extremes` on.
 - **Overstaying** (`HouseClock.LATE`): 12 ticks past the house's limit the trip costs one more section of the day.
   That, the back streets' delay and a long wait are each told and spent on coming home (`Roads.settle`).
 
+## Raids at the door and the road in pictures
+
+Both are staging only: what happens is settled by `Raids` and `Roads` exactly as before, and a tap anywhere skips a
+scene to its end.
+
+- **Raids at the door** (`RaidScene`, played on a `FeedView` of its own with the figures put down and walked by hand,
+  `FeedView.cast`). Before the choice the raiders are seen on the driveway camera (CAM 04, or CAM 05 or 03 when it is
+  out) coming up the drive from the street, one figure for each adult of the household, in their own people and looks.
+  After it, in the base's rooms: **Fight** has them come in at the front door (the living room's hall) at the party
+  standing ready, and then the fight as before. **Hide** sends the party to the room furthest from the front door
+  (`World.hops`; of rooms as far, the one with the most floor: the master bath), then the raiders come in and go
+  through the rooms on the way; unfound (`Raids.Result.found`) they turn back and leave the way they came, found they
+  walk in on the party. **Surrender** and **Pay off** have them come in past the party standing aside, go to the
+  kitchen stores and leave with sacks over their shoulders (drawn in code; none when nothing was taken). Each picture
+  is held 2 to 5 seconds with a line along the bottom. The outcome is applied when the choice is made; a run left
+  during a scene is not written then, so taken up again it comes back to the same raid with the same dice.
+- **The road** (`RoadScene`): a meeting on the walk (a figure ahead, a stalled car, a call for help, a checkpoint) puts
+  a street view behind its choice, from `StreetViews` (the drafts in `assets/streets`, for the section of the day). A
+  checkpoint (bloodied when the faction is hostile), a call for help, or a figure with the dead thick on the street
+  gets a turned-over street, the worst a bloodied one; otherwise a clean one. Which street follows from the house and
+  the stop. Whoever leads stands small in the foreground with their back to us, whoever goes along a step behind, on
+  the plates' ground rule: eye line at 0.457 of the height, a ground point Z m ahead and X m aside at
+  x = W/2 + 0.85·W·X/Z, y = eye + 0.85·W·2.0/Z in the 1448x1086 plate, a body 1.75 m tall (they stand at Z 7 and 7.8).
+  The season's tint, rain, snow, lying snow, cold and fog go over it as over the cameras (`RainFx`). It goes once the
+  meeting is settled and nothing more is asked over it.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

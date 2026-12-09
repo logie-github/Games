@@ -258,10 +258,10 @@ class SuppliesTest {
         g.camp.lights = false; assertEquals(0.6f, Raids.hideChance(g), 1e-5f); assertTrue(Raids.hideChance(stocked(true)) < alone)
         // unfound, they skim the front rooms and force the way in
         g = stocked(); repeat(2) { g.stash.add(part) }; g.build(Upgrade.BARRICADES); b = raiders(g)
-        r = Raids.hide(g, b, low); assertEquals("They did not find you", r.title); assertEquals(3, r.taken.size); assertTrue(r.hurt.isEmpty() && g.camp.breached)
+        r = Raids.hide(g, b, low); assertEquals("They did not find you", r.title); assertFalse(r.found);assertEquals(3, r.taken.size); assertTrue(r.hurt.isEmpty() && g.camp.breached)
         // found, it is a sacking: six in ten gone, somebody hurt
         g = stocked(); b = raiders(g); r = Raids.hide(g, b, high)
-        assertEquals(6, r.taken.size); assertEquals(listOf(g.player), r.hurt); assertEquals(g.player.maxHealth - Raids.FOUND, g.player.health)
+        assertEquals(6, r.taken.size); assertEquals(listOf(g.player), r.hurt); assertEquals(g.player.maxHealth - Raids.FOUND, g.player.health); assertTrue(r.found)
         // a lost fight: the same share, the barricades forced, one of those at home hurt but never killed, the household that lived there marched off
         g = stocked(true); repeat(2) { g.stash.add(part) }; g.build(Upgrade.BARRICADES); b = raiders(g)
         val fam = g.neighborhood.bands.wanderers(Random(5), listOf("a"), 2); g.neighborhood.bands.settle(fam)

@@ -270,6 +270,15 @@ class World(val cameras: List<Camera>, val areas: List<Area>, val links: List<Li
 
     fun isSpawn(area: String, exit: String) = spawns.any { it.area == area && it.exit == exit }
 
+    /** How many doorways each area is from [from], counting only linked exits; areas that cannot be reached are left out. */
+    fun hops(from: String): Map<String, Int> {
+        val out = linkedMapOf(from to 0); val queue = ArrayDeque(listOf(from))
+        while (queue.isNotEmpty()) { val a = queue.removeFirst()
+            for (l in links) { val b = if (l.areaA == a) l.areaB else if (l.areaB == a) l.areaA else continue
+                if (b !in out) { out[b] = out.getValue(a) + 1; queue.addLast(b) } } }
+        return out
+    }
+
     companion object {
         @Suppress("UNCHECKED_CAST")
         fun parse(json: String): World {

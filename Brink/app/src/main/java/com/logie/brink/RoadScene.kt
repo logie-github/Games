@@ -1,0 +1,146 @@
+package com.logie.brink
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import com.logie.brink.engine.Dead
+import com.logie.brink.engine.Game
+import com.logie.brink.engine.Hour
+import com.logie.brink.engine.MapHouse
+import com.logie.brink.engine.Meeting
+import com.logie.brink.engine.RoomState
+import com.logie.brink.engine.Stop
+import kotlin.math.min
+
+/**
+ * The road at a meeting, in a picture: put up behind the choice when the walk to [house] stops for something
+ * ([show]), a street view from `StreetViews` with whoever leads (and whoever goes along) standing small in the
+ * foreground, their backs to us, under the same season's tint, rain, snow and fog as the cameras.
+ *
+ * The street is turned over or bloodied when the meeting looks dangerous from where the party stands (a checkpoint,
+ * a call for help, or the dead thick on the street), and clean otherwise; which street it is follows from the house
+ * and the stop, so the same meeting always shows the same place. It does not let on what the meeting really is.
+ *
+ * Figures stand on the plate's ground: the eye line is at [EYE] of its height, and a point on the ground [Z] metres
+ * ahead and [X] metres to the side is at `x = W/2 + F·X/Z`, `y = eye + F·CAM_H/Z` in plate pixels (F = 0.85·W);
+ * a body is [BODY] metres tall.
+ *
+ * It takes itself down once the meeting is settled and nothing is put up over it any more, or the trip is over.
+ */
+class RoadScene(context: Context, private val game: Game, private val house: MapHouse) : View(context) {
+    private var stop: Stop? = null
+    private var plate: Bitmap? = null
+    private var shownAt = 0L
+    private val people by lazy { ZombieSprites(context.assets, "humans", "humans.json") }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val plain = Paint().apply { isFilterBitmap = true }
+    private val figure = Paint().apply { isFilterBitmap = false }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
+    private val rect = RectF()
+    private val src = Rect()
+    private val dst = RectF()
+
+    init { visibility = GONE }
+
+    /** Puts the road up behind the choice about [s]. */
+    fun show(s: Stop) {
+        if (s !== stop || visibility != VISIBLE) shownAt = SystemClock.uptimeMillis()
+        stop = s
+        plate = StreetViews.load(context.assets, place(s), state(s), tod())
+        visibility = VISIBLE
+        invalidate()
+    }
+
+    /** Dangerous-looking meetings get a turned-over street, the worst a bloodied one. */
+    private fun state(s: Stop): RoomState {
+        val o = game.outlook
+        val swarm = o.herd || o.dead == Dead.SWARM
+        val many = o.dead.ordinal >= Dead.MANY.ordinal
+        return when (s.meeting) {
+            Meeting.CHECKPOINT -> if (s.faction?.let { game.factions.hostile(it) } == true || swarm) RoomState.BLOODY else RoomState.RANSACKED
+            Meeting.CALL -> if (swarm) RoomState.BLOODY else RoomState.RANSACKED
+            Meeting.FIGURE -> if (swarm) RoomState.BLOODY else if (many) RoomState.RANSACKED else RoomState.TIDY
+            Meeting.CAR -> if (many) RoomState.RANSACKED else RoomState.TIDY
+        }
+    }
+
+    /** Which street: from the house and the stop alone. */
+    private fun place(s: Stop) = house.id * 31 + s.at * 7 + s.meeting.ordinal * 3
+
+    private fun tod() = when (game.camp.hour) {
+        Hour.MORNING -> TimeOfDay.MORNING; Hour.AFTERNOON -> TimeOfDay.DAY; Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHT }
+
+    /** Settled, with nothing over it any more (or the trip over): down it comes. */
+    private fun spent(): Boolean {
+        val s = stop ?: return true
+        if (!s.done) return false
+        val p = parent as? ViewGroup ?: return true
+        return p.indexOfChild(this) == p.childCount - 1 || game.trip == null
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (spent()) { stop = null; post { if (stop == null) visibility = GONE }; return }
+        val now = SystemClock.uptimeMillis()
+        val w = width.toFloat(); val h = height.toFloat()
+        val fade = ((now - shownAt) / FADE_MS).coerceIn(0f, 1f)
+        val layer = canvas.saveLayerAlpha(0f, 0f, w, h, (fade * 255).toInt())
+        canvas.drawColor(0xFF07060D.toInt())
+        // the plate, whole, as large as fits
+        val s = min(w / PLATE_W, h / PLATE_H)
+        rect.set((w - PLATE_W * s) / 2f, (h - PLATE_H * s) / 2f, (w + PLATE_W * s) / 2f, (h + PLATE_H * s) / 2f)
+        plate?.let { canvas.drawBitmap(it, null, rect, plain) }
+        canvas.save(); canvas.clipRect(rect)
+        // whoever goes along a step behind and to the right, then whoever leads: the farther first
+        figure.colorFilter = tod().filter
+        game.companion?.takeIf { it.health > 0 }?.let { stand(canvas, it.growth.id, ALONG_X, ALONG_Z, s) }
+        stand(canvas, game.player.growth.id, LEAD_X, LEAD_Z, s)
+        val o = game.outlook
+        RainFx.lying(canvas, rect, o.cover)
+        RainFx.draw(canvas, rect, o.rain, now)
+        if (o.cold) { fill.color = 0x30C8E0FF; canvas.drawRect(rect, fill) }
+        if (o.fog) { fill.color = 0xA0B8BCC4.toInt(); canvas.drawRect(rect, fill) }
+        canvas.restore()
+        canvas.restoreToCount(layer)
+        postInvalidateOnAnimation()
+    }
+
+    /** Somebody of the humans set ([model]) standing [x] metres to the side and [z] ahead of the lens, facing away. */
+    private fun stand(c: Canvas, model: String, x: Float, z: Float, s: Float) {
+        if (people.models.none { it.id == model }) return
+        val f = FOCAL * PLATE_W
+        val fx = rect.left + (PLATE_W / 2f + f * x / z) * s
+        val fy = rect.top + (PLATE_H * EYE + f * CAM_H / z) * s
+        val tall = f * BODY / z * s                          // the body's height on screen
+        val k = tall / people.bodyPx(PITCH)
+        c.drawOval(fx - tall * 0.16f, fy - tall * 0.035f, fx + tall * 0.16f, fy + tall * 0.035f, shadow)
+        people.frame(AWAY, false, 0f, src)
+        dst.set(fx - people.anchorX * k, fy - people.anchorY * k, fx + (people.frameW - people.anchorX) * k, fy + (people.frameH - people.anchorY) * k)
+        c.drawBitmap(people.atlas(model, PITCH), src, dst, figure)
+    }
+
+    private companion object {
+        /** The street plates' size, the eye line as a share of their height, the focal length as a share of their
+         *  width, and the lens height in metres: the ground rule the street views were drawn to. */
+        const val PLATE_W = 1448f
+        const val PLATE_H = 1086f
+        const val EYE = 0.457f
+        const val FOCAL = 0.85f
+        const val CAM_H = 2.0f
+        const val BODY = 1.75f
+        /** Where whoever leads stands, and whoever goes along: metres to the side and ahead. */
+        const val LEAD_X = -2.4f
+        const val LEAD_Z = 7f
+        const val ALONG_X = -1.4f
+        const val ALONG_Z = 7.8f
+        /** The baked pitch nearest to looking at somebody 7 m off from 2 m up, and the heading row that walks away. */
+        const val PITCH = "low"
+        const val AWAY = 4
+        const val FADE_MS = 300f
+    }
+}
