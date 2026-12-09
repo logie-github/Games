@@ -482,50 +482,81 @@ def frost(f_day, f, an):
     amt = np.maximum(amt, sf["roof"] * (0.14 + 0.10 * (speck > 0.55)))
     return f_day * (1 - amt[..., None]) + np.array((214.0, 224.0, 236.0)) * amt[..., None]
 
-# ---- snow. One layer per plate, painted in the evening plate's own light, so that the game can draw it
-# ---- over any time of day through that time's colour matrix (lin() in grade()). Its alpha is 255 where
-# ---- a light dusting already lies and 170 where only heavy snow does: remapping alpha picks the depth.
+# ---- snow. Per plate the tool works out where snow lies (cover) and how it is shaded; the colours come
+# ---- from a ramp per time of day, so one mask serves evening, day and midnight.
 
-SNOW_LIT, SNOW_SHADE = np.array((178.0, 163.0, 194.0)), np.array((126.0, 117.0, 160.0))
+SNOW = {    # time of day: (snow in the light, snow in shade, slush where tyres have worn the road)
+    "evening":  ((204, 194, 222), (134, 126, 174), (112, 102, 134)),
+    "day":      ((243, 246, 251), (168, 190, 226), (140, 144, 158)),
+    "midnight": ((80, 92, 130),   (36, 44, 78),    (34, 38, 60)),
+}
 FOCAL, EYE = 0.85, 2.0      # focal length as a fraction of the plate width, eye height in metres
-# sample trails: plate -> (horizon row, [fresh trail, older trail]) as points on the ground in plate pixels
+# sample trails: plate -> [trail to a door, trail along the pavement], points on the ground in plate pixels
 TRAILS = {
-    "street_01": (490, [[(330, 1075), (420, 900), (300, 835), (40, 815)], [(600, 1040), (800, 770), (955, 615)]]),
-    "street_05": (500, [[(655, 1070), (612, 800), (592, 665), (650, 565)], [(560, 770), (400, 690), (290, 640)]]),
-    "street_09": (488, [[(765, 578), (792, 605), (800, 655), (760, 900), (700, 965), (500, 1012)], [(60, 990), (1400, 985)]]),
-    "street_r02": (497, [[(905, 1020), (1150, 800), (1335, 640)], [(700, 935), (400, 700), (250, 592), (190, 548)]]),
-    "street_r10": (503, [[(700, 1065), (720, 900), (560, 610), (330, 575), (290, 548)], [(150, 965), (1300, 965)]]),
-    "street_b05": (500, [[(620, 1065), (650, 905), (760, 725), (812, 645)], [(335, 935), (255, 705), (232, 565)]]),
+    "street_01": [[(330, 1075), (420, 900), (300, 835), (40, 815)], [(600, 1040), (800, 770), (955, 615)]],
+    "street_05": [[(655, 1070), (612, 800), (592, 665), (650, 565)], [(560, 770), (400, 690), (290, 640)]],
+    "street_09": [[(765, 578), (792, 605), (800, 655), (760, 900), (700, 965), (500, 1012)], [(60, 990), (1400, 985)]],
+    "street_r02": [[(905, 1020), (1150, 800), (1335, 640)], [(700, 935), (400, 700), (250, 592), (190, 548)]],
+    "street_r10": [[(700, 1065), (720, 900), (560, 610), (330, 575), (290, 548)], [(150, 965), (1300, 965)]],
+    "street_b05": [[(620, 1065), (650, 905), (760, 725), (812, 645)], [(335, 935), (255, 705), (232, 565)]],
 }
 
 def surfaces(f, an):
     """Where snow can lie, as masks: grass (with shrubs), concrete, asphalt, roof, and the caps on top of
-    things that stand on the ground (cars, fences, hydrants). Colour says what a pixel may be; position
-    (below the horizon, reached from the frame's lower edge without crossing a hard edge) says whether a
-    grey or pink pixel is ground or a wall, door or car."""
+    things that stand on the ground (cars, bins, hydrants). Colour says what a pixel may be: the paving
+    is pinkish (red well over blue), the road a dark neutral purple, and doors, trim and grey siding
+    are none of these. Position does the rest: ground lies under the eye-level line and hangs together
+    with the lawns and the frame's lower edge; tan siding, which has the paving's colour, is known by
+    its boards."""
     alpha, hard, _ = an["sky"]
-    h, w = hard.shape; hz = an["horizon"]
+    h, w = hard.shape; hz = int(HORIZON * h)
     r, g, b = f[..., 0], f[..., 1], f[..., 2]; l = lum(f); ratio = g / np.maximum(r, 1)
-    below = np.zeros((h, w), bool); below[hz + 6:] = True
+    below = np.zeros((h, w), bool); below[hz + 4:] = True
     lights = ndi.binary_dilation(an["core"], iterations=2)
     blood = ndi.binary_dilation((r > 1.5 * g) & (r > 40) & (r - b > 20) & (b < 0.75 * r) & (ratio < 0.6), iterations=1)
     grass = (r - b > 26) & (b < 0.64 * r) & (ratio > 0.58) & (ratio < 0.95) & (l > 30) & (l < 125) & below & ~lights & ~blood
     grass = ndi.binary_opening(grass, iterations=2)
     lab, n = ndi.label(grass)
     if n: grass = np.isin(lab, 1 + np.nonzero(ndi.sum(grass, lab, range(1, n + 1)) > 900)[0])
-    paved = (l > 40) & (l < 150) & (b - g > -4) & (r - g > 6) & (r - b < 34) & below & ~grass & ~lights & ~blood
+    gy, gx = np.abs(ndi.sobel(l, 0)), np.abs(ndi.sobel(l, 1))
+    ev, eh = ndi.uniform_filter(gy, 25), ndi.uniform_filter(gx, 25)
+    clean = ~ndi.binary_dilation(blood, iterations=3)                  # spatter is all edges: leave it out of the count
+    lines = ndi.uniform_filter(((gy > 22) & clean).astype(float), 31) / np.maximum(ndi.uniform_filter(clean.astype(float), 31), 0.2)
+    boards = ((ev > 1.8 * eh) | ~clean) & (lines > 0.30)             # line after line, not one joint
+    boards = ndi.binary_dilation(boards, iterations=3)
+    conc_c = (r - b > 9) & (r - b < 38) & (r - g > 12) & (r - g < 40) & (l > 66) & (l < 165) & below & ~grass & ~lights & ~blood
+    link = ndi.binary_closing(grass | (conc_c & ~boards), iterations=3)
+    seed = np.zeros((h, w), bool); seed[-3:] = True; seed |= grass
+    concrete = ndi.binary_propagation(seed & link, mask=link) & conc_c
+    concrete = ndi.binary_opening(concrete, iterations=2)
+    asph_c = (l > 34) & (l < 86) & (np.abs(r - b) < 10) & (r - g > 4) & below & ~grass & ~blood
     edges = ndi.gaussian_gradient_magnitude(l, 1.0) > 9
+    open_ = asph_c & ~edges
     seed = np.zeros((h, w), bool); seed[-3:] = True
-    lo = hz + int(0.3 * (h - hz)); seed[lo:, :3] = True; seed[lo:, -3:] = True
-    seed |= ndi.binary_dilation(grass, iterations=5)
-    open_ = paved & ~edges
-    ground = ndi.binary_propagation(seed & open_, mask=open_)
-    ground = ndi.binary_closing(ground, iterations=3) & paved
-    ground = ndi.binary_opening(ground, iterations=2)
-    asphalt = ground & (l < 78); concrete = ground & ~asphalt
+    kerb = ndi.binary_dilation(concrete, iterations=12)
+    lab, n = ndi.label(open_)
+    if n:       # a stretch of road is big and runs along paving; a dark wall or car side does neither
+        area = ndi.sum(open_, lab, range(1, n + 1)); along = ndi.sum(kerb & open_, lab, range(1, n + 1))
+        seed |= np.isin(lab, 1 + np.nonzero((area > 6000) & (along > 250))[0])
+    asphalt = ndi.binary_propagation(seed & open_, mask=open_)
+    if asphalt.sum() > 5000:        # a road is one even colour; a dark car beside it is not
+        med = np.median(f[asphalt], 0)
+        even = np.abs(np.stack([ndi.gaussian_filter(f[..., c], 5) for c in range(3)], -1) - med).sum(-1) < 26
+        asphalt &= even
+    asphalt = ndi.binary_closing(asphalt, iterations=3) & asph_c
+    asphalt = ndi.binary_opening(asphalt, iterations=3)
+    # paving with a film of blood on it is redder than paving and busier than siding: it counts as ground
+    # where it lies no higher in its column than ground already found, so a spattered door stays a door
+    found = grass | concrete | asphalt
+    first = np.where(found.any(0), found.argmax(0), h)
+    film = (r - b >= 38) & (r - b < 90) & (r - g > 20) & (l > 50) & (l < 150) & below & ~blood & ~grass
+    film &= ndi.binary_dilation(blood, iterations=50) & (np.arange(h)[:, None] >= first[None, :] - 10)
+    film = ndi.binary_opening(film, iterations=1)
+    concrete |= film
+    ground = concrete | asphalt
     dark = (b - g > 6) & (l > 28) & (l < 74) & ~hard & ~ground
-    dark[hz + 40:] = False
-    dark = ndi.binary_opening(dark, iterations=5)
+    dark[hz:] = False
+    dark = ndi.binary_opening(dark, iterations=3)
     trees = (g >= b + 3) & (l < 75) & ~hard
     trees[hz:] = False
     near = ndi.binary_dilation(hard | ndi.binary_opening(trees, iterations=2), iterations=9)
@@ -533,7 +564,8 @@ def surfaces(f, an):
     roof = np.zeros((h, w), bool)
     for i, sl in enumerate(ndi.find_objects(lab), 1):
         m = lab[sl] == i
-        if m.sum() > 1800 and near[sl][m].mean() > 0.03 and sl[0].start < hz: roof[sl] |= m
+        ww, hh = sl[1].stop - sl[1].start, sl[0].stop - sl[0].start
+        if m.sum() > 500 and (near[sl] & m).sum() > 1.0 * ww and near[sl][m].mean() > 0.03 and ww > (1.2 if m.sum() < 4000 else 0.6) * hh: roof[sl] |= m
     roof = ndi.binary_dilation(roof, iterations=2) & ~hard & ~ground
     # caps: the top few rows of anything that has ground (or grass) right above it
     base = grass | ground
@@ -544,15 +576,35 @@ def surfaces(f, an):
         up = np.zeros((h, w), bool); up[k:] = base[:-k]
         cap |= solid & up & ((2 + 12 * depth) >= k)[:, None]
     cap = ndi.binary_opening(cap, structure=np.ones((1, 5), bool))
-    return {"grass": grass, "concrete": concrete, "asphalt": asphalt, "roof": roof, "cap": cap, "blood": blood}
+    return {"grass": grass, "concrete": concrete, "asphalt": asphalt, "roof": roof, "cap": cap, "blood": blood, "film": film}
 
-def snow_layer(f, an, sf):
-    """RGBA snow in evening light; alpha 255 = lies after a dusting, 170 = only after heavy snow, 0 = bare."""
-    h, w = f.shape[:2]; l = lum(f)
+def ground_metres(mask, h, w):
+    """For every plate pixel under the horizon, how far it is in metres along the ground from the edge of
+    mask (the road, say, from its kerb): the mask is laid out flat as seen from above, measured there and
+    read back. What lies outside the frame counts as more of the same."""
+    hz, fw, res = HORIZON * h, FOCAL * w, 0.1
+    z0 = fw * EYE / (h - hz)
+    Z = z0 + res * np.arange(int((70 - z0) / res))[:, None]; X = -45 + res * np.arange(900)[None, :]
+    y = np.rint(hz + fw * EYE / Z).astype(int) + 0 * X.astype(int); x = np.rint(w / 2 + fw * X / Z).astype(int)
+    inside = (x >= 0) & (x < w) & (y < h)
+    top = np.where(inside, mask[np.clip(y, 0, h - 9), np.clip(x, 8, w - 9)], True)        # the mask is ragged at the frame
+    d = ndi.distance_transform_edt(top) * res
+    yy, xx = np.mgrid[0:h, 0:w]
+    zz = fw * EYE / np.maximum(yy - hz, 1e-3)
+    i = np.clip(np.rint((zz - z0) / res), 0, d.shape[0] - 1).astype(int)
+    j = np.clip(np.rint(((xx - w / 2) * zz / fw + 45) / res), 0, 899).astype(int)
+    return np.where((yy > hz + 1) & (zz < 70), d[i, j], 0.0)
+
+def snow_cover(f, an):
+    """{"dust": mask of a light dusting, "settled": mask of lying snow, "tone": 0..1 how lit each snow
+    pixel is, "wear": 0..1 how much tyres have dirtied it}. The masks are cut with a 2 px grain so the
+    snow's edge is as blocky as the plate."""
+    sf = an["sf"]; h, w = f.shape[:2]; l = lum(f)
     rng = np.random.default_rng(11)
-    cell = np.kron(rng.random((h // 2 + 1, w // 2 + 1)), np.ones((2, 2)))[:h, :w]           # 2 px grain, pixel-art edge
-    patch = ndi.gaussian_filter(rng.random((h, w)), 14); patch = (patch - patch.min()) / (np.ptp(patch) + 1e-9)
-    blot = ndi.gaussian_filter(rng.random((h, w)), (5, 30)); blot = (blot - blot.min()) / (np.ptp(blot) + 1e-9)   # slush lies in streaks along a road
+    cell = np.kron(rng.random((h // 2 + 1, w // 2 + 1)), np.ones((2, 2)))[:h, :w]
+    def cloud(sig):
+        x = ndi.gaussian_filter(rng.random((h, w)), sig); return (x - x.min()) / (np.ptp(x) + 1e-9)
+    patch, lump = cloud(14), cloud(9)
     noise = 0.45 * cell + 0.55 * patch
     gl = np.median(l[sf["grass"]]) if sf["grass"].any() else 60.0
     tops = smooth(ndi.gaussian_filter(l, 2) / gl, 0.55, 0.9)         # the dark inside of a shrub holds no snow
@@ -561,17 +613,42 @@ def snow_layer(f, an, sf):
     lab, n = ndi.label(sf["roof"])
     for i, sl in enumerate(ndi.find_objects(lab), 1):                # a dusting lies on the upper part of a roof first
         ridge[sl] = np.where(lab[sl] == i, 1 - (ys[sl] - sl[0].start) / max(sl[0].stop - sl[0].start, 1), ridge[sl])
+    u = ground_metres(sf["asphalt"], h, w)
+    wear = smooth(u, 0.45, 1.0) * sf["asphalt"]
+    band = lambda c: np.clip(1 - np.abs(u - c) / 0.34, 0, 1)
+    track = np.maximum(band(1.25), band(2.85)) * sf["asphalt"]
     dust = sf["grass"] * 0.50 * tops + sf["roof"] * (0.15 + 0.55 * ridge) + sf["concrete"] * 0.16 + sf["asphalt"] * 0.05 + sf["cap"] * 0.55
-    heavy = sf["grass"] * (0.55 + 0.6 * tops) + sf["roof"] * 1.2 + sf["concrete"] * 1.05 + sf["asphalt"] * (0.25 + 0.75 * blot) + sf["cap"] * 1.2
-    soft = lambda x: ndi.gaussian_filter(np.asarray(x, float), 1.2)
-    d = soft(dust) > noise; hv = (soft(heavy) > 0.25 + 0.6 * noise) | d
-    hv &= ~sf["blood"]; d &= ~sf["blood"]
-    low = ndi.gaussian_filter(l, 6); ref = ndi.gaussian_filter(l, 60)
-    shade = smooth(low / np.maximum(ref, 1), 0.70, 1.05)[..., None]            # what was dark stays a blue hollow
-    rgb = SNOW_SHADE * (1 - shade) + SNOW_LIT * shade
-    rgb = rgb + (0.30 * (l - ndi.gaussian_filter(l, 2)))[..., None] + ((cell - 0.5) * 7)[..., None]     # joints and kerbs show through
-    a = np.where(d, 255, np.where(hv, 170, 0))
-    return np.dstack([np.clip(rgb, 0, 255) * (a > 0)[..., None], a]).astype(np.uint8)
+    streak = cloud(5)
+    full = sf["grass"] * (0.45 + 0.9 * tops) + sf["roof"] * 1.3 + sf["concrete"] * 1.3 + sf["cap"] * 1.3
+    full = full + sf["asphalt"] * (1.25 - 0.22 * wear - 0.75 * track * smooth(streak, 0.25, 0.55) - 0.35 * wear * smooth(patch, 0.5, 0.8))
+    d = (dust > noise) & ~sf["blood"]
+    settled = ((full > 0.30 + 0.62 * (0.5 * cell + 0.5 * lump)) | d) & ~sf["blood"]
+    # tone: hollows that were dark stay blue, lawns roll a little, joints and kerbs still show, and the
+    # lower lip of every sheet of snow is in shade, which gives it thickness
+    low = ndi.gaussian_filter(l, 5); ref = ndi.gaussian_filter(l, 60)
+    tone = 0.35 + 0.65 * smooth(low / np.maximum(ref, 1), 0.62, 1.0)
+    tone += (lump - 0.5) * 0.45 * sf["grass"] + (cell - 0.5) * 0.14
+    dip = (ndi.gaussian_filter(l, 4) - ndi.gaussian_filter(l, 1)) / np.maximum(ndi.gaussian_filter(l, 4), 1)
+    tone -= 0.9 * smooth(dip, 0.03, 0.14) * (sf["concrete"] | sf["asphalt"])
+    lip = np.zeros((h, w), bool)
+    for k in (1, 2, 3): lip[:-k] |= settled[:-k] & ~settled[k:] & ~sf["asphalt"][:-k]
+    lip &= ~ndi.binary_opening(~settled, iterations=2) | True
+    tone = np.where(lip & (sf["roof"] | sf["cap"]), np.minimum(tone, 0.15), tone)
+    tone = np.round(np.clip(tone, 0, 1) * 6) / 6
+    onground = ndi.uniform_filter((sf["grass"] | sf["concrete"] | sf["asphalt"]).astype(float), 31) > 0.3      # not a red car
+    return {"dust": d, "settled": settled, "tone": tone, "wear": np.clip(wear * 0.75 + track * 0.5, 0, 1),
+            "stain": ndi.binary_dilation(sf["blood"] & onground, iterations=4) | sf["film"]}
+
+def snow_paint(base, cov, level, tod):
+    """base with snow of the given level ("dust" or "settled") in the colours of a time of day."""
+    lit, shade, slush = (np.array(c, float) for c in SNOW[tod])
+    t = cov["tone"][..., None]
+    rgb = shade + (lit - shade) * t
+    wr = (0.62 * cov["wear"])[..., None]
+    rgb = rgb * (1 - wr) + slush * wr
+    rgb = np.where(cov["stain"][..., None], rgb * np.array((1.0, 0.70, 0.72)), rgb)     # blood soaks a little into the snow round it
+    m = cov[level][..., None]
+    return np.where(m, rgb if level == "settled" else 0.25 * np.asarray(base, float) + 0.75 * rgb, base)
 
 def ground_point(x, y, hz, w):
     """Plate pixel on the ground -> metres (sideways, ahead) from the camera, for a level camera."""
@@ -581,29 +658,53 @@ def ground_point(x, y, hz, w):
 def plate_point(X, Z, hz, w):
     return w / 2 + FOCAL * w * X / Z, hz + FOCAL * w * EYE / Z
 
-def footprints(shape, hz, trail, alpha=215, stride=0.68, shrink=1.0, seed=0):
-    """RGBA layer of boot prints along a trail given in plate pixels: one print every `stride` metres on
-    the ground plane, left and right of the line in turn, each a sole and a heel seen in perspective."""
-    h, w = shape
-    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
+AGES = {    # how a boot print looks as it ages: (opacity, size, share of its pixels still there, heel still separate)
+    "fresh": (0.92, 1.0, 1.0, True),
+    "hours": (0.55, 1.15, 0.80, True),
+    "old":   (0.30, 1.35, 0.55, False),
+}
+
+def footprints(shape, trail, age="fresh", shift=0.0, stride=0.70, seed=0):
+    """(alpha 0..1 of the hollows, mask of the lit lips) for boot prints along a trail given in plate
+    pixels: one print every `stride` metres on the ground plane, left and right of the line in turn, each
+    a sole and a heel seen in perspective. shift moves the whole trail sideways by that many metres.
+    An older print is shallower, wider, rounder and partly snowed in."""
+    h, w = shape; hz = HORIZON * h
+    opacity, size, share, heel = AGES[age]
+    hollow = Image.new("L", (w, h), 0); lips = Image.new("L", (w, h), 0)
+    d, dl = ImageDraw.Draw(hollow), ImageDraw.Draw(lips)
     pts = np.array([ground_point(x, y, hz, w) for x, y in trail])
-    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1); total = seg.sum()
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1); total = seg.sum(); ends = np.cumsum(seg)
     rng = np.random.default_rng(seed)
+    parts = ((0.055, 0.17, 0.105), (-0.095, 0.085, 0.085)) if heel else ((0.0, 0.27, 0.11),)
     for i, dist in enumerate(np.arange(0.2, total, stride)):
-        j = min(np.searchsorted(np.cumsum(seg), dist), len(seg) - 1)
-        t = (dist - (np.cumsum(seg)[j] - seg[j])) / seg[j]
-        p = pts[j] + (pts[j + 1] - pts[j]) * t
+        j = min(np.searchsorted(ends, dist), len(seg) - 1)
+        t = (dist - (ends[j] - seg[j])) / seg[j]
         fwd = (pts[j + 1] - pts[j]) / seg[j]; side = np.array((fwd[1], -fwd[0]))
-        c = p + side * (0.11 if i % 2 else -0.11) + rng.normal(0, 0.015, 2)
-        for along, length, width in ((0.055, 0.17 * shrink, 0.105 * shrink), (-0.095, 0.085 * shrink, 0.085 * shrink)):
+        c = pts[j] + (pts[j + 1] - pts[j]) * t + side * (shift + (0.11 if i % 2 else -0.11)) + rng.normal(0, 0.02, 2)
+        for along, length, width in parts:
             ang = np.linspace(0, 2 * np.pi, 14, endpoint=False)
-            ring = c + fwd * along + np.outer(np.cos(ang) * length / 2, fwd) + np.outer(np.sin(ang) * width / 2, side)
+            ring = c + fwd * along + np.outer(np.cos(ang) * length * size / 2, fwd) + np.outer(np.sin(ang) * width * size / 2, side)
             if (ring[:, 1] < 0.8).any(): continue
             poly = [plate_point(X, Z, hz, w) for X, Z in ring]
-            d.polygon(poly, fill=(96, 90, 134, alpha))
-            lowest = max(poly, key=lambda q: q[1])               # a lit lip on the near edge of the hollow
-            d.line([(lowest[0] - 2, lowest[1] + 1), (lowest[0] + 2, lowest[1] + 1)], fill=(200, 188, 214, alpha))
-    return np.array(layer)
+            d.polygon(poly, fill=255)
+            if age == "fresh":       # a lit lip on the near edge of the hollow
+                lowest = max(poly, key=lambda q: q[1]); half = max(1.0, 0.04 * FOCAL * w / c[1])
+                dl.line([(lowest[0] - half, lowest[1] + 1), (lowest[0] + half, lowest[1] + 1)], fill=255)
+    cell = np.kron(np.random.default_rng(seed + 7).random((h // 2 + 1, w // 2 + 1)), np.ones((2, 2)))[:h, :w]
+    a = (np.array(hollow) > 127) * (cell < share) * opacity
+    return a, np.array(lips) > 127
+
+def prints_paint(base, cov, tod, trails):
+    """Draws [(trail, age, shift)] into the lying snow of a painted plate."""
+    lit, shade, _ = (np.array(c, float) for c in SNOW[tod])
+    out = np.asarray(base, float).copy(); lying = cov["settled"]
+    for k, (trail, age, shift) in enumerate(trails):
+        a, lips = footprints(lying.shape, trail, age, shift, seed=k)
+        a = (a * lying)[..., None]
+        out = out * (1 - a) + shade * 0.70 * a
+        out = np.where((lips & lying)[..., None], lit, out)
+    return out
 
 def flakes(shape, n, sizes, drift, seed):
     """RGBA layer of falling snow; sizes is a list of (pixels, share): small flakes are the far ones."""
@@ -622,56 +723,37 @@ def blend(base, layer, opacity=1.0, mask=None):
     if mask is not None: a = a * mask[..., None]
     return np.asarray(base, float) * (1 - a) + layer[..., :3] * a
 
-def tinted(layer, name):
-    """A layer painted in evening light, shown at another time of day: that time's colour matrix."""
-    sat, sc, off = TOD[name][:3]
-    rgb = color_matrix(layer[..., :3], sat, sc, off)
-    return np.dstack([rgb, layer[..., 3]]).astype(np.uint8)
-
-def depth_alpha(layer, level):
-    """Alpha remap that picks the snow depth: 'dust' keeps only the 255 pixels, 'heavy' all of them."""
-    a = layer[..., 3].astype(float)
-    out = layer.copy(); out[..., 3] = np.clip((a - 200) * 6, 0, 255) if level == "dust" else np.clip(a * 2, 0, 255)
-    return out
-
 def snow_cells(name, a, f, an, imgs, seed):
-    h, w = a.shape[:2]
-    hz_true, trails = TRAILS.get(name, (an["horizon"], [[(w * 0.45, h - 20), (w * 0.5, an["horizon"] + 0.35 * (h - an["horizon"]))]] * 2))
-    sf = an["sf"]; layer = snow_layer(f, an, sf)
-    lying = (layer[..., 3] > 0).astype(float)
-    dust, heavy = depth_alpha(layer, "dust"), depth_alpha(layer, "heavy")
+    h, w = a.shape[:2]; hzr = HORIZON * h
+    trails = TRAILS.get(name, [[(w * 0.45, h - 20), (w * 0.5, hzr + 0.35 * (h - hzr))]] * 2)
+    cov = snow_cover(f, an); sf = an["sf"]
     hz = an["horizon"] / h
-    c1 = blend(blend(a, dust, 0.85), flakes((h, w), 420, [(2, 0.8), (3, 0.2)], 0.3, seed))
-    c2 = blend(a, heavy)
+    c1 = blend(snow_paint(a, cov, "dust", "evening"), flakes((h, w), 420, [(2, 0.8), (3, 0.2)], 0.3, seed))
+    c2 = snow_paint(a, cov, "settled", "evening")
     c2 = vgradient(c2, (168, 158, 190), [(0, 0.42), (hz, 0.62), (min(hz + 0.15, 0.98), 0.34), (1, 0.06)])
     c2 = blend(c2, flakes((h, w), 3600, [(2, 0.62), (3, 0.26), (5, 0.10), (7, 0.02)], 0.5, seed + 1))
-    c3 = blend(imgs["day"], tinted(heavy, "day"))
-    c4 = blend(imgs["midnight"], tinted(heavy, "midnight"))
+    c3 = snow_paint(imgs["day"], cov, "settled", "day")
+    c4 = snow_paint(imgs["midnight"].astype(float) * 1.22, cov, "settled", "midnight")
     yy, xx = np.mgrid[0:h, 0:w]
     for x, y, gy in an["lamps"]:        # the lamp pool on the snow: a squashed radial gradient, added
         tall = gy - y; rx, ry = 0.42 * tall + 6, 0.12 * tall + 2
-        pool = np.exp(-(((xx - x) / rx) ** 2 + ((yy - gy) / np.where(yy < gy, 0.5 * ry, ry)) ** 2)) * lying
-        c4 = c4 + pool[..., None] * np.array((92.0, 66.0, 26.0))
-    fresh = footprints((h, w), hz_true, trails[0], seed=seed)
-    old = footprints((h, w), hz_true, trails[1], alpha=95, shrink=0.82, seed=seed + 1)
-    old_soft = np.dstack([ndi.gaussian_filter(old[..., c].astype(float), 1.1) for c in range(4)])
-    old_soft[..., :3] = np.array((96, 90, 134))
-    both = np.maximum(fresh[..., 3], 0)
-    second = footprints((h, w), hz_true, trails[1], seed=seed + 1)
-    c5 = blend(blend(c3, tinted(fresh, "day"), mask=lying), tinted(second, "day"), mask=lying)
-    c6 = blend(blend(blend(a, heavy), old_soft.astype(np.uint8), mask=lying), fresh, mask=lying)
+        pool = np.exp(-(((xx - x) / rx) ** 2 + ((yy - gy) / np.where(yy < gy, 0.5 * ry, ry)) ** 2)) * cov["settled"]
+        c4 = c4 + pool[..., None] * np.array((96.0, 70.0, 30.0))
+    c5 = prints_paint(c3, cov, "day", [(trails[0], "fresh", 0.0), (trails[1], "fresh", 0.0)])
+    c6 = prints_paint(snow_paint(a, cov, "settled", "evening"), cov, "evening",
+                      [(trails[1], "old", -0.9), (trails[1], "hours", 0.0), (trails[1], "fresh", 0.9), (trails[0], "old", 0.0)])
     dbg = (a * 0.35).astype(np.uint8)
     for key, col in (("grass", (60, 200, 60)), ("concrete", (220, 220, 90)), ("asphalt", (90, 120, 255)), ("roof", (255, 90, 200)), ("cap", (255, 255, 255)), ("blood", (255, 0, 0))):
         dbg[sf[key]] = (0.5 * dbg[sf[key]] + 0.5 * np.array(col)).astype(np.uint8)
-    cells = [("snow: light dusting, falling (evening)", c1), ("snow: heavy fall (evening)", c2), ("snow: settled (day)", c3),
-             ("snow: settled (midnight)", c4), ("snow: settled, footprints (day)", c5), ("snow: old trail + fresh trail (evening)", c6)]
-    return cells, layer, dbg
+    cells = [("a  light dusting, falling (evening)", c1), ("b  heavy snowfall (evening)", c2), ("c  settled snow (day)", c3),
+             ("d  settled snow (midnight)", c4), ("e  settled, fresh footprints (day)", c5), ("f  trails: old | hours old | fresh (evening)", c6)]
+    return cells, cov, dbg
 
 # ---- output
 
 def u8(x): return np.clip(x, 0, 255).astype(np.uint8)
 
-def sheet(cells, cw=600):
+def sheet(cells, cw=600, cols=3):
     font = ImageFont.load_default(size=15)
     ch = cw * 3 // 4
     sh = Image.new("RGB", (cw * 3, ch * ((len(cells) + 2) // 3)))
@@ -707,9 +789,8 @@ def main(argv):
                      ("rain", rain(imgs["overcast"], hz, seed))]
             sheet(cells).save(out / f"{p.stem}.png")
             if "--snow" in argv:
-                cells, snow, dbg = snow_cells(p.stem, a, f, an, imgs, seed)
-                sheet(cells).save(out / f"{p.stem}_snow.png")
-                Image.fromarray(snow).save(out / f"{p.stem}_snowlayer.webp", quality=QUALITY, method=6)
+                cells, cov, dbg = snow_cells(p.stem, a, f, an, imgs, seed)
+                sheet(cells, cols=3).save(out / f"{p.stem}_snow.png")
                 Image.fromarray(dbg).resize((a.shape[1] // 2, a.shape[0] // 2)).save(out / f"{p.stem}_snowmask.png")
         else:
             for name, im in [("evening", a)] + list(imgs.items()):
