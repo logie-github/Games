@@ -864,6 +864,37 @@ There is one saved run and no way to choose when it is written or to go back to 
   being looked at (a run taken up opens in the living room), and the cards already read (`Tutorial` keeps those in
   its preferences across runs).
 
+## Walking out, who leads, the stash screen and fixtures
+
+- **Walking out** (`FeedView.walkOut`): before a room changes, the figure on show walks to the way out it takes, a
+  little quicker than a stroll, for at most 0.7 s; a tap gets it there at once, and a walk that has hung on for 1.5 s
+  stops holding taps. At the base the way out is the exit named for the room it leads to in `rooms/world.json` (Back
+  uses `Walkthrough.behind`), and the figure comes into the next room at the exit named for the room it came from and
+  takes a few steps in (`STEP_IN`, 1.3 m); a doorway with no exit drawn in the room changes at once. In a house every
+  room has one door, so the arrows and Leave walk to it and the next room is entered at its door; walking into
+  something on the way drops the walk and the fight or meeting goes ahead as before. GO on the loadout shows the base
+  and walks whoever leads to the living room's hall, the way to the front door (from another room, to the doorway on
+  the way to the living room), then sets out.
+- **Who leads**: on the loadout the first picked leads and a second goes along; with two picked, SWAP LEAD (top right)
+  puts the second in front (`Game.lead`). Nobody at 0 health can be picked. The leader is the figure that walks out,
+  explores, fights and stands in the base's rooms.
+- **Stumps** (`Stumps` in `engine/.../Stump.kt`, `StumpPainter`): a party member with a lost hand or foot
+  (`Player.lost`, always the left) is drawn without it in the base's rooms, in houses, out of the front door and in
+  fights. The atlases are baked whole, so the engine follows the bake's own joint rule (`tools/bake_humans.py`) to
+  where the wrist or ankle is in that frame and pose, for every heading and tilt, and says how the missing part lies:
+  clear of the body, it is clipped out of the drawing (`clipOutPath`) and a pale dressing with a red spot is drawn on
+  the end of the limb; in front of the body the dressing is drawn over it instead, since clipping would cut a hole in
+  the body; behind the body nothing shows. The dressing takes the figure's tint. Head-and-shoulders portraits show
+  neither hand nor foot and are left alone.
+- **The stash screen** (`StashView`): the bag on the left, the stash on the right, a row a kind with how many. A tap
+  moves one across (the thing in the hand last), ALL moves the lot or as much as fits; the bag's heading shows how full
+  it is against what the leader can carry.
+- **Things at the base that work** (`BaseUse`): their panels offer the real thing in place of the placeholder line.
+  Kitchen range: Cook a meal. Kitchen food storage and laundry supply shelf: the stash screen. Bedroom bed: Sleep, Nap.
+  Workshop workbench: Build. Office computer (the monitors): the cameras. They do what Camp > Work, Build, Sleep and
+  Cameras do. The base's rooms have no medicine cabinet and no front door among their things, so Treat and setting out
+  stay on the camp sheet and the map. The rest keep their placeholder actions.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

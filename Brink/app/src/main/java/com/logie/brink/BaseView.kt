@@ -51,6 +51,17 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
     /** The section of the day, written beside BASE. */
     var clock: () -> String = { "" }
     private var pressed: RectF? = null
+    /** Walks whoever is in the room to the way out named for the room it leads to, then calls back; set by whoever puts
+     *  the room's picture underneath. Left alone, the room changes at once. */
+    var walkOut: (exit: String?, done: () -> Unit) -> Unit = { _, done -> done() }
+    /** Cuts that walk short. */
+    var skipWalk: () -> Unit = {}
+    /** Called with the use picked in a thing's panel, for the things that do something for real ([BaseUse]). */
+    var onUse: (BaseUse) -> Unit = {}
+    /** When the walk to a way out began, or 0 while there is none; a tap during it skips it. */
+    private var leaving = 0L
+    private var uses: List<BaseUse> = emptyList()
+    private var labels: List<String> = emptyList()
 
     // Usable things in the room: a dot on each, and the panel of the one that is open.
     private class Dot(val fixture: Fixture, val cx: Float, val cy: Float, val hit: RectF)
@@ -102,7 +113,32 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
         invalidate()
     }
 
-    private fun go(r: Room, towards: Float = 0.5f) = transition(towards) { walk.enter(r) }
+    private fun go(r: Room, towards: Float = 0.5f) = out(r.id) { transition(towards) { walk.enter(r) } }
+
+    /** The walk to the way out [exit] first, then [then]; nothing while a walk or a fade is on. */
+    private fun out(exit: String?, then: () -> Unit) {
+        if (fading || leaving != 0L) return
+        leaving = SystemClock.uptimeMillis(); pressed = null; ways = null; invalidate()
+        walkOut(exit) { leaving = 0L; then() }
+    }
+
+    /** Before a trip: whoever leads heads for the front door, which is through the living room's hall (from another room,
+     *  for the doorway on the way to the living room), then [done] sets out. */
+    fun leave(done: () -> Unit) {
+        if (fading || leaving != 0L) { done(); return }
+        val here = walk.room; val living = walk.house.room("living")
+        out(if (here === living) "hall" else firstStep(here, living)?.id, done)
+    }
+
+    /** The room next to [from] on the shortest way to [to]; null when [to] is [from] or out of reach. */
+    private fun firstStep(from: Room, to: Room): Room? {
+        val prev = HashMap<Room, Room>(); val todo = ArrayDeque<Room>(); prev[from] = from; todo.addLast(from)
+        while (todo.isNotEmpty()) { val r = todo.removeFirst(); if (r === to) break; for (d in r.doors) if (d !in prev) { prev[d] = r; todo.addLast(d) } }
+        if (to === from || to !in prev) return null
+        var r = to
+        while (prev[r] !== from) r = prev[r] ?: return null
+        return r
+    }
 
     /** The doorways on an edge with several: one button each and Cancel, centred on the screen. */
     private fun openWays(rooms: List<Room>) {
@@ -120,13 +156,14 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
     /** Opens a thing's panel: its name, note, one button per action and Close, centred on the screen. */
     private fun openPanel(f: Fixture) {
         shown = f; message = null
+        uses = BaseUse.of(walk.room.id, f.id); labels = if (uses.isEmpty()) f.actions.map { it.first } else uses.map { it.label }
         val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f
         val head = if (f.note.isEmpty()) u * 1.7f else u * 2.6f
-        val h = pad + head + (f.actions.size + 1) * (bh + gap) + u * 1.4f + pad
+        val h = pad + head + (labels.size + 1) * (bh + gap) + u * 1.4f + pad
         sheet.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
         actionRects.clear()
         var y = sheet.top + pad + head
-        for (a in f.actions) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
+        for (a in labels) { actionRects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
         closeRect.set(sheet.left + pad, y, sheet.right - pad, y + bh)
         invalidate()
     }
@@ -177,6 +214,11 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
     override fun onDetachedFromWindow() { steps?.release(); steps = null; updates.detach(); super.onDetachedFromWindow() }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // a tap while walking to a way out gets there at once (one that has hung on for long is let go)
+        if (leaving != 0L) {
+            if (SystemClock.uptimeMillis() - leaving < 1500L) { if (e.actionMasked == MotionEvent.ACTION_DOWN) skipWalk(); return true }
+            leaving = 0L
+        }
         if (!fading && updates.onTouch(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -216,7 +258,11 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
                 val f = shown
                 if (f != null) {
                     if (p === closeRect) { if (panelShut == 0L) panelShut = SystemClock.uptimeMillis() }
-                    else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { message = f.actions[it].second }
+                    else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
+                        val use = uses.getOrNull(i)
+                        if (use == null) { message = f.actions.getOrNull(i)?.second }
+                        else { shown = null; message = null; panelShut = 0L; invalidate(); onUse(use) }
+                        Unit }
                     return true
                 }
                 val dot = dots.firstOrNull { it.hit === p }
@@ -224,7 +270,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
                 else if (p === menuRect) onOpenMenu()
                 else if (p === camRect) onOpenCameras()
                 else if (p === campRect) onOpenCamp()
-                else if (p === backRect) transition(0.5f) { walk.back() }
+                else if (p === backRect) out(walk.behind?.id) { transition(0.5f) { walk.back() } }
                 else items.firstOrNull { it.rect === p }?.let { waySide = if (it.side == Side.LEFT) 0.12f else 0.88f; if (it.rooms.size == 1) go(it.rooms[0], waySide) else openWays(it.rooms) }
             }
         }
@@ -296,9 +342,9 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
             text.color = DIM; text.textSize = u * 0.7f
             if (f.note.isNotEmpty()) canvas.drawText(f.note, sheet.left + pad, sheet.top + pad + u * 1.95f, text)
             text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f
-            f.actions.forEachIndexed { i, a ->
-                val r = actionRects[i]; panel(canvas, r, pressed === r)
-                text.color = FG; canvas.drawText(a.first, r.centerX(), r.centerY() + u * 0.3f, text)
+            labels.forEachIndexed { i, a ->
+                val r = actionRects.getOrNull(i) ?: return@forEachIndexed; panel(canvas, r, pressed === r)
+                text.color = FG; canvas.drawText(a, r.centerX(), r.centerY() + u * 0.3f, text)
             }
             panel(canvas, closeRect, pressed === closeRect)
             text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)

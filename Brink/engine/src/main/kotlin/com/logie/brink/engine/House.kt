@@ -83,6 +83,8 @@ class Walkthrough(val house: House) {
     private val trail = ArrayDeque<Room>()
 
     val canGoBack get() = trail.isNotEmpty()
+    /** The room Back would return to; null when there is none. */
+    val behind: Room? get() = trail.lastOrNull()
 
     /** Walk through a doorway of the current room. */
     fun enter(next: Room): Boolean {

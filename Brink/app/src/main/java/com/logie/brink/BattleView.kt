@@ -415,7 +415,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             }
             if (shownAlly <= 0) ap = flashRed
             fill.color = 0x55000000; c.drawOval(ax - 40f * asc, ay - 6f * asc, ax + 40f * asc, ay + 8f * asc, fill)
-            drawSprite(c, humans, a.growth.id, facing(Battle.ALLY), ax, ay, asc, ap, if (ev != null && ev.actor == Battle.ALLY && ev.type in STRIKES && now - eventStart < 560L) "attack" else null)
+            drawSprite(c, humans, a.growth.id, facing(Battle.ALLY), ax, ay, asc, ap, if (ev != null && ev.actor == Battle.ALLY && ev.type in STRIKES && now - eventStart < 560L) "attack" else null, lost = a.lost)
         }
         // the player
         var (px, py) = playerFoot
@@ -428,18 +428,21 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         if (battle.state == BattleState.LOST) { paint = flashRed }
         fill.color = 0x55000000; c.drawOval(px - 40f * sc, py - 6f * sc, px + 40f * sc, py + 8f * sc, fill)
         val striking = ev != null && ev.actor == -1 && ev.type in STRIKES && now - eventStart < 560L
-        drawSprite(c, humans, playerModel, facing(-1), px, py, sc, paint, if (striking) "attack" else if (battle.guarding && battle.state != BattleState.LOST) "defend" else null)
+        drawSprite(c, humans, playerModel, facing(-1), px, py, sc, paint, if (striking) "attack" else if (battle.guarding && battle.state != BattleState.LOST) "defend" else null, lost = game.player.lost)
         if (battle.guarding) { stroke.color = 0x88A0D0FF.toInt(); stroke.strokeWidth = u * 0.12f; c.drawArc(px - 62f * sc, py - 150f * sc, px + 62f * sc, py + 10f * sc, 110f, 140f, false, stroke) }
     }
 
-    /** Draws [model] standing, or in [pose] when its set has that pose baked. */
-    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint, pose: String? = null, look: com.logie.brink.engine.Look? = null) {
+    /** Draws [model] standing, or in [pose] when its set has that pose baked; one of the party who has [lost] a hand or a
+     *  foot is drawn with a bandaged stump. */
+    private fun drawSprite(c: Canvas, set: ZombieSprites, model: String, heading: Int, footX: Float, footY: Float, sc: Float, paint: Paint, pose: String? = null, look: com.logie.brink.engine.Look? = null,
+                           lost: Set<com.logie.brink.engine.Limb> = emptySet()) {
         val posed = pose != null && set.poseFrame(heading, pose, src)
         if (!posed) set.frame(heading, false, 0f, src)
         val left = footX - set.anchorX * sc; val top = footY - set.anchorY * sc
         dst.set(left, top, left + set.frameW * sc, top + set.frameH * sc)
         val sheet = if (look != null) (if (posed) set.poseAtlas(model, "mid", look) else set.atlas(model, "mid", look)) else if (posed) set.poseAtlas(model, "mid") else set.atlas(model, "mid")
-        c.drawBitmap(sheet, src, dst, paint)
+        if (lost.isEmpty()) c.drawBitmap(sheet, src, dst, paint)
+        else StumpPainter.draw(c, sheet, src, dst, paint, StumpPainter.of(lost, model, heading, src, set.frameW, set.bodyPx("mid"), if (posed) pose else null), set.anchorX, set.anchorY)
     }
 
     private fun drawPopups(c: Canvas, now: Long) {
