@@ -270,6 +270,24 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
     }
 
+    /** The dead on this room's floor: figures that lie where they fell and do nothing. */
+    private val corpses = HashMap<Actor, Folk?>()
+    fun setBodies(bodies: List<com.logie.brink.engine.Body>) {
+        corpses.keys.forEach { sim.actors.remove(it) }; corpses.clear()
+        if (current < 0) return
+        val area = world.area(feeds[current].cam.area)
+        for (b in bodies) {
+            val set = if (b.human) folkSprites else lurkSprites
+            val model = set?.models?.firstOrNull { it.id == b.model } ?: continue
+            val a = sim.spawnAt(area.id, Vec2(b.x, b.y), autonomous = false, model = model)
+            corpses[a] = if (b.human) Folk(set.rollLook(b.model, kotlin.random.Random(b.look.toLong())), 1f) else null
+        }
+    }
+    /** Where the zombie with model [id] is on the floor right now. */
+    fun zombieSpot(id: String, skip: Int = 0): Vec2? = lurkers.filter { it.model.id == id }.getOrNull(skip)?.pos
+    /** Where the room's people are standing, in the order they were put there. */
+    fun peopleSpots(): List<Vec2> = folk.keys.sortedBy { it.id }.map { it.pos }
+
     /** Puts these survivors in the current room, standing about. */
     fun setPeople(people: List<Survivor>, approach: Boolean = false) {
         folk.keys.forEach { sim.actors.remove(it) }; folk.clear(); comer = null; chase = 0f
@@ -436,11 +454,13 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     private val spritePaints = TimeOfDay.values().map { Paint().apply { isFilterBitmap = false; colorFilter = if (interior) it.indoorFilter else it.filter } }
     private fun spritePaint() = spritePaints[tod.ordinal]
+    private val deadPaint = Paint().apply { isFilterBitmap = false; colorFilter = android.graphics.PorterDuffColorFilter(0x70000000, android.graphics.PorterDuff.Mode.SRC_ATOP) }
 
     private fun drawActor(canvas: Canvas, feed: Feed, s: Sighting) {
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
-        val who = folk[a]
-        val sprites = if (who != null) folkSprites!! else if (lurkSprites != null && a in lurkers) lurkSprites else this.sprites
+        val dead = a in corpses
+        val who = folk[a] ?: corpses[a]
+        val sprites = if (who != null) folkSprites!! else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
         var foot = s.view.foot; var head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
         // A seat can ask for a smaller figure (someone lying on a bed shorter than they are): shrunk about the middle
         // of the posed body, which lies a good third of a body above the frame's foot anchor, so it stays on the bed.
@@ -453,13 +473,16 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val body = sprites.bodyPx(set)
         val ax = sprites.anchorX; val ay = sprites.anchorY
         val src = floatArrayOf(ax, ay, ax, ay - body, ax + body, ay)
-        val dst = floatArrayOf(foot.x, foot.y, head.x, head.y, foot.x - up.y, foot.y + up.x)
+        // the dead lie along the floor: the body runs across the picture, seen from above and so foreshortened
+        val dst = if (dead) floatArrayOf(foot.x, foot.y, foot.x + len * 0.95f, foot.y, foot.x, foot.y + len * 0.42f)
+            else floatArrayOf(foot.x, foot.y, head.x, head.y, foot.x - up.y, foot.y + up.x)
         spriteMatrix.setPolyToPoly(src, 0, dst, 0, 3)
         val halfW = len * 0.2f
 
         val pose = a.pose
         val posed = pose != null && sprites.poseFrame(s.heading, pose, frameSrc)
-        if (!posed) {
+        if (dead) sprites.frame(2, false, 0f, frameSrc)
+        else if (!posed) {
             canvas.drawOval(foot.x - halfW * 1.1f, foot.y - halfW * 0.3f, foot.x + halfW * 1.1f, foot.y + halfW * 0.3f, shadowPaint)
             sprites.frame(s.heading, a.state == ActorState.WALKING, a.phase, frameSrc)
         }
@@ -467,7 +490,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.save(); canvas.concat(spriteMatrix)
         val sheet = if (who != null) (if (posed) sprites.poseAtlas(a.model.id, set, who.look) else sprites.atlas(a.model.id, set, who.look))
             else if (posed) sprites.poseAtlas(a.model.id, set) else sprites.atlas(a.model.id, set)
-        canvas.drawBitmap(sheet, frameSrc, frameDst, spritePaint())
+        canvas.drawBitmap(sheet, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
         canvas.restore()
 
         // Repaint whatever scenery this actor is standing behind.

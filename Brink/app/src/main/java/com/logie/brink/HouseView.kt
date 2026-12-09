@@ -72,11 +72,17 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     // a change of room dips to black and back
     private var fadeStart = 0L
     private var swap: (() -> Unit)? = null
-    private fun turn(by: Int) { if (fadeStart != 0L) return; swap = { visit.step(by); layout() }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
+    private var towards = 0.5f
+    private fun turn(by: Int) { if (fadeStart != 0L) return; towards = if (by < 0) 0.12f else 0.88f; swap = { visit.step(by); layout() }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
     private fun fadeLevel(): Float {
         if (fadeStart == 0L) return 0f
         val t = (android.os.SystemClock.uptimeMillis() - fadeStart).toFloat()
         if (t >= FADE_OUT) swap?.let { swap = null; it() }
+        // the room underneath is pushed in towards the way taken while the light goes
+        (parent as? android.view.ViewGroup)?.getChildAt(0)?.takeIf { it !== this }?.let { bg ->
+            val z = if (t < FADE_OUT) t / FADE_OUT else 0f
+            bg.pivotX = bg.width * towards; bg.pivotY = bg.height * 0.52f; bg.scaleX = 1f + 0.28f * z * z; bg.scaleY = bg.scaleX
+        }
         return when { t < FADE_OUT -> t / FADE_OUT; t < FADE_OUT + FADE_IN -> 1f - (t - FADE_OUT) / FADE_IN; else -> { fadeStart = 0L; 0f } }
     }
 
@@ -105,7 +111,14 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     /** What the open panel offers: the things still inside, each a button that takes it. */
     private var found: List<ItemType> = emptyList()
 
+    // the panel grows out of the dot it belongs to, and goes back into it
+    private var panelAt = 0L
+    private var panelShut = 0L
+    private var panelX = 0f
+    private var panelY = 0f
     private fun openPanel(f: Fixture, note: String? = null) {
+        if (shown == null) { panelAt = android.os.SystemClock.uptimeMillis(); dots.firstOrNull { it.fixture === f }?.let { panelX = it.cx; panelY = it.cy } }
+        panelShut = 0L
         shown = f; lock = visit.locked(f); found = if (lock) emptyList() else visit.contents(f)
         actions = if (lock) listOfNotNull("Pick the lock".takeIf { picks() >= 0 }, "Force it (loud)") else found.map { "Take ${it.name}" }
         message = if (lock) listOfNotNull(note, if (picks() >= 0) "Locked." else "Locked. A lockpick would open it quietly.").joinToString("\n")
@@ -128,7 +141,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                 downX = e.x; downY = e.y
                 if (shown != null) {
                     pressed = actionRects.firstOrNull { it.contains(e.x, e.y) } ?: closeRect.takeIf { it.contains(e.x, e.y) }
-                    if (pressed == null && !sheet.contains(e.x, e.y)) { shown = null; message = null }
+                    if (pressed == null && !sheet.contains(e.x, e.y) && panelShut == 0L) panelShut = android.os.SystemClock.uptimeMillis()
                     invalidate(); return true
                 }
                 pressed = dots.firstOrNull { it.hit.contains(e.x, e.y) }?.hit
@@ -144,7 +157,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                 if (p == null || hypot(e.x - downX, e.y - downY) > u * 1.5f || !p.contains(e.x, e.y)) return true
                 val f = shown
                 if (f != null) {
-                    if (p === closeRect) { shown = null; message = null }
+                    if (p === closeRect) { if (panelShut == 0L) panelShut = android.os.SystemClock.uptimeMillis() }
                     else if (lock) actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
                         if (actions[i].startsWith("Pick")) { shown = null; message = null; invalidate()
                             pick(f) { hit, perfect ->
@@ -206,7 +219,14 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
         text.clearShadowLayer()
 
         shown?.let { f ->
-            fill.color = SHADE; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            val nowP = android.os.SystemClock.uptimeMillis()
+            var k = ((nowP - panelAt) / GROW).coerceIn(0f, 1f)
+            if (panelShut != 0L) { k = 1f - ((nowP - panelShut) / GROW).coerceIn(0f, 1f); if (k <= 0f) { shown = null; message = null; panelShut = 0L; invalidate(); return@let } }
+            k = 1f - (1f - k) * (1f - k)
+            fill.color = Color.argb((0x99 * k).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            canvas.save()
+            canvas.translate((panelX - sheet.centerX()) * (1f - k), (panelY - sheet.centerY()) * (1f - k)); canvas.scale(k, k, sheet.centerX(), sheet.centerY())
+            if (k < 1f) postInvalidateOnAnimation()
             Ui.sheet(canvas, sheet, u)
             val pad = u * 0.9f
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
@@ -220,6 +240,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
             text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
             message?.let { text.color = FG; text.textSize = u * 0.7f; it.split('\n').forEachIndexed { i, l -> canvas.drawText(l, sheet.centerX(), closeRect.bottom + u * 1.15f + i * u * 1.0f, text) } }
             text.textAlign = Paint.Align.LEFT
+            canvas.restore()
         }
         val black = fadeLevel()
         if (black > 0f) { fill.color = Color.argb((black * 255).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill) }
@@ -233,7 +254,8 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     private companion object {
         const val PLATE_W = 1448f
         const val PLATE_H = 1086f
-        const val FADE_OUT = 140f   // milliseconds
+        const val GROW = 170f
+        const val FADE_OUT = 260f   // milliseconds
         const val FADE_IN = 220f
         const val SHADE = 0x99000000.toInt()
         const val SHEET = 0xF6040404.toInt()

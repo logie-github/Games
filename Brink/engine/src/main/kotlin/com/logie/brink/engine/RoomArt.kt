@@ -361,6 +361,10 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
 
     /** One zombie of the current room with model [id] has been put down. */
     fun killed(id: String) { neighborhood?.zombies(house, room.roomId, room.art.condition, zombieIds); neighborhood?.killed(house, room.roomId, id) }
+    /** The dead lying in the current room. */
+    val bodies: List<Body> get() = neighborhood?.bodies(house, room.roomId) ?: emptyList()
+    /** Somebody fell at ([x], [y]) on the current room's floor on [day], and stays there. */
+    fun fell(model: String, human: Boolean, look: Int, x: Float, y: Float, day: Int) { neighborhood?.fell(house, room.roomId, Body(model, human, look, x, y, day)) }
     /** How many times the current room has been cleared and found again by other zombies: they are tougher each time. */
     val wave: Int get() = neighborhood?.wave(house, room.roomId) ?: 0
 

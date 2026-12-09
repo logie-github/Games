@@ -91,7 +91,8 @@ class MainActivity : Activity() {
                 val fight = BattleView(this, game, game.fight(enemies)) { result -> busy = walk; show(walk); done(result) }
                 busy = fight; show(fight)
             },
-            onArrive = { enter(house, com.logie.brink.engine.Road.event(kotlin.random.Random.Default, game)) },
+            onArrive = { val road = com.logie.brink.engine.Road.event(kotlin.random.Random.Default, game)
+                curtain("HOUSE ${house.number}", game.neighborhood.quest(house)?.takeIf { !game.neighborhood.questDone(house) }?.label ?: "") { enter(house, road) } },
             onFinish = { busy = null; show(baseLayer); syncHero(); report() })
         busy = walk; show(walk)
     }
@@ -114,17 +115,22 @@ class MainActivity : Activity() {
                 val p = game.player; val zone = (0.2f + 0.006f * (p.stat(com.logie.brink.engine.Stat.AGILITY) - 5)) * (if (p.has(com.logie.brink.engine.Perk.LIGHT_FINGERS)) 1.3f else 1f)
                 bar = TimingView(this, "Pick the lock: ${f.name}", zone.coerceIn(Nerve.MIN, Nerve.MAX), Nerve.gold(p)) { hit, perfect -> layer.removeView(bar); busy = layer; done(hit, perfect) }
                 layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
-            }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
+            }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setBodies(visit.bodies); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
         if (road != null) ask(layer, "On the way", listOf(road), listOf("OK")) { busy = layer }
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
-            val kind = Zombies.kindOf(zombieModels.first { it.id == id })
-            val fight = BattleView(this, game, game.fight(listOf(Zombies.enemy(kind, id, visit.wave))), BattleView.Stage.of(this, visit.room.art.id)) { result ->
+            // everything in the room joins in: one meeting, however many there are (the fight has room for four)
+            val pack = (listOf(id) + (visit.zombies - id)).take(4)
+            val fight = BattleView(this, game, game.fight(pack.map { z -> Zombies.enemy(Zombies.kindOf(zombieModels.first { it.id == z }), z, visit.wave) }), BattleView.Stage.of(this, visit.room.art.id)) { result ->
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                 else {
-                    if (result == BattleState.WON) { visit.killed(id); houseRooms.removeZombie(id) }
+                    if (result == BattleState.WON) {
+                        // they stay where they fell
+                        for (z in pack) { houseRooms.zombieSpot(z)?.let { p -> visit.fell(z, false, 0, p.x, p.y, game.camp.day) }; visit.killed(z); houseRooms.removeZombie(z) }
+                        houseRooms.setBodies(visit.bodies)
+                    }
                     // a fight is loud, and may leave the house clear
                     val came = visit.din(HouseVisit.FIGHT); if (came) houseRooms.setZombies(visit.zombies)
                     val said = listOfNotNull(if (result == BattleState.WON) visit.cleared(game) else null, if (came) "The noise has brought another one in." else null)
@@ -157,6 +163,9 @@ class MainActivity : Activity() {
                             BattleState.LOST -> { bands.provoked(band); houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                             BattleState.WON -> {
                                 spoils.forEach { band.loot.remove(it) }
+                                if (!captured) { val spots = houseRooms.peopleSpots()
+                                    targets.filter { it.adult }.forEachIndexed { i, t -> spots.getOrNull(band.members.indexOf(t).takeIf { it >= 0 } ?: i)?.let { p -> visit.fell(t.modelId, true, t.lookSeed, p.x, p.y, game.camp.day) } }
+                                    houseRooms.setBodies(visit.bodies) }
                                 val all = if (captured) bands.capture(band, targets) else bands.felled(band, targets)
                                 if (all) away(band) else houseRooms.setPeople(band.members, false)
                                 back(0.5f)
@@ -271,7 +280,8 @@ class MainActivity : Activity() {
 
     /** Back at the base from a house. People let go earlier may have been by: a band with a grudge tries the door, a
      *  friendly one leaves something. */
-    private fun home() {
+    private fun home() = curtain("DAY ${game.camp.day + 1}") { arriveHome() }
+    private fun arriveHome() {
         busy = null; show(baseLayer)
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
         game.notices.addAll(game.newDay(rnd)); syncHero()
@@ -357,10 +367,26 @@ class MainActivity : Activity() {
     }
 
     private fun show(v: View) {
-        (v.parent as? ViewGroup)?.removeView(v)
-        setContentView(v)
-        // every change of screen comes up out of black instead of cutting
-        v.animate().cancel(); v.alpha = 0f; v.animate().alpha(1f).setDuration(200L).start()
+        // every change of screen goes down to black and comes up out of it instead of cutting
+        val old = findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0)
+        fun place() {
+            (v.parent as? ViewGroup)?.removeView(v)
+            setContentView(v)
+            v.animate().cancel()
+            if (curtained) v.alpha = 1f else { v.alpha = 0f; v.animate().alpha(1f).setDuration(220L).start() }
+        }
+        if (old == null || old === v || curtained) place()
+        else { old.animate().cancel(); old.animate().alpha(0f).setDuration(170L).withEndAction { old.alpha = 1f; place() }.start() }
+    }
+
+    /** True while a [Curtain] is shut: what is put up under it is put up at once. */
+    private var curtained = false
+    /** Closes the screen in a circle on a card reading [title], does [mid] behind it and opens again. */
+    private fun curtain(title: String, sub: String = "", mid: () -> Unit) {
+        val top = window.decorView as ViewGroup
+        lateinit var c: Curtain
+        c = Curtain(this, title, sub, { curtained = true; try { mid() } finally { curtained = false } }) { top.removeView(c) }
+        top.addView(c, ViewGroup.LayoutParams(MATCH, MATCH))
     }
 
     @Deprecated("Deprecated in Java")

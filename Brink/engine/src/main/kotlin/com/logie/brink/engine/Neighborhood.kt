@@ -158,7 +158,7 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     private val lurkers = HashMap<String, MutableList<String>>()
     fun zombies(house: MapHouse, roomId: Int, state: RoomState, ids: List<String>): MutableList<String> =
         lurkers.getOrPut("${house.id}/$roomId") {
-            HouseZombies.roll(Random(seed * 104_729L + house.id * 1_000_003L + roomId * 977L), state, ids).toMutableList()
+            HouseZombies.roll(Random(seed * 104_729L + house.id * 1_000_003L + roomId * 977L + (rerolls["${house.id}/$roomId"] ?: 0) * 31_337L), state, ids).toMutableList()
         }
 
     /** How many times a room's zombies have been cleared and replaced, by "house/room". */
@@ -170,7 +170,7 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     fun refill(house: MapHouse, roomId: Int, state: RoomState, ids: List<String>, rnd: Random): Boolean {
         val key = "${house.id}/$roomId"
         val list = lurkers[key] ?: return false
-        if (list.isNotEmpty() || key !in cleared || rnd.nextFloat() >= HouseZombies.RETURN) return false
+        if (list.isNotEmpty() || key !in cleared || !bodies[key].isNullOrEmpty() || rnd.nextFloat() >= HouseZombies.RETURN) return false
         list.addAll(HouseZombies.newcomers(rnd, state, ids)); waves[key] = wave(house, roomId) + 1; cleared.remove(key)
         return true
     }
@@ -179,6 +179,22 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     fun killed(house: MapHouse, roomId: Int, id: String) {
         val key = "${house.id}/$roomId"; val list = lurkers[key] ?: return
         if (list.remove(id) && list.isEmpty()) cleared.add(key)
+    }
+
+    /** The dead on the floor of a room, by "house/room": they lie where they fell for [Body.DAYS] days. While they are
+     *  there nothing else moves in; when they go, an emptied room is rolled afresh the next time it is entered. */
+    private val bodies = HashMap<String, MutableList<Body>>()
+    private val rerolls = HashMap<String, Int>()
+    fun bodies(house: MapHouse, roomId: Int): List<Body> = bodies["${house.id}/$roomId"] ?: emptyList()
+    fun fell(house: MapHouse, roomId: Int, body: Body) { bodies.getOrPut("${house.id}/$roomId") { ArrayList() }.add(body) }
+    /** A new [day]: the dead that have lain their days are gone, and their rooms, if empty, are open to be found again. */
+    fun dawn(day: Int) {
+        val it = bodies.entries.iterator()
+        while (it.hasNext()) { val e = it.next()
+            if (!e.value.removeAll { b -> day - b.day >= Body.DAYS } || e.value.isNotEmpty()) continue
+            it.remove()
+            if (lurkers[e.key]?.isEmpty() == true) { lurkers.remove(e.key); cleared.remove(e.key); rerolls[e.key] = (rerolls[e.key] ?: 0) + 1 }
+        }
     }
 
     /** The living: families at home and bands on the move. */
@@ -203,7 +219,7 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     /** The dead still in the rooms of [house] that have been looked into. */
     fun zombiesLeft(house: MapHouse) = lurkers.filterKeys { it.startsWith("${house.id}/") }.values.sumOf { it.size }
 
-    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bands.clear(); waves.clear(); cleared.clear(); quests.clear(); finished.clear(); opened.clear(); unlocked.clear() }
+    fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bodies.clear(); rerolls.clear(); bands.clear(); waves.clear(); cleared.clear(); quests.clear(); finished.clear(); opened.clear(); unlocked.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
     fun houseAt(p: Vec2, margin: Float = 4f): MapHouse? = houses.filter { it.contains(p, margin) }.minByOrNull { hypot(it.cx - p.x, it.cy - p.y) }
@@ -234,4 +250,10 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
         }
         fun empty() = Neighborhood(emptyList(), null, 0L)
     }
+}
+
+/** Somebody dead on a floor: which figure ([model], and for people their [look] seed), where in the room (metres on its
+ *  floor) and the [day] they fell. */
+class Body(val model: String, val human: Boolean, val look: Int, val x: Float, val y: Float, val day: Int) {
+    companion object { const val DAYS = 3 }
 }

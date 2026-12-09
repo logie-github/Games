@@ -36,6 +36,12 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     // the list of doorways on an edge that has several
     private var ways: List<Room>? = null
     private val wayRects = ArrayList<RectF>()
+    private var waySide = 0.5f
+    // the open panel grows out of the dot it belongs to, and goes back into it
+    private var panelAt = 0L
+    private var panelShut = 0L
+    private var panelX = 0f
+    private var panelY = 0f
     private val backRect = RectF()
     private val menuRect = RectF()
     private val camRect = RectF()
@@ -94,7 +100,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         invalidate()
     }
 
-    private fun go(r: Room) = transition { walk.enter(r) }
+    private fun go(r: Room, towards: Float = 0.5f) = transition(towards) { walk.enter(r) }
 
     /** The doorways on an edge with several: one button each and Cancel, centred on the screen. */
     private fun openWays(rooms: List<Room>) {
@@ -129,8 +135,11 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private val fading get() = fadeStart != 0L
     private var steps: MediaPlayer? = null
 
-    private fun transition(change: () -> Boolean) {
+    /** Where on the screen (0 left to 1 right) the way taken is: the room is pushed in towards it as it goes dark. */
+    private var towards = 0.5f
+    private fun transition(towards: Float = 0.5f, change: () -> Boolean) {
         if (fading) return
+        this.towards = towards
         swap = change; fadeStart = SystemClock.uptimeMillis(); pressed = null
         steps?.release()
         steps = try {
@@ -149,6 +158,11 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         if (!fading) return 0f
         val t = (SystemClock.uptimeMillis() - fadeStart).toFloat()
         if (t >= FADE_OUT) swap?.let { swap = null; if (it()) layout() }
+        // the room underneath is pushed in towards the doorway while the light goes
+        (parent as? android.view.ViewGroup)?.getChildAt(0)?.takeIf { it !== this }?.let { bg ->
+            val z = if (t < FADE_OUT) t / FADE_OUT else 0f
+            bg.pivotX = bg.width * towards; bg.pivotY = bg.height * 0.52f; bg.scaleX = 1f + PUSH * z * z; bg.scaleY = bg.scaleX
+        }
         return when {
             t < FADE_OUT -> t / FADE_OUT
             t < FADE_OUT + FADE_HOLD -> 1f
@@ -174,7 +188,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                 if (shown != null) {
                     // The panel is modal: its buttons, or anywhere outside it to close.
                     pressed = actionRects.firstOrNull { it.contains(e.x, e.y) } ?: closeRect.takeIf { it.contains(e.x, e.y) }
-                    if (pressed == null && !sheet.contains(e.x, e.y)) { shown = null; message = null }
+                    if (pressed == null && !sheet.contains(e.x, e.y) && panelShut == 0L) panelShut = SystemClock.uptimeMillis()
                     invalidate(); return true
                 }
                 pressed = dots.firstOrNull { it.hit.contains(e.x, e.y) }?.hit
@@ -194,22 +208,22 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
                 val w = ways
                 if (w != null) {
                     ways = null
-                    wayRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { go(w[it]) }
+                    wayRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { go(w[it], waySide) }
                     return true
                 }
                 val f = shown
                 if (f != null) {
-                    if (p === closeRect) { shown = null; message = null }
+                    if (p === closeRect) { if (panelShut == 0L) panelShut = SystemClock.uptimeMillis() }
                     else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { message = f.actions[it].second }
                     return true
                 }
                 val dot = dots.firstOrNull { it.hit === p }
-                if (dot != null) openPanel(dot.fixture)
+                if (dot != null) { panelX = dot.cx; panelY = dot.cy; panelAt = SystemClock.uptimeMillis(); panelShut = 0L; openPanel(dot.fixture) }
                 else if (p === menuRect) onOpenMenu()
                 else if (p === camRect) onOpenCameras()
                 else if (p === campRect) onOpenCamp()
-                else if (p === backRect) transition { walk.back() }
-                else items.firstOrNull { it.rect === p }?.let { if (it.rooms.size == 1) go(it.rooms[0]) else openWays(it.rooms) }
+                else if (p === backRect) transition(0.5f) { walk.back() }
+                else items.firstOrNull { it.rect === p }?.let { waySide = if (it.side == Side.LEFT) 0.12f else 0.88f; if (it.rooms.size == 1) go(it.rooms[0], waySide) else openWays(it.rooms) }
             }
         }
         return true
@@ -264,7 +278,14 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         text.clearShadowLayer()
 
         shown?.let { f ->
-            fill.color = SHADE; canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            val nowP = SystemClock.uptimeMillis()
+            var k = ((nowP - panelAt) / GROW).coerceIn(0f, 1f)
+            if (panelShut != 0L) { k = 1f - ((nowP - panelShut) / GROW).coerceIn(0f, 1f); if (k <= 0f) { shown = null; message = null; panelShut = 0L; invalidate(); return@let } }
+            k = 1f - (1f - k) * (1f - k)
+            fill.color = Color.argb((0x99 * k).toInt(), 0, 0, 0); canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+            canvas.save()
+            canvas.translate((panelX - sheet.centerX()) * (1f - k), (panelY - sheet.centerY()) * (1f - k)); canvas.scale(k, k, sheet.centerX(), sheet.centerY())
+            if (k < 1f) postInvalidateOnAnimation()
             Ui.sheet(canvas, sheet, u)
             val pad = u * 0.9f
             text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
@@ -280,6 +301,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
             text.color = DIM; canvas.drawText("Close", closeRect.centerX(), closeRect.centerY() + u * 0.3f, text)
             message?.let { text.color = FG; text.textSize = u * 0.75f; canvas.drawText(it, sheet.centerX(), closeRect.bottom + u * 1.15f, text) }
             text.textAlign = Paint.Align.LEFT
+            canvas.restore()
         }
 
         ways?.let { w ->
@@ -312,7 +334,9 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         const val PLATE_H = 1086f
         const val SHADE = 0x99000000.toInt()
         const val SHEET = 0xF6040404.toInt()
-        const val FADE_OUT = 220f   // milliseconds
+        const val PUSH = 0.28f
+        const val FADE_OUT = 260f   // milliseconds
+        const val GROW = 170f
         const val FADE_HOLD = 120f
         const val FADE_IN = 300f
         const val BG = 0xFF050505.toInt()

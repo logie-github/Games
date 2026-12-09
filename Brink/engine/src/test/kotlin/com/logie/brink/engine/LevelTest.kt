@@ -168,6 +168,21 @@ class GoalsTest {
     private fun hood() = Neighborhood.parse(java.io.File("../app/src/main/assets/map/houses.json").readText(), null, 42L)
     private val dots = HouseVisit.parseDots(java.io.File("../app/src/main/assets/house_rooms/dots.json").readText())
 
+    @org.junit.jupiter.api.Test fun theDeadLieThreeDaysAndThenTheRoomIsOpenAgain() {
+        val n = hood()
+        val h = n.houses.first { !it.base }; val v = HouseVisit.of(n, h, dots, listOf("z1", "z2"))!!
+        val room = v.room.roomId; val state = v.room.art.condition
+        val list = n.zombies(h, room, state, listOf("z1", "z2")); list.clear(); list.add("z1")
+        v.fell("z1", false, 0, 1f, 2f, 5); v.killed("z1")
+        org.junit.jupiter.api.Assertions.assertEquals(1, v.bodies.size); org.junit.jupiter.api.Assertions.assertTrue(v.zombies.isEmpty())
+        // nothing moves in while they lie there
+        repeat(200) { org.junit.jupiter.api.Assertions.assertFalse(n.refill(h, room, state, listOf("z1"), kotlin.random.Random(it))) }
+        n.dawn(7); org.junit.jupiter.api.Assertions.assertEquals(1, v.bodies.size)
+        n.dawn(8); org.junit.jupiter.api.Assertions.assertTrue(v.bodies.isEmpty())
+        // gone, and the room is rolled again from scratch somewhere along the line
+        org.junit.jupiter.api.Assertions.assertTrue(n.zombies(h, room, state, listOf("z1", "z2")) !== list)
+    }
+
     @org.junit.jupiter.api.Test fun objectivesLocksNoiseAndTheJournal() {
         val g = Game(); val n = hood(); g.neighborhood = n
         val with = n.houses.filter { n.quest(it) != null }

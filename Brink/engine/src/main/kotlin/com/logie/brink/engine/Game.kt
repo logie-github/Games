@@ -287,6 +287,7 @@ class Game {
     fun newDay(rnd: kotlin.random.Random = kotlin.random.Random.Default): List<String> {
         aftermath()
         val out = ArrayList<String>(); camp.day++
+        neighborhood.dawn(camp.day)
         val b = neighborhood.bands; val people = b.residents + b.captives
         val heal = REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }
         for (p in party) if (p !== player && p !== companion) p.health += heal

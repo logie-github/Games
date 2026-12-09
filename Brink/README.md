@@ -413,8 +413,19 @@ picture), taken from the walkable floor, the sides split across the picture (by 
 kept apart. `BattleView.Stage` loads them; the picture slides up as the fight opens so the lowest feet clear the
 windows. Fights on the road and at the base keep the painted street.
 
-Screens fade in when they change (`MainActivity.show`), prompts rise in, rooms of a house dip to black between
-each other as the base's do, and a fight opens with a short flash while its windows come up.
+Everything in a room joins the fight when one of them is walked into (up to four): one meeting a room. Those put down
+go over and lie there for the rest of the fight, and afterwards lie on the room's floor where they stood
+(`Neighborhood.fell`, `Body`), people included (adults; the ones marched off are not among them). They stay
+`Body.DAYS` (3) days; while they lie there nothing new moves in, and when they are gone an emptied room is rolled
+afresh the next time it is entered (`Neighborhood.dawn`, called from `Game.newDay`).
+
+Transitions: every change of screen goes down to black and comes up out of it (`MainActivity.show`), which is how a
+fight is entered and left. Going through a doorway pushes the room in towards that side while it goes dark (base and
+houses). Arriving at a house and coming home close the screen in a circle on a card (`Curtain`): the house number and
+its job, or the new day. Prompts rise in, and a search panel grows out of its dot and goes back into it. In a fight a
+stopped meter flashes what the blow was worth (gold, green, red) and snaps shut before it lands, a critical blow
+shakes the field, a perfect one hangs for a moment as it lands, and the victory card counts the experience up and
+brings in what was found a line at a time.
 
 Handguns (16), shotguns (26), magnums (34) and submachine guns (20) fire when equipped, one round a shot from a
 matching ammunition item in the bag (a box of handgun bullets is 10 shots, shotgun shells 6, magnum rounds 3, a
