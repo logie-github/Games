@@ -529,7 +529,7 @@ def surfaces(f, an):
     ev, eh = ndi.uniform_filter(gy, 25), ndi.uniform_filter(gx, 25)
     boards = (ev > 1.8 * eh) & (ev > 14)
     conc_c = (r - b > 9) & (r - b < 38) & (r - g > 12) & (r - g < 50) & (l > 66) & (l < 165) & below & ~grass & ~lights & ~blood
-    conc_c &= an["field"] < 0.12                                       # a door or wall in lantern light is as pink as paving
+    conc_c &= (an["field"] < 0.12) & (an["amount"] < 0.04)                                       # a door or wall in lantern light is as pink as paving
     asph_c = (l > 34) & (l < 86) & (np.abs(r - b) < 10) & (r - g > 4) & below & ~grass & ~blood
     edges = ndi.gaussian_gradient_magnitude(l, 1.0) > 9
     open_ = asph_c & ~edges
@@ -554,7 +554,8 @@ def surfaces(f, an):
     # footing. Round a pool of blood the paving is redder (a film of it) and too busy for the boards test.
     film = (r - b >= 38) & (r - b < 90) & (r - g > 20) & (l > 50) & (l < 150) & below & ~blood & ~grass
     spatter = ndi.uniform_filter(blood.astype(float), 61) > 0.04
-    cand = (conc_c & (~boards | spatter)) | (film & spatter) | (blood & below & spatter)
+    pink = r - g > 32                           # redder than any siding: paving for certain
+    cand = (conc_c & (~boards | spatter | pink)) | (film & spatter) | (blood & below & spatter)
     cand = ndi.binary_opening(cand, iterations=1)
     found = grass | asphalt
     ruled = conc_c & boards & ~cand
