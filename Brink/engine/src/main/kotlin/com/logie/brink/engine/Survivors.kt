@@ -146,8 +146,19 @@ object Survivors {
     private val spray = ItemCatalog.get("first_aid_spray")!!
     internal fun made(rnd: Random) = pick(rnd, home)
     internal fun prize(rnd: Random) = pick(rnd, better)
-    private val home = listOf(Items.herb to 9, Items.painkillers to 3, bullets to 1, Items.antiseptic to 2, spray to 1, Supplies.tin to 6, Supplies.dried to 4, Supplies.batteries to 1)
-    private val better = listOf(Items.pistol to 1, spray to 3, Items.firstAid to 2, shells to 1, bullets to 1, Items.herb to 3, Supplies.tin to 3)
+    /** What people carry, make and scavenge: food and water first, then dressings and pills, batteries, matches and tape, a box of rounds now and then. */
+    private val home = listOf(Items.herb to 5, Items.painkillers to 3, Gear.bandages to 3, bullets to 1, shells to 1, Items.antiseptic to 2, spray to 1,
+        Supplies.tin to 6, Supplies.dried to 4, Gear.water to 3, Supplies.batteries to 2, Gear.matches to 1, Gear.ductTape to 1, Gear.spareParts to 1)
+    /** What people who came back ready, or a trader, have that is worth having. */
+    private val better = listOf(Gear.handgun to 2, spray to 2, Items.firstAid to 3, shells to 2, bullets to 2, Gear.rifleRounds to 1, Items.herb to 2,
+        Supplies.tin to 2, Gear.toolKit to 1, Gear.generatorPart to 1)
+    /** What a grown-up armed with [arms] has on them for it: the weapon itself, and a box of rounds with a gun. */
+    fun gear(arms: Arms): List<ItemType> = when (arms) {
+        Arms.FISTS -> emptyList(); Arms.BAT -> listOf(Gear.bat); Arms.KNIFE -> listOf(Items.knife)
+        Arms.PISTOL -> listOf(Gear.handgun, bullets); Arms.SHOTGUN -> listOf(Gear.shotgun, shells)
+    }
+    /** The gear of every adult of [members] (children carry none). */
+    fun gear(members: List<Survivor>): List<ItemType> = members.filter { it.adult }.flatMap { gear(it.arms) }
 
     private fun pick(rnd: Random, t: List<Pair<ItemType, Int>>): ItemType { var k = rnd.nextInt(t.sumOf { it.second }); return t.first { k -= it.second; k < 0 }.first }
 
@@ -184,7 +195,7 @@ object Survivors {
     /** They come back prepared: every adult's weapon a step or two up, and two or three good things more in the bags. */
     fun prepare(b: Band, rnd: Random) {
         b.returns++
-        for (m in b.adults) m.arms = m.arms.up(1 + rnd.nextInt(2))
+        for (m in b.adults) { val was = m.arms; m.arms = m.arms.up(1 + rnd.nextInt(2)); if (m.arms != was) b.loot.addAll(gear(m.arms)) }
         repeat(2 + rnd.nextInt(2)) { b.loot.add(pick(rnd, better)) }
     }
 }
@@ -333,7 +344,8 @@ class Bands {
     }
     /** People on the road with what they carry: [n] of them, belonging to no house. */
     fun wanderers(rnd: Random, ids: List<String>, n: Int): Band =
-        Band(nextId++, List(n) { i -> Survivor(ids[rnd.nextInt(ids.size)], i < 2, if (i == 0 && rnd.nextFloat() < 0.4f) Arms.KNIFE else Arms.FISTS, rnd.nextInt()) }, Survivors.loot(rnd, n, 1f, 0f, 0f).toMutableList())
+        List(n) { i -> Survivor(ids[rnd.nextInt(ids.size)], i < 2, if (i == 0 && rnd.nextFloat() < 0.4f) Arms.KNIFE else Arms.FISTS, rnd.nextInt()) }
+            .let { m -> Band(nextId++, m, (Survivors.loot(rnd, n, 1f, 0f, 0f) + Survivors.gear(m)).toMutableList()) }
     /** [b] comes to live at the base by choice. */
     fun settle(b: Band) { onDeed?.invoke(Deed.SHELTER); b.mood = Mood.FRIENDLY; b.knows = 3; if (b !in residents) residents.add(b) }
     /** [b] was let in and robbed: they go with nothing, knowing the house and hating it. */

@@ -89,14 +89,16 @@ without a shot of their own get a dark background. Over it:
   (`assets/sfx/walk.mp3`);
 - a round dot button on each usable thing in the room (`Fixture` entries in `House.kt`, placed in plate
   pixels): sinks, range, food storage, toilets, shower, tub, bed, sofas, chairs, computer, bookshelf, 3D printer,
-  workbench, laundry shelf and clothes. A tap opens a panel with the thing's actions; the actions only show a
-  line of text for now;
+  workbench, laundry shelf and clothes. A tap walks whoever leads over to the thing first (to the floor that looks
+  nearest it in the picture) and opens a panel with its actions on arrival; the actions only show a line of text for now;
 - **< Back** in the bottom-left, returning to the room the player came from;
 - **CAMERAS** in the bottom-right, which opens the security-camera monitor from any room;
 - **STATUS** in the top-right.
 
-Touches that miss every button go to the room underneath, so holding in the middle still
-opens the layer overlay with the debug time-of-day buttons. Rooms and doorways live in
+Touches that miss every button go to the room underneath: a tap on the floor walks whoever leads there, exactly as
+in a house, and a tap on a doorway in the picture walks them to it and through it into the room it leads to (the
+others in the house keep going about the rooms on their own). Holding in the middle still opens the layer overlay
+with the debug time-of-day buttons. Rooms and doorways live in
 `engine/.../House.kt`:
 
 | Room | Enters |
@@ -218,9 +220,8 @@ chances of 10% (0 to 2), a turned-over room four of 25% (0 to 4), and a bloodsta
 50% each (3 to 5). A room's zombies are different models, with at most one double. They shuffle about the room slowly;
 walking into one (`Simulation.touching`) is a one-on-one fight with it, and one put down stays down until a new game
 (`Neighborhood.zombies`). Running from a fight gives a few seconds to get clear. Health is set so a knife fight with one
-zombie takes three or four blows (Walker 40, Runner 34, Brute 38). The loot follows the danger (`Loot.roll`): untouched rooms
-as before, turned-over rooms hold more with sprays and shells in the mix, and everything in a bloodstained room holds two to
-four things from the best list (first aid sprays and kits, shells, bullets).
+zombie takes three or four blows (Walker 40, Runner 34, Brute 38). What is in the rooms follows the place and how far the
+house has been gone through (`Loot.roll`; see "Loot and what the base gets from it").
 
 ### Exploring a house
 
@@ -230,11 +231,10 @@ plan, which follows from the size of its footprint; a house has kids' rooms exac
 (`Plan.household`), and the header shows the plan and household ("3 bed, 2 bath - 2 adults, 1 kid"). Every
 kind of room has tidy, ransacked and bloodstained looks.
 
-**Searching.** Each dot is a piece of furniture that can hold things (`engine/Loot.kt`): medicine cabinets, vanities
-and linen shelves hold green herbs, painkillers, antiseptic and now and then a first aid spray; drawers and nightstands
-hold painkillers, handgun bullets and the odd flashlight; closets, wardrobes and dressers hold bullets,
-shotgun shells and green herbs; boxes, cabinets and the rest a mix. About a third are empty, most of the others hold one
-or two things, and in a turned-over room seven in ten are empty. Opening a dot lists what is inside as Take buttons;
+**Searching.** Each dot is a piece of furniture that can hold things (`engine/Loot.kt`), and what is in it follows from
+what it is and the room it stands in: food and water in fridges and pantries, pills and dressings in bathrooms, tools and
+materials in garages, fuel and a road map in cars (the tables are under "Loot and what the base gets from it"). An untouched
+thing is seldom empty (15%), a turned-over one about half the time. Opening a dot lists what is inside as Take buttons;
 a taken thing goes into the pack (8 slots) and stays gone from that house until a new game. What each dot holds
 follows from the neighbourhood's seed.
 
@@ -247,7 +247,9 @@ to the dot in the picture, worked out by `build_house_rooms.py`). Tapping a dot 
 The living follow the reverse of the zombies' rules (`Survivors`, `Bands`). Each member of a house's household
 (`Plan.household`) is its own roll: 50% in an untouched house, 25% in a turned-over one, 10% in a bloodstained one,
 blended by the share of rooms in each state; no adult, no family. What they carry grows with their number and with how
-untouched the house is (two things each, one, or 0.4), green herbs first. They stand in a room without zombies, drawn
+untouched the house is (two things each, one, or 0.4), and every adult also carries what they are armed with
+(`Survivors.gear`: a bat, a knife, a handgun and a box of bullets, a shotgun and a box of shells), so beating an armed
+household pays its guns. They stand in a room without zombies, drawn
 from the `npcs` set in rolled looks, children at 0.72 height. Walking into one opens a `PromptView` (the lines there are
 placeholders for dialogue):
 
@@ -452,9 +454,11 @@ stopped meter flashes what the blow was worth (gold, green, red) and snaps shut 
 shakes the field, a perfect one hangs for a moment as it lands, and the victory card counts the experience up and
 brings in what was found a line at a time.
 
-Handguns (16), shotguns (26), magnums (34) and submachine guns (20) fire when equipped, one round a shot from a
-matching ammunition item in the bag (a box of handgun bullets is 10 shots, shotgun shells 6, magnum rounds 3, a
+Handguns (16), shotguns (26), rifles (30), magnums (34) and submachine guns (20) fire when equipped, one round a shot from a
+matching ammunition item in the bag (a box of handgun bullets is 10 shots, shotgun shells 6, rifle rounds 5, magnum rounds 3, a
 magazine 15 or 20); with none left the gun is swung as a club (6). A partly used box put in the stash comes back full.
+Every gun has a type (`Items.Gun.type`: handgun, shotgun, rifle, magnum, submachine gun); the ones found in houses are the
+Handgun, the Pump Shotgun and the Hunting Rifle (`Gear`).
 
 Each character learns four perks, at levels 5, 10, 15 and 20 (`Perk`); they are listed on the character sheet.
 
@@ -466,7 +470,7 @@ short, everybody loses 10 health and captives are twice as likely to revolt), sc
 one day in four something happens, told as a notice. Nothing grows harder with the day count.
 
 CAMP on the base screen opens the camp sheet: Infirmary, Workshop and Barricades, three levels each, paid for in part
-items from the stash (2, 4, 6), and the jobs of the households living there (guard: raids 30% less likely each;
+items from the stash (2, 4, 6; one or two fewer with tools kept in the stash, never under one), and the jobs of the households living there (guard: raids 30% less likely each;
 scavenger; medic). The workshop adds recipes: green herb + red herb, handgun parts + steel tube, shotgun parts + steel
 tube.
 
@@ -667,9 +671,10 @@ Nothing spoils and nothing wears out. Where this section differs from an earlier
 - **Hunger**: any shortfall and everybody is hungry. The first night takes 1 off strength and agility; from the second
   it is 2 off each and 10 health a night, never the last point. Each hungry night everybody who is led thinks 3 the
   less of whoever leads. One full supper clears it.
-- **Ammunition is rare.** Of what is found: drawers 1 in 12 (was 3 in 12), wardrobes and closets 2 in 16 (was 7 in
-  11), boxes and the rest 1 in 16 (was 5 in 14), tool chests 1 in 15, kitchens and medicine cabinets none; the
-  bloodstained list 4 in 23 (was 8 in 22). What households carry and scavengers bring in is 1 in 27.
+- **Ammunition is scarce, not absent.** Loose boxes turn up in nightstands (2 in 21), closets and dressers (2 in 16),
+  cars and odd boxes (1 in 16 to 18), and off the rare list anywhere people hid them; kitchens and bathrooms have none.
+  A street holds about 40 boxes against about 10 guns, gun cabinets included, so a careful player can keep one gun fed.
+  What households carry and scavengers bring in is 2 in 34, besides the box that comes with every armed adult's gun.
 - **Healing without medicine**: a night's rest is never worth less than 8, however late and cold; a nap gives 10
   health and takes a day off every wound for nothing. Treating with medicine takes three days off and heals more.
 - **The house clock** (`HouseClock`): a search, a change of room and a lock are 1 tick each, a fight 2, shutting up 2,
@@ -979,10 +984,68 @@ scene to its end.
   The season's tint, rain, snow, lying snow, cold and fog go over it as over the cameras (`RainFx`). It goes once the
   meeting is settled and nothing more is asked over it.
 
+## Loot and what the base gets from it
+
+`Loot.kt`, `Gear.kt` and `Holdings.kt` (engine). Nothing spoils and nothing wears out.
+
+**What is where** (`Loot.place`: the furniture's name first, then the room it is in; weights in brackets).
+
+| Place | What it holds |
+|---|---|
+| Fridges, freezers, pantries, ovens, coolers, shopping | tinned food (6), dried food (5), bottled water (4), batteries (1) |
+| Kitchen drawers and cupboards | tinned (6), dried (4), water (4), knife (2), matches (2), painkillers, batteries, duct tape (1 each) |
+| Bathrooms (cabinets, vanities, linen) | painkillers (5), bandages (5), antiseptic (4), razor (2), green herb (2), first aid kit (1) |
+| Nightstands and bedroom drawers | painkillers, batteries (3), flashlight, books, handgun bullets (2), handgun, cash box, lockpick, bandages (1) |
+| Closets, wardrobes, dressers, bags | warm clothes (5), batteries, dried food, green herb (2), bandages, cash box, shotgun shells, handgun bullets, baseball bat (1) |
+| Kids' rooms | batteries, warm clothes (3), books, dried food, bandages (2), flashlight, painkillers, bat, radio (1) |
+| Living rooms (cabinets, boxes, TV stands, records, books) | batteries, books (4), radio, matches (2), binoculars, flashlight, tin, painkillers, lockpick, warm clothes, road map (1) |
+| Garages (shelves, bins, boxes) | spare parts, nails and boards (4), duct tape (3), fuel, rope, batteries (2), crowbar, axe, machete, tool kit, tin, generator part, lantern (1) |
+| Tool chests, workbenches, sheds | spare parts (4), duct tape (3), tool kit, nails and boards, crowbar, multitool, batteries (2), drill, lockpick, generator part (1) |
+| Cars, vans, trucks, glove boxes | fuel (4), road map, tyre iron (3), water (2), flashlight, batteries, dried food, handgun bullets, first aid kit, handgun (1) |
+| Back yards | rope (3), fuel, boards, water, matches (2), axe, machete, tin, tape, lantern, batteries, spare parts (1) |
+| Anything else | herb, tin, batteries, painkillers (2), dried food, bandages, matches, tape, books, lockpick, handgun bullets (1) |
+| Gun cabinet | a handgun (4), pump shotgun (3) or hunting rifle (3), one or two boxes for it, and 30% a box of handgun bullets besides |
+
+**How much.** Untouched: empty 15%, one thing 55%, two 23%, three 7%. Turned over: empty 45%, otherwise one, or two 15% of
+the time. Bloodstained: empty 30%, one 45%, two 20%, three 5%. Each thing found is, instead, a **rare find**
+(`Loot.rare`: handgun 3, pump shotgun 1, hunting rifle 1, a full box of shells 3, handgun bullets 3, rifle rounds 2, first aid
+kit 3, first aid spray 2, generator part 2, tool kit 2, binoculars 1) 5% of the time untouched, 8% in a turned-over room
+(what the looters missed) and 15% in a bloodstained one (what its dead were carrying), only of what fits the place
+(`Loot.rareAt`: no guns in a kitchen or bathroom, generator parts and tool kits where tools are kept). A lock picked adds one
+rare find; objectives, the flare and a bag on the road pay from the same list (`Loot.bonus`). 15% of houses with a closet or
+cupboard in a bedroom, the living room or the garage keep a **gun cabinet** there (`Loot.cabinetIn`): always locked, full
+whatever state the house is in (nobody got into it), forced only with a pry tool. On a street of 38 houses that comes to
+about 580 things in 560 searches, a quarter of them empty, with about 10 guns and 40 boxes of rounds.
+
+**New things** (`Gear`, plain names): Handgun, Pump Shotgun, Hunting Rifle, Rifle Rounds, Crowbar (12), Machete (14), Axe (15),
+Tyre Iron (11), Baseball Bat (8), Bottled Water (food, 2 portions), Bandages (heal 25), Razor, Matches, Fuel Can, Generator
+Part, Tool Kit, Duct Tape (part), Rope, Nails and Boards (part), Spare Parts (part), Warm Clothes, Cash Box (worth 8 in trade),
+Books, Radio, Binoculars, Road Map. None has a picture of its own yet; each borrows an existing one from `assets/items`.
+
+**The base's numbers** (`BaseStat`, `Holdings`). Every thing kept in the stash adds to one or more of them (`Holdings.adds`);
+what is in the bag counts for nothing at the base. What is built adds too (`Holdings.fitted`), and the readout shows the two
+together (`Holdings.of`); each rule reads the stash's part, since what is built has rules of its own already.
+
+| Stat | Fed by (each kept) | Built | What it changes |
+|---|---|---|---|
+| DEF defence | handgun 2, shotgun 3, rifle 3, other guns 2, any other weapon 1, each box of rounds 1, nails and boards 1 | 2 a sound barricade level | every 4 points: +1 defender when raided while out (`Raids.defence`, 3 at most) and raids 5% less likely (`Game.raidEase`, down to 0.7) |
+| FOOD | each food item 2 (its portions) | (the opened item's portions) | what the household eats, a portion a person a night (`Supplies.supper`) |
+| MED medicine | first aid kit 3, first aid spray 2, bandages, antiseptic, painkillers 1 | 2 an infirmary level | every 3 points: a night's rest heals 2 more (`Game.newDay`, 10 at most) |
+| PWR power | generator part 3, fuel can 2, batteries, lantern, matches 1 | | 2 ticks a point back in the flashlight overnight (`Supplies.charge`) |
+| TLS tools | tool kit 3, power drill 2, multitool, crowbar, axe, duct tape, rope, manhole opener 1 | 2 a workshop level | a part off every build at 3, two at 6, never under one (`Camp.cost`); scavengers 5% likelier a point (20% at most) |
+| CMF comfort | books, radio, warm clothes, razor 1 | | morale settles 1 higher a point (`Supplies.night`, 6 at most) |
+| WCH watch | binoculars 2, radio, road map, camera unit 1 | 1 an optics or scanner level | somebody outside nobody was watching for reaches the morning log 50% + 10 points a point (90% at most) |
+
+The base screen's chips show DEF, MED, PWR, TLS, CMF and WCH beside the food and the rest; the stash screen shows what one
+of each kind adds beside its name ("DEF+2") and the totals along the bottom; CHECK on the status screen says it too.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
   bottom show which camera is up and blink red where something is moving.
+- In the base's rooms and in a house: tap the floor and whoever leads walks there. Tap a thing's dot and they walk to it,
+  then its panel opens; a tap on the floor on the way cancels that. In the base, tap a doorway in the picture to walk
+  through it into the next room (the edge arrows and Back still work); the others at home keep moving about on their own.
 - Press and hold in the middle: toggle the layer overlay (green = visible walkable ground,
   magenta/blue cut-outs, yellow base lines, red horizon). While it is on, tapping the ground walks a
   test zombie there.
@@ -1089,5 +1152,7 @@ rooms and Leave. A tap on the floor walks the player there. Houses with no room 
   the room name; quiet drains it. Full, it brings one more of the dead into the room.
 - **Locks** (`HouseVisit.locked`): about one thing in five is locked. A lockpick (now found in drawers and boxes) and
   a steady hand open it quietly, with one more good thing inside; a miss snaps the pick. Forcing it always works and is loud.
+  A gun cabinet is always locked and cannot be kicked in: it takes the pick, or a crowbar, axe, tyre iron, tool kit or
+  power drill in the bag to force it (`HouseVisit.forceable`), just as loudly.
 - **The road** (`Road.event`): about one walk in four, a line on arrival: something found, a bad step, a wave from a window.
 - The Status screen crosses out the bag slots whoever is out cannot fill.

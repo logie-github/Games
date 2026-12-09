@@ -150,9 +150,9 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
 
     /** What is left in the searched things of other houses, by "house/room/dot"; rolled the first time one is opened. */
     private val stashes = HashMap<String, MutableList<ItemType>>()
-    fun stash(house: MapHouse, roomId: Int, dotId: String, name: String, state: RoomState): MutableList<ItemType> =
+    fun stash(house: MapHouse, roomId: Int, dotId: String, name: String, state: RoomState, kind: RoomKind? = null): MutableList<ItemType> =
         stashes.getOrPut("${house.id}/$roomId/$dotId") {
-            Loot.roll(Random(seed * 7_919L + house.id * 1_000_003L + roomId * 131L + dotId.hashCode()), name, state).toMutableList()
+            Loot.roll(Random(seed * 7_919L + house.id * 1_000_003L + roomId * 131L + dotId.hashCode()), name, state, kind).toMutableList()
         }
 
     /** The zombies still in a room of another house (their model ids), by "house/room"; rolled the first time the room

@@ -20,20 +20,22 @@ object Items {
     val painkillers = ItemType("painkillers", "Painkillers", "Takes the edge off. Restores a little health.", ItemKind.HEAL, heal = 15, sprite = "red_vial")
     val houseKey = ItemType("house_key", "House Key", "The key to the front door.", ItemKind.KEY, sprite = "brass_key")
 
-    /** A firearm: what a shot does, and the ammunition it takes. */
-    class Gun(val power: Int, val ammo: Set<String>)
-    private val handgun = Gun(16, setOf("hand_gun_bullets"))
-    private val shotgun = Gun(26, setOf("shotgun_shells", "shotgun_shells_loose", "shotgun_shells_long", "shotgun_shells_short"))
-    private val magnum = Gun(34, setOf("magnum_bullets"))
-    private val smg = Gun(20, setOf("machine_gun_bullets", "machine_gun_bullets_alt", "long_magazine"))
-    private val guns: Map<String, Gun> = listOf("browning_hp", "browning_hp_alt", "browning_hp_silver", "h_k_vp70").associateWith { handgun } +
-        listOf("remington_m1100", "remington_m1100_p").associateWith { shotgun } +
+    /** A firearm: what a shot does, the ammunition it takes, and what sort of gun it is (handgun, shotgun, rifle...). */
+    class Gun(val power: Int, val ammo: Set<String>, val type: String = "")
+    private val handgun = Gun(16, setOf("hand_gun_bullets"), "handgun")
+    private val shotgun = Gun(26, setOf("shotgun_shells", "shotgun_shells_loose", "shotgun_shells_long", "shotgun_shells_short"), "shotgun")
+    private val rifle = Gun(30, setOf("rifle_rounds"), "rifle")
+    private val magnum = Gun(34, setOf("magnum_bullets"), "magnum")
+    private val smg = Gun(20, setOf("machine_gun_bullets", "machine_gun_bullets_alt", "long_magazine"), "submachine gun")
+    private val guns: Map<String, Gun> = listOf("browning_hp", "browning_hp_alt", "browning_hp_silver", "h_k_vp70", "handgun").associateWith { handgun } +
+        listOf("remington_m1100", "remington_m1100_p", "pump_shotgun").associateWith { shotgun } +
+        listOf("hunting_rifle", "compact_rifle").associateWith { rifle } +
         listOf("desert_eagle_50a_e", "desert_eagle_50a_e_alt", "desert_eagle_50a_e_custom", "colt_s_a_a").associateWith { magnum } +
         listOf("mac11_sub_machine_gun", "tactical_smg", "h_k_vp70_burst", "h_k_vp70_burst_alt").associateWith { smg }
     fun gun(item: ItemType?): Gun? = item?.let { guns[it.id] }
     /** How many shots one ammunition item is good for. */
     fun shots(item: ItemType): Int = if (item.kind != ItemKind.AMMO) 0 else when (item.id) {
-        "hand_gun_bullets" -> 10; "shotgun_shells" -> 6; "magnum_bullets" -> 3
+        "hand_gun_bullets" -> 10; "shotgun_shells" -> 6; "magnum_bullets" -> 3; "rifle_rounds" -> 5
         "machine_gun_bullets", "machine_gun_bullets_alt" -> 15; "long_magazine" -> 20
         else -> 1
     }
@@ -423,7 +425,7 @@ class Game(private var full: Boolean = false) {
     }
     /** How much likelier or not a raid is for the barricades and the guards. */
     val raidEase: Float get() { val b = neighborhood.bands
-        return Math.pow(0.8, camp.barricades.toDouble()).toFloat() * Math.pow(0.7, (b.residents + b.captives).count { camp.job(it) == Job.GUARD }.toDouble()).toFloat() }
+        return Math.pow(0.8, camp.barricades.toDouble()).toFloat() * Math.pow(0.7, (b.residents + b.captives).count { camp.job(it) == Job.GUARD }.toDouble()).toFloat() * Holdings.deterrence(stash) }
     val revoltHeat get() = if (camp.hungry) 2f else 1f
 
     /**
@@ -473,8 +475,10 @@ class Game(private var full: Boolean = false) {
         }
         if (!unheated) for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
-        val heal = ((REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) / (if (unheated) 2 else 1)).coerceAtLeast(Supplies.REST_FLOOR) + if (meal) MEAL else 0
+        val heal = ((REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) / (if (unheated) 2 else 1)).coerceAtLeast(Supplies.REST_FLOOR) + (if (meal) MEAL else 0) + Holdings.mending(stash)
         for (p in party) p.health += heal
+        // what the base runs on charges the flashlight overnight
+        supplies.charge += Holdings.charge(stash)
         val mouths = party.size + people.sumOf { it.members.size }
         val eaters = if (night.cold) mouths * 3 / 2 else mouths
         // under rationing everybody eats a portion of food; otherwise one thing to eat, food before medicine, feeds six
@@ -488,7 +492,7 @@ class Game(private var full: Boolean = false) {
         if (short > 0) { for (p in party) p.health = (p.health - 10 * short).coerceAtLeast(1); out.add("There was not enough to eat. Everybody is weaker for it.") }
         }
         out.addAll(supplies.night(this, unheated, meal))
-        val found = people.filter { camp.job(it) == Job.SCAVENGER && rnd.nextFloat() < Camp.FORAGE * supplies.output }.map { Survivors.made(rnd).also { item -> stash.add(item) } }
+        val found = people.filter { camp.job(it) == Job.SCAVENGER && rnd.nextFloat() < Camp.FORAGE * supplies.output * Holdings.work(stash) }.map { Survivors.made(rnd).also { item -> stash.add(item) } }
         if (found.isNotEmpty()) out.add("The scavengers brought in: " + found.joinToString(", ") { it.name } + ".")
         if (rnd.nextFloat() < Camp.EVENT) out.add(when (rnd.nextInt(6)) {
             0 -> { val item = Survivors.made(rnd); stash.add(item); "Somebody passing left a ${item.name} at the door." }
@@ -656,7 +660,7 @@ class Game(private var full: Boolean = false) {
         cams.before(sky)
         lurker?.let { l ->
             if (l == Lurk.SCOUT) b.cased = 2 else if (l == Lurk.TAIL) b.noise(TAILED)
-            if (watched || sky.nextFloat() < 0.5f) { unseen.add(l.missed); prints?.noted = true }
+            if (watched || sky.nextFloat() < Holdings.notice(stash)) { unseen.add(l.missed); prints?.noted = true }
         }
         lurker = null; prints = null
         // what fell in the section gone has settled, and has gone over every mark that was out there

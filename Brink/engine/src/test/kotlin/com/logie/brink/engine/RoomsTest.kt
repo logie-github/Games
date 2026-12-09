@@ -103,4 +103,16 @@ class RoomsTest {
             assertTrue(v.all { it.sprites in setOf("low", "lowmid", "mid") }, c.id)
         }
     }
+
+    @Test fun everyThingInABaseRoomHasAFloorSpotToWalkTo() {
+        // a tap on a thing walks whoever leads to the floor that looks nearest it in the picture, then opens it
+        val house = House(); var things = 0
+        for (c in world.cameras) for (f in house.room(c.id).fixtures) {
+            val at = Vec2(f.x * c.width, f.y * c.height); val nav = world.area(c.area).nav
+            val spot = nav.nearest { c.toImage(it)?.dist(at) ?: Float.MAX_VALUE }
+            assertTrue(spot != null && nav.isOpen(spot), "${c.id}/${f.id}"); things++
+            assertTrue(c.toImage(spot!!)!!.dist(at) < c.width * 0.45f, "${c.id}/${f.id} is far from any floor")
+        }
+        assertTrue(things > 10)
+    }
 }

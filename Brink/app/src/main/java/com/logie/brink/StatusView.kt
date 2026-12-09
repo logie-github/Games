@@ -86,7 +86,7 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
             message = if (game.inventory.equippedSlot == selected) "Equipped the ${item.name}." else "Put the ${item.name} away."
         })
         out.add("COMBINE" to { combining = true; message = "Combine the ${item.name} with what?" })
-        out.add("CHECK" to { message = item.description })
+        out.add("CHECK" to { message = com.logie.brink.engine.Holdings.check(item) })
         return out.mapIndexed { i, (label, run) ->
             Command(label, RectF(rMain.right - 330f, rMain.top + 20f + i * 92f, rMain.right - 30f, rMain.top + 96f + i * 92f), run)
         }

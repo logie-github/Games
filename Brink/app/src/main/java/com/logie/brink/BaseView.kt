@@ -56,6 +56,11 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
     var walkOut: (exit: String?, done: () -> Unit) -> Unit = { _, done -> done() }
     /** Cuts that walk short. */
     var skipWalk: () -> Unit = {}
+    /** Walks whoever leads to [Fixture] first, then calls back; set by whoever puts the room underneath. Left alone,
+     *  the panel opens at once. */
+    var walkTo: (Fixture, () -> Unit) -> Unit = { _, done -> done() }
+    /** The thing whoever leads is walking to; its panel opens on arrival, and a tap on the floor meanwhile drops it. */
+    private var heading: Fixture? = null
     /** Called with the use picked in a thing's panel, for the things that do something for real ([BaseUse]). */
     var onUse: (BaseUse) -> Unit = {}
     /** When the walk to a way out began, or 0 while there is none; a tap during it skips it. */
@@ -101,7 +106,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
         // The room's shot is 4:3, fitted to the screen the way FeedView draws it.
         val s = min(width / PLATE_W, height / PLATE_H)
         val plateLeft = (width - PLATE_W * s) / 2f; val plateTop = (height - PLATE_H * s) / 2f
-        dots.clear(); shown = null; message = null
+        dots.clear(); shown = null; message = null; heading = null
         for (f in walk.room.fixtures) {
             val cx = plateLeft + f.x * PLATE_W * s; val cy = plateTop + f.y * PLATE_H * s; val r = u * 1.0f
             dots.add(Dot(f, cx, cy, RectF(cx - r, cy - r, cx + r, cy + r)))
@@ -118,7 +123,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
     /** The walk to the way out [exit] first, then [then]; nothing while a walk or a fade is on. */
     private fun out(exit: String?, then: () -> Unit) {
         if (fading || leaving != 0L) return
-        leaving = SystemClock.uptimeMillis(); pressed = null; ways = null; invalidate()
+        leaving = SystemClock.uptimeMillis(); pressed = null; ways = null; heading = null; invalidate()
         walkOut(exit) { leaving = 0L; then() }
     }
 
@@ -128,6 +133,16 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
         if (fading || leaving != 0L) { done(); return }
         val here = walk.room; val living = walk.house.room("living")
         out(if (here === living) "hall" else firstStep(here, living)?.id, done)
+    }
+
+    /** A tap on a doorway in the room's picture (the exits there are named for the rooms they lead to): whoever leads
+     *  walks to it and goes through, as by the edge of the screen. False when [exit] leads to no room from here (the
+     *  front door) or something else is under way, and the tap is a walk like any other. */
+    fun through(exit: String): Boolean {
+        if (fading || leaving != 0L || shown != null || ways != null) return false
+        val way = walk.room.exits.firstOrNull { it.to.id == exit } ?: return false
+        go(way.to, if (way.side == Side.LEFT || way.side == Side.DOWN) 0.12f else 0.88f)
+        return true
     }
 
     /** The room next to [from] on the shortest way to [to]; null when [to] is [from] or out of reach. */
@@ -242,8 +257,8 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
                     ?: campRect.takeIf { it.contains(e.x, e.y) }
                     ?: items.firstOrNull { it.rect.contains(e.x, e.y) }?.rect
                 invalidate()
-                // Anything that is not a button belongs to the room underneath.
-                if (pressed == null) return false
+                // Anything that is not a button belongs to the room underneath: a tap there walks whoever leads.
+                if (pressed == null) { heading = null; return false }
             }
             MotionEvent.ACTION_CANCEL -> { pressed = null; invalidate() }
             MotionEvent.ACTION_UP -> {
@@ -266,7 +281,11 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
                     return true
                 }
                 val dot = dots.firstOrNull { it.hit === p }
-                if (dot != null) { panelX = dot.cx; panelY = dot.cy; panelAt = SystemClock.uptimeMillis(); panelShut = 0L; openPanel(dot.fixture) }
+                if (dot != null) {
+                    // whoever leads walks over to it first, and the panel opens on arrival
+                    val f = dot.fixture; val cx = dot.cx; val cy = dot.cy; heading = f; invalidate()
+                    walkTo(f) { if (heading === f && shown == null && !fading) { heading = null; panelX = cx; panelY = cy; panelAt = SystemClock.uptimeMillis(); panelShut = 0L; openPanel(f) } }
+                }
                 else if (p === menuRect) onOpenMenu()
                 else if (p === camRect) onOpenCameras()
                 else if (p === campRect) onOpenCamp()
@@ -308,7 +327,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
 
         // A round button with a dot on each usable thing.
         for (d in dots) {
-            val down = pressed === d.hit; val r = u * 0.55f
+            val down = pressed === d.hit || heading === d.fixture; val r = u * 0.55f
             fill.color = if (down) PANEL_DOWN else PANEL; canvas.drawCircle(d.cx, d.cy, r, fill)
             stroke.color = if (down) FG else EDGE_COLOR; canvas.drawCircle(d.cx, d.cy, r, stroke)
             fill.color = FG; canvas.drawCircle(d.cx, d.cy, u * 0.16f, fill)
@@ -375,7 +394,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
 
     /** What the household has, in a row under the room's name (wrapping when it runs out of width): an icon and a count
      *  each for food, medicine, rounds, batteries, parts and people, a bowl that is full or empty for whether everybody
-     *  ate, and a face with the morale. */
+     *  ate, a face with the morale, and the base's numbers from what it holds and has built ([com.logie.brink.engine.Holdings]). */
     private fun drawReadout(c: Canvas) {
         val all = game.stash + game.inventory.slots.filterNotNull()
         val b = game.neighborhood.bands
@@ -389,7 +408,11 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
             3 to (game.party.size + (b.residents + b.captives).sumOf { it.members.size }).toString(),
             4 to (if (game.camp.hungry) "HUNGRY" else "FED"),
             9 to "${game.supplies.mood} ${game.supplies.morale}") + listOfNotNull(game.bitten?.let { 5 to "${it.growth.name.uppercase()} BITTEN: ${it.bitten!!.second} D" },
-                if (game.outlook.chill) 6 to (if (game.camp.fire) "FIRE" else "NO FIRE") else null)
+                if (game.outlook.chill) 6 to (if (game.camp.fire) "FIRE" else "NO FIRE") else null) +
+            // what the stash and what is built come to (Holdings): defence, medicine, power, tools, comfort, watch
+            com.logie.brink.engine.Holdings.of(game).let { st -> listOf(com.logie.brink.engine.BaseStat.DEFENCE, com.logie.brink.engine.BaseStat.MEDICINE,
+                com.logie.brink.engine.BaseStat.POWER, com.logie.brink.engine.BaseStat.TOOLS, com.logie.brink.engine.BaseStat.COMFORT,
+                com.logie.brink.engine.BaseStat.WATCH).map { 10 to "${it.short} ${st[it] ?: 0}" } }
         var x = u * 1f; var y = u * 4.3f; val h = u * 1.3f
         text.textSize = u * 0.7f; text.typeface = Ui.typeBold; text.textAlign = Paint.Align.LEFT
         for ((icon, label) in chips) {
@@ -409,6 +432,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
                 6 -> { c.drawCircle(cx, cy + s * 0.35f, s * 0.75f, if (hot) stroke else fill); c.drawLine(cx, cy - s * 0.2f, cx, cy - s * 1.2f, stroke) }                              // a fire: lit, or only the grate
                 7 -> { c.drawRoundRect(cx - s, cy - s, cx + s, cy + s, s * 0.3f, s * 0.3f, stroke); c.drawLine(cx - s * 0.5f, cy, cx + s * 0.5f, cy, stroke); c.drawLine(cx, cy - s * 0.5f, cx, cy + s * 0.5f, stroke) }   // medicine: a cross on a box
                 8 -> { c.drawRoundRect(cx - s * 0.5f, cy - s * 0.8f, cx + s * 0.5f, cy + s * 1.1f, s * 0.15f, s * 0.15f, fill); c.drawRect(cx - s * 0.2f, cy - s * 1.15f, cx + s * 0.2f, cy - s * 0.8f, fill) }                                           // a battery
+                10 -> { c.drawRect(cx - s * 0.6f, cy - s * 0.6f, cx + s * 0.6f, cy + s * 0.6f, stroke) }                                                          // one of the base's numbers
                 9 -> { c.drawCircle(cx, cy, s, stroke); if (hot) c.drawArc(cx - s * 0.5f, cy + s * 0.2f, cx + s * 0.5f, cy + s * 0.9f, 180f, 180f, false, stroke) else c.drawArc(cx - s * 0.5f, cy - s * 0.3f, cx + s * 0.5f, cy + s * 0.5f, 0f, 180f, false, stroke) }   // morale: a face
                 else -> { c.drawArc(cx - s, cy - s * 1.1f, cx + s, cy + s * 0.9f, 0f, 180f, true, if (hot) stroke else fill) }                                                  // a bowl
             }

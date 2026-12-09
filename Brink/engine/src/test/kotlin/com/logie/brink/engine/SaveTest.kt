@@ -132,7 +132,7 @@ class SaveTest {
         // across the seeds, every kind of thing a save carries has been there at least once when one was written and read back
         val seen = HashSet<String>()
         fun full(v: Any?) = (v as? Map<*, *>)?.isNotEmpty() == true || (v as? List<*>)?.isNotEmpty() == true || v is String
-        for (seed in 41L..58L) {
+        for (seed in 37L..58L) {
             val (g, _) = roundTrip(seed % 2 == 0L, seed, 12 + (seed - 40).toInt() * 2, 4, 1 + (seed % 3).toInt()); val b = g.neighborhood.bands
             val m = Json.parse(Save.write(g)) as Map<*, *>
             for (part in listOf("hood", "bands", "cams", "camp", "game", "record")) for ((k, v) in m.obj(part)) if (full(v)) seen += "$part.$k"

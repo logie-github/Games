@@ -142,6 +142,11 @@ class StashView(context: Context, private val game: Game, private val onDone: ()
         if (note.isNotEmpty()) c.drawText(note.uppercase(), width / 2f, height - u * 3.6f, text)
         text.textAlign = Paint.Align.LEFT; text.textSize = u * 1.05f; text.color = if (pressed === backRect) Ui.FG else Ui.DIM
         c.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
+        // what the base comes to with what is kept here and what is built (each row says what its kind adds)
+        val st = com.logie.brink.engine.Holdings.of(game)
+        text.textAlign = Paint.Align.RIGHT; text.textSize = u * 0.75f; text.typeface = Ui.typeBold; text.color = Ui.PICK
+        c.drawText("BASE  " + com.logie.brink.engine.BaseStat.values().joinToString("  ") { "${it.short} ${st[it] ?: 0}" }, right, backRect.centerY() + u * 0.3f, text)
+        text.typeface = Ui.type; text.textAlign = Paint.Align.LEFT
     }
 
     /** One kind on one side: its picture, its name (shrunk to fit), how many, and ALL when there is more than one. */
@@ -166,7 +171,10 @@ class StashView(context: Context, private val game: Game, private val onDone: ()
         val n = "x${r.count}"; c.drawText(n, end, base, text)
         val x = box.left + u * 0.6f + side; val room = end - u * 0.4f - text.measureText(n) - x
         text.textAlign = Paint.Align.LEFT; text.color = Ui.FG
-        val w = text.measureText(r.item.name); if (w > room && w > 0f) text.textSize = size * room.coerceAtLeast(1f) / w
+        // the name, and what one of it kept at the base adds to the base's numbers
+        val tag = com.logie.brink.engine.Holdings.tag(r.item).let { if (it.isEmpty()) "" else "  $it" }
+        val w = text.measureText(r.item.name + tag); if (w > room && w > 0f) text.textSize = size * room.coerceAtLeast(1f) / w
         c.drawText(r.item.name, x, base, text)
+        if (tag.isNotEmpty()) { val nx = x + text.measureText(r.item.name); text.color = Ui.PICK; c.drawText(tag, nx, base, text) }
     }
 }

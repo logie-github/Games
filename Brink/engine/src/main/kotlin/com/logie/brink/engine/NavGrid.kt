@@ -21,6 +21,14 @@ class NavGrid(val cell: Float, private val x0: Float, private val y0: Float, val
         return center(i % cols, i / cols)
     }
 
+    /** The walkable cell centre that [score]s lowest (the one that looks nearest a thing in the picture, say); null
+     *  when nothing is walkable. */
+    fun nearest(score: (Vec2) -> Float): Vec2? {
+        var best: Vec2? = null; var low = Float.MAX_VALUE
+        for (i in openCells) { val c = center(i % cols, i / cols); val s = score(c); if (s < low) { low = s; best = c } }
+        return best
+    }
+
     /** Closest walkable cell centre to [p] (p itself when already walkable). */
     fun snap(p: Vec2): Vec2 {
         if (isOpen(p)) return p
