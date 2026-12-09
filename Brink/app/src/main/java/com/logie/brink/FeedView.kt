@@ -25,6 +25,7 @@ import com.logie.brink.engine.Look
 import com.logie.brink.engine.Sighting
 import com.logie.brink.engine.Survivor
 import com.logie.brink.engine.Camera
+import com.logie.brink.engine.Limb
 import com.logie.brink.engine.Polygon
 import com.logie.brink.engine.Simulation
 import com.logie.brink.engine.Vec2
@@ -332,14 +333,58 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     var hero: String? = null
         set(v) { field = v; if (current >= 0) select(feeds[current].cam.id) }
     private fun heroModel() = sprites.models.firstOrNull { it.id == hero }
-    /** Puts the controlled character in the base room on show, standing where they are put. */
-    private fun bringHero() {
+    /** Puts the controlled character in the base room on show: coming in through the doorway from the area [from]
+     *  when this room has one, otherwise standing where they are put. */
+    private fun bringHero(from: String? = null) {
         if (!interior || explore || current < 0) return
         val m = heroModel() ?: return; val area = world.area(feeds[current].cam.area)
         val there = sim.actors.firstOrNull { it.model === m }
         if (there != null && there.area === area) return
         there?.let { sim.actors.remove(it) }
-        sim.spawnAt(area.id, area.nav.randomPoint(rnd), autonomous = false, model = m)
+        val door = from?.let { area.exits[it] }
+        val a = sim.spawnAt(area.id, door ?: area.nav.randomPoint(rnd), autonomous = false, model = m)
+        if (door != null) stepIn(a)
+    }
+    /** Which way each party member is maimed, by model id: their figure is drawn with a bandaged stump. */
+    var maimed: (String) -> Set<Limb> = { emptySet() }
+
+    // ---- walking out: the figure heads for the way out before the picture changes, and comes in on the matching side
+    private var outDone: (() -> Unit)? = null
+    private var outWho: Actor? = null
+    private val outClock = android.os.Handler(android.os.Looper.getMainLooper())
+    private val outEnd = Runnable { endWalk() }
+    /** Walks the player's figure to the way out of the room on show named [exit] (the door of a house room when null),
+     *  quicker than a stroll, then calls [done]: on arrival, after [WALK_OUT] seconds at most, or at once on [skipWalk],
+     *  or when there is no figure or no such way. A walk already on is finished first. */
+    fun walkOut(exit: String?, done: () -> Unit) {
+        endWalk()
+        val area = feeds.getOrNull(current)?.cam?.area?.let { world.area(it) }
+        val m = heroModel()
+        val p = if (explore) puppet else if (m == null) null else sim.actors.firstOrNull { it.model === m && it.area === area }
+        val at = area?.exits?.get(exit ?: "door")
+        if (area == null || p == null || at == null || p.area !== area || p.state == ActorState.SEATED) { done(); return }
+        val t = area.nav.snap(at); val d = p.pos.dist(t)
+        onArrive = null
+        if (d < 0.3f || !sim.walkTo(p, t)) { done(); return }
+        p.pace = (d / (sim.speed * WALK_OUT)).coerceIn(1.4f, 3.2f)
+        outWho = p; outDone = done
+        outClock.postDelayed(outEnd, (WALK_OUT * 1000f).toLong())
+    }
+    /** Cuts a walk out short: [walkOut]'s callback runs now. */
+    fun skipWalk() = endWalk()
+    private fun endWalk() {
+        outClock.removeCallbacks(outEnd)
+        outWho?.pace = 1f; outWho = null
+        val f = outDone; outDone = null; f?.invoke()
+    }
+    /** Drops a walk out without its callback (a fight or a meeting got in the way). */
+    private fun dropWalk() { outClock.removeCallbacks(outEnd); outWho?.pace = 1f; outWho = null; outDone = null }
+    /** A few steps into the room from where [p] stands (the doorway just come through), at an ordinary pace. */
+    private fun stepIn(p: Actor) {
+        var best: Vec2? = null
+        repeat(12) { val q = p.area.nav.randomPoint(rnd); val b = best
+            if (b == null || kotlin.math.abs(q.dist(p.pos) - STEP_IN) < kotlin.math.abs(b.dist(p.pos) - STEP_IN)) best = q }
+        best?.let { sim.walkTo(p, it) }
     }
     private var lastFrame = 0L
     private var staticUntil = 0L
@@ -425,13 +470,15 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** Shows the feed with this camera id (a room, in the room views). */
     fun select(id: String) {
         val i = feeds.indexOfFirst { it.cam.id == id }   // -1 for a room with no shot
+        val was = feeds.getOrNull(current)?.cam?.area
         if (i != current) { current = i; staticUntil = 0L }
         if (explore) {
-            onArrive = null
-            // the player comes in at the room's door
+            onArrive = null; dropWalk()
+            // the player comes in at the room's door, and a few steps into the room
             puppet?.let { sim.actors.remove(it) }
             puppet = if (i < 0) null else world.area(feeds[i].cam.area).exits["door"]?.let { sim.spawnAt(feeds[i].cam.area, it, autonomous = false, model = heroModel()) }
-        } else bringHero()
+            puppet?.let { stepIn(it) }
+        } else bringHero(was)
     }
 
     private var onArrive: (() -> Unit)? = null
@@ -605,7 +652,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             calm -= behind
             val p = puppet
             if (calm <= 0f && p != null) lurkers.firstOrNull { sim.touching(it, p) }?.let { z ->
-                bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
+                bumped = true; onArrive = null; dropWalk(); sim.halt(p); sim.halt(z)
                 val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
                 post { onBump?.invoke(z.model.id) }
             }
@@ -617,7 +664,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                 if (chase <= 0f && (c.pace > 0.5f || c.facing.x * d.x + c.facing.y * d.y > 0f)) { c.pace = 0.8f; sim.walkTo(c, p.pos); chase = 0.6f }
             }
             if (!bumped && calm <= 0f && p != null) folk.keys.firstOrNull { sim.touching(it, p) }?.let { z ->
-                bumped = true; onArrive = null; sim.halt(p); sim.halt(z)
+                bumped = true; onArrive = null; dropWalk(); sim.halt(p); sim.halt(z)
                 val d = p.pos - z.pos; val l = d.length(); if (l > 1e-3f) { z.facing = d * (1f / l); p.facing = d * (-1f / l) }
                 val came = z === comer && z.pace > 0.5f
                 post { onMeet?.invoke(came) }
@@ -633,6 +680,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             if (s == null) recall()
             else if (sim.touching(h, s) || (heroOff && h.state == ActorState.IDLE)) { heroOff = false; recall(); val f = if (q != null) onSearch else onConfront; post { f?.invoke() } } }
         if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
+        // a walk out that has got there ends after this frame, not inside it
+        outWho?.let { if (it.state != ActorState.WALKING) { outClock.removeCallbacks(outEnd); outClock.post(outEnd) } }
 
         canvas.drawColor(0xFF0B0A10.toInt())
         if (current < 0) { if (showLayers) drawTimeButtons(canvas); postInvalidateOnAnimation(); return }   // a room with no shot
@@ -724,7 +773,10 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             canvas.save(); canvas.scale(k, k, sprites.anchorX, sprites.anchorY - sprites.bodyPx(set) / 2f)
             greenPaint.alpha = 120; canvas.drawBitmap(sheet, frameSrc, frameDst, greenPaint); canvas.restore()
         }
-        canvas.drawBitmap(sheet, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
+        // one of the party who has lost a hand or a foot: the frame is drawn less it, with a dressing on the stump
+        val lost = if (who == null && !dead && (sprites === heroSprites || (interior && sprites === this.sprites))) maimed(a.model.id) else emptySet()
+        if (lost.isEmpty()) canvas.drawBitmap(sheet, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
+        else StumpPainter.draw(canvas, sheet, frameSrc, frameDst, spritePaint(), StumpPainter.of(lost, a.model.id, s.heading, frameSrc, sprites.frameW, body, if (posed) pose else null), sprites.anchorX, sprites.anchorY)
         canvas.restore()
 
         // Repaint whatever scenery this actor is standing behind.
@@ -852,6 +904,9 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         const val MAX_CATCH_UP = 180f
         /** Length of the static burst on a feed change, in milliseconds; sfx/static.mp3 is trimmed to it. */
         const val STATIC_MS = 260L
+        /** Longest walk to a way out before the picture changes, seconds; and how far into a room a figure comes, metres. */
+        const val WALK_OUT = 0.7f
+        const val STEP_IN = 1.3f
 
         /** Breaks [s] at its spaces into rows of at most [width] letters. */
         fun wrap(s: String, width: Int): List<String> {

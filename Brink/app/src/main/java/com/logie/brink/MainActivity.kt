@@ -58,6 +58,9 @@ class MainActivity : Activity() {
         val start = FrameLayout(this)
         start.addView(titleFeed, FrameLayout.LayoutParams(MATCH, MATCH))
         base.onOpenCamp = { campMenu() }
+        // walking to the way out before the room changes, the base's things that work, and stumps on the maimed
+        base.walkOut = { exit, done -> rooms.walkOut(exit, done) }; base.skipWalk = { rooms.skipWalk() }; base.onUse = { useFixture(it) }
+        rooms.maimed = { maimedOf(it) }; feed.maimed = { maimedOf(it) }
         base.clock = { "${game.camp.hour.label.uppercase()}, DAY ${game.camp.day}" }
         syncTime()
         start.addView(StartView(this, true) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -76,7 +79,8 @@ class MainActivity : Activity() {
         // first: who goes, and what they carry
         val pack = LoadoutView(this, game, onGo = { who, second ->
             game.lead(who, second); rooms.hero = who.growth.id; houseRooms.hero = who.growth.id
-            setOut(house)
+            // whoever leads walks to the front door first
+            busy = base; show(baseLayer); window.decorView.postDelayed({ base.leave { setOut(house) } }, 250L)
         }, onBack = { rooms.hero = game.player.growth.id; busy = null; show(status) })
         busy = pack; show(pack)
     }
@@ -152,6 +156,7 @@ class MainActivity : Activity() {
         clock.onDead = { houseRooms.setZombies(visit.zombies) }
         clock.onPeople = { houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) }
         menu.clock = clock
+        menu.walkOut = { done -> houseRooms.walkOut(null, done) }; menu.skipWalk = { houseRooms.skipWalk() }; houseRooms.maimed = { maimedOf(it) }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
         // the bag can be opened in a house, which is how a camera unit is put up there
         menu.onItems = { lateinit var sheet: StatusView
@@ -844,6 +849,30 @@ class MainActivity : Activity() {
                 at in c.placed.indices -> { busy = null; syncTime(); feed.showPlaced(at); show(feed) }
                 else -> campMenu()
             }
+        }
+    }
+
+    /** What the party member whose figure is [model] has lost, for the bandaged stump on their figure. */
+    private fun maimedOf(model: String): Set<com.logie.brink.engine.Limb> = game.party.firstOrNull { it.growth.id == model }?.lost ?: emptySet()
+
+    /** A thing in a base room used for real: the same as the camp sheet's Work, Build, Sleep and Cameras, or the stash. */
+    private fun useFixture(use: BaseUse) {
+        val camp = game.camp
+        when (use) {
+            BaseUse.COOK -> if (game.cook()) worked("Cooked", "A hot meal for tonight: it goes further than the same food cold, and everybody sleeps the better for it. The smell of it carries.")
+                else tell(baseLayer, "Cook", if (camp.cooked) "There is already a meal for tonight." else if (!game.canAct) "It is too late to cook." else "There is nothing in the stash to cook.") { busy = null }
+            BaseUse.NAP -> if (game.nap()) worked("Nap", "An hour lying down. Everybody is a little better for it, and wounds are a day nearer mended.")
+                else tell(baseLayer, "Nap", "It is too late for that. Only sleep is left.") { busy = null }
+            BaseUse.SLEEP -> sleep()
+            BaseUse.CAMERAS -> { syncTime(); show(feed) }
+            BaseUse.STASH -> StashView(this, game) { busy = null; show(baseLayer) }.also { busy = it; show(it) }
+            BaseUse.BUILD -> { val ups = com.logie.brink.engine.Upgrade.values()
+                ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),
+                    ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + "Back") { i ->
+                    if (i >= ups.size) busy = null
+                    else if (game.build(ups[i])) worked(ups[i].label, "Built. ${ups[i].effect}.")
+                    else tell(baseLayer, ups[i].label, if (!game.canAct) "It is too late to start on that." else "That cannot be built now: it takes parts from the stash.") { busy = null }
+                } }
         }
     }
 

@@ -16,7 +16,8 @@ import kotlin.math.min
 
 /**
  * Before a trip: who goes, and what they take. The six of the party along the top (the first tapped leads, a second goes along to fight beside them), the bag's eight
- * slots under them and the base's stash under that; a tap on a thing moves it from one to the other. GO sets out with
+ * slots under them and the base's stash under that; a tap on a thing moves it from one to the other. SWAP LEAD, in the
+ * top-right while two are picked, puts the one going along in front, so anybody fit can lead. GO sets out with
  * the one picked, BACK calls it off.
  */
 class LoadoutView(context: Context, private val game: Game, private val onGo: (lead: Player, second: Player?) -> Unit, private val onBack: () -> Unit) : View(context) {
@@ -30,6 +31,7 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
     private val stash = ArrayList<RectF>()
     private val goRect = RectF()
     private val backRect = RectF()
+    private val swapRect = RectF()
     private var pressed: RectF? = null
     private var note = ""
     private var u = 1f
@@ -72,10 +74,11 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
         for (i in 0 until rows * 8) { val col = i % 8; val row = i / 8
             stash.add(RectF(left + col * (cell + gap), y + row * (cell + gap), left + col * (cell + gap) + cell, y + row * (cell + gap) + cell)) }
         backRect.set(left, h - u * 3f, left + u * 7f, h - u * 0.9f)
+        swapRect.set(right - u * 7f, u * 1.0f, right, u * 2.9f)
         goRect.set(right - u * 9f, h - u * 3f, right, h - u * 0.9f)
     }
 
-    private fun all() = people.asList() + bag.asList() + stash + listOf(goRect, backRect)
+    private fun all() = people.asList() + bag.asList() + stash + listOfNotNull(goRect, backRect, swapRect.takeIf { second != null })
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
@@ -89,13 +92,14 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
                     p === goRect -> { val who = picked
                         if (who == null) note = "Pick who leads." else if (who.health <= 0) note = "${who.name} is in no state to go." else onGo(who, second) }
                     p === backRect -> onBack()
+                    p === swapRect -> { val s = second; if (s != null) { second = picked; picked = s; apply(); note = "${s.name} leads." } }
                     people.indexOf(p) >= 0 -> { val who = game.party[people.indexOf(p)]
                         // a tap on somebody picked drops them; otherwise the first picked leads and the next goes with them
                         when {
                             who === picked -> { picked = second; second = null }
                             who === second -> second = null
-                            picked == null -> picked = who
                             who.health <= 0 -> note = "${who.name} is in no state to go."
+                            picked == null -> picked = who
                             else -> second = who
                         }
                         apply() }
@@ -114,7 +118,12 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
     override fun onDraw(c: Canvas) {
         c.drawColor(Ui.BG)
         text.textAlign = Paint.Align.LEFT; text.color = Ui.FG; text.textSize = u * 1.6f; text.typeface = Ui.title
-        c.drawText("DAY ${game.camp.day}: WHO GOES?", left, u * 2.4f, text); text.typeface = Ui.type; text.color = Ui.DIM; text.textSize = u * 0.7f; text.textAlign = Paint.Align.RIGHT; c.drawText("FIRST LEADS, SECOND GOES ALONG", right, u * 2.4f, text); text.textAlign = Paint.Align.LEFT; text.typeface = Ui.type
+        c.drawText("DAY ${game.camp.day}: WHO GOES?", left, u * 2.4f, text); text.typeface = Ui.type; text.color = Ui.DIM; text.textSize = u * 0.7f; text.textAlign = Paint.Align.RIGHT
+        // with somebody going along, the hint gives way to the button that puts them in front
+        if (second == null) c.drawText("FIRST LEADS, SECOND GOES ALONG", right, u * 2.4f, text)
+        else { Ui.panel(c, swapRect, u, pressed === swapRect); text.textAlign = Paint.Align.CENTER; text.color = Ui.FG; text.textSize = u * 0.8f; text.typeface = Ui.typeBold
+            c.drawText("SWAP LEAD", swapRect.centerX(), swapRect.centerY() + u * 0.28f, text) }
+        text.textAlign = Paint.Align.LEFT; text.typeface = Ui.type
         game.party.forEachIndexed { i, p ->
             val r = people[i]; val on = p === picked || p === second
             Ui.panel(c, r, u, on || pressed === r)

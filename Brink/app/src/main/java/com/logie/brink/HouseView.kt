@@ -82,7 +82,23 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     private var fadeStart = 0L
     private var swap: (() -> Unit)? = null
     private var towards = 0.5f
-    private fun turn(by: Int) { if (fadeStart != 0L) return; towards = if (by < 0) 0.12f else 0.88f; swap = { visit.step(by); layout(); tick(clock?.moved()) }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
+    /** Walks the player's figure to the room's door, then calls back; set by whoever puts the room underneath. Left
+     *  alone, the room changes at once. */
+    var walkOut: ((() -> Unit) -> Unit)? = null
+    /** Cuts that walk short. */
+    var skipWalk: () -> Unit = {}
+    /** When the walk to the door began, or 0 while there is none; a tap during it skips it. */
+    private var leaving = 0L
+    /** The walk to the door first, then [then]; nothing while a walk or a fade is on. */
+    private fun out(then: () -> Unit) {
+        val w = walkOut
+        if (fadeStart != 0L || leaving != 0L) return
+        if (w == null) { then(); return }
+        leaving = android.os.SystemClock.uptimeMillis(); heading = null; pressed = null; invalidate()
+        w { if (leaving != 0L) { leaving = 0L; then() } }
+    }
+    private fun turn(by: Int) = out { fade(by) }
+    private fun fade(by: Int) { if (fadeStart != 0L) return; towards = if (by < 0) 0.12f else 0.88f; swap = { visit.step(by); layout(); tick(clock?.moved()) }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
     private fun fadeLevel(): Float {
         if (fadeStart == 0L) return 0f
         val t = (android.os.SystemClock.uptimeMillis() - fadeStart).toFloat()
@@ -116,7 +132,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     }
 
     /** Shuts the search panel and drops the walk in hand (a fight got in the way). */
-    fun closePanel() { shown = null; message = null; heading = null; pressed = null; invalidate() }
+    fun closePanel() { shown = null; message = null; heading = null; pressed = null; leaving = 0L; invalidate() }
 
     /** What the open panel offers: the things still inside, each a button that takes it. */
     private var found: List<ItemType> = emptyList()
@@ -145,6 +161,11 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        // a tap while walking to the door gets there at once (one that has hung on for long is let go)
+        if (leaving != 0L) {
+            if (android.os.SystemClock.uptimeMillis() - leaving < 1500L) { if (e.actionMasked == MotionEvent.ACTION_DOWN) skipWalk(); return true }
+            leaving = 0L
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (fadeStart != 0L) return true
@@ -189,7 +210,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                     dot != null -> { val f = dot.fixture; heading = f; invalidate(); walkTo(f) { if (heading === f) { heading = null; approach(f) } } }
                     p === prevRect -> turn(-1)
                     p === nextRect -> turn(1)
-                    p === leaveRect -> onLeave()
+                    p === leaveRect -> out { onLeave() }
                     p === itemsRect -> onItems?.invoke()
                 }
             }
