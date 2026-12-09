@@ -107,6 +107,25 @@ object Dialogue {
     fun pick(lines: List<Line>, band: Band, knife: Boolean = false, rnd: Random = Random.Default): String =
         lines.filter { (!it.kids || band.kids.isNotEmpty()) && (!it.many || band.members.size > 1) && (!it.knife || knife) }.ifEmpty { lines.filter { !it.kids && !it.knife } }.random(rnd).text
 
-    fun greeting(band: Band, knife: Boolean = false, rnd: Random = Random.Default) =
-        pick(when (band.mood) { Mood.WARY -> wary; Mood.FRIENDLY -> friendly; Mood.HOSTILE -> hostile }, band, knife, rnd)
+    /** People met before, by how things stand with them now. */
+    val againWary = listOf(Line("You again."), Line("Back already? We have even less now.", many = true), Line("I told you last time. Keep your distance."),
+        Line("Same rules as before. Hands where I can see them."), Line("You keep turning up."))
+    val againFriendly = listOf(Line("Good to see you."), Line("There you are. We were hoping you'd come by.", many = true), Line("Still in one piece, then."),
+        Line("Come in, come in. Quietly."), Line("The kids heard your step before I did.", kids = true))
+    val againHostile = listOf(Line("Stay back. We know what you did.", many = true), Line("You've got nerve coming back here."), Line("Not one more step. Not after last time."),
+        Line("I knew you'd be back. I've been waiting."))
+    /** Strangers who have heard of the player: what is said of them has got here first. */
+    val heardBad = listOf(Line("I know who you are. People talk."), Line("You're the one they warned us about.", many = true), Line("We heard what happens to people who meet you."))
+    val heardGood = listOf(Line("You're the one from the house up the road. They say you're fair."), Line("We heard about you. Heard good things.", many = true), Line("Somebody said you'd help. Is that true?"))
+
+    /** What they open with: those met before remember how it went; strangers may have heard of the player ([reputation]). */
+    fun greeting(band: Band, knife: Boolean = false, rnd: Random = Random.Default, reputation: Int = 50) =
+        pick(when {
+            band.met > 0 -> when (band.mood) { Mood.WARY -> againWary; Mood.FRIENDLY -> againFriendly; Mood.HOSTILE -> againHostile }
+            band.mood == Mood.WARY && reputation <= HEARD_BAD && rnd.nextFloat() < 0.6f -> heardBad
+            band.mood == Mood.WARY && reputation >= HEARD_GOOD && rnd.nextFloat() < 0.6f -> heardGood
+            else -> when (band.mood) { Mood.WARY -> wary; Mood.FRIENDLY -> friendly; Mood.HOSTILE -> hostile }
+        }, band, knife, rnd)
+    const val HEARD_BAD = 30
+    const val HEARD_GOOD = 70
 }

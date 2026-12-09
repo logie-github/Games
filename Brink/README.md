@@ -380,6 +380,14 @@ rooms of a house, the fighter in a battle, and the person standing in whichever 
 Every item has a picture from `assets/items`; the earlier drawn ones (batteries, bandage, canned food, candy) are gone.
 The flashlight works as found, and the green herb is the common medicine and food.
 
+Meeting people runs in a box along the bottom of the screen (`TalkView`): the speaker's face, their name and a line
+about who they were (`Survivor.name`, `Survivor.trait`; colour only), a bar for how they feel about the player that
+slides when it changes, and their words coming out a letter at a time (a tap finishes the line, the next tap goes
+on). There is one list of things to do: Talk, Share, Recruit, Threaten (Exploit, Degrade, Enslave), Attack, Leave.
+When they came up to the player the list is on an 8 second clock, and theirs to settle when it runs out. People met
+before open with a line for how things stand now (`Band.met`, `Dialogue.again*`), and strangers may have heard of the
+player when reputation is at or under 30 or at or over 70.
+
 Exploit, Degrade and Enslave are settled by a timing bar (`TimingView`, rules in `Nerve`): a marker sweeps back and
 forth and a tap stops it. Inside the green zone they give way (Enslave then takes them with no fight); outside it, or
 after three there-and-back bounces, they fight; the zone is 0.72 and then 0.5 of its width on the second and third. The zone widens with agility and intellect, narrows with the best weapon among the

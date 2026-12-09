@@ -22,6 +22,9 @@ class Survivor(val modelId: String, val adult: Boolean, var arms: Arms, val look
     /** What this person thinks of the player, 0 (a stranger, or worse) to 100. Kept per person. */
     var disposition = 0
         set(v) { field = v.coerceIn(0, 100) }
+    /** A first name and a line about who they were, fixed by the roll that made them; colour only. */
+    val name: String get() = (if (adult) Survivors.NAMES else Survivors.KID_NAMES).let { it[Math.floorMod(lookSeed * 31 + 7, it.size)] }
+    val trait: String get() = if (adult) Survivors.TRAITS[Math.floorMod(lookSeed * 17 + 3, Survivors.TRAITS.size)] else "child"
     /** How often their nerve has been broken: each time they are weaker in a fight. */
     var broken = 0
 }
@@ -32,6 +35,8 @@ class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>
     var mood = Mood.WARY
     /** Taken to the base without a hand raised: they will never turn on the player there. */
     var cowed = false
+    /** How many times the player has stood in front of them before. */
+    var met = 0
     /** How many times they have come back better prepared. */
     var returns = 0
     /** The house and room they are at home in; null once they have left it. */
@@ -124,6 +129,11 @@ object Survivors {
     private fun pick(rnd: Random, t: List<Pair<ItemType, Int>>): ItemType { var k = rnd.nextInt(t.sumOf { it.second }); return t.first { k -= it.second; k < 0 }.first }
 
     /** The chance each member of the household is still there, from the shares of the house's rooms in each state. */
+    val NAMES = listOf("Marta", "Dale", "Ruth", "Hank", "Irene", "Curtis", "Joan", "Walt", "Nadia", "Earl", "Denise", "Frank", "Lena", "Otis", "Carol", "Ray",
+        "Priya", "Glenn", "Tess", "Amos", "Bianca", "Leon", "Sofia", "Vern", "Hattie", "Miguel", "June", "Silas", "Anya", "Reggie", "Faye", "Tobias")
+    val KID_NAMES = listOf("Sam", "Lucy", "Ben", "Ivy", "Noah", "Ella", "Max", "Rosa", "Theo", "Mina", "Jack", "Nell")
+    val TRAITS = listOf("former nurse", "hunter", "school teacher", "mechanic", "line cook", "bus driver", "electrician", "retired soldier", "farmhand", "carpenter",
+        "pharmacist", "postal worker", "paramedic", "bartender", "plumber", "librarian", "truck driver", "seamstress", "night guard", "vet's assistant")
     fun presence(tidy: Float, ransacked: Float, bloody: Float) = TIDY * tidy + RANSACKED * ransacked + BLOODY * bloody
 
     /** Who of [household] is still at home. Nobody when no adult is: children alone are not met. */
