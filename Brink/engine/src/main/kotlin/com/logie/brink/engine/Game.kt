@@ -198,6 +198,8 @@ class Inventory(val capacity: Int = 24) {
     }
     /** The level of the workshop at the base, for what can be put together. */
     var bench: () -> Int = { 0 }
+    /** Called when something was made at the bench (a workshop recipe, not an everyday mix). */
+    var worked: () -> Unit = {}
     /** How many slots may be filled just now (whoever carries the bag may not manage all of it). */
     var limit: () -> Int = { capacity }
     val count get() = slots.count { it != null }
@@ -226,7 +228,7 @@ class Inventory(val capacity: Int = 24) {
     /** Merges two slots into the first when a recipe exists; returns the new item. */
     fun combine(a: Int, b: Int): ItemType? {
         if (a == b) return null
-        val made = Items.combine(slots[a] ?: return null, slots[b] ?: return null) ?: Camp.make(slots[a]!!, slots[b]!!, bench()) ?: return null
+        val made = Items.combine(slots[a] ?: return null, slots[b] ?: return null) ?: Camp.make(slots[a]!!, slots[b]!!, bench())?.also { worked() } ?: return null
         remove(a); remove(b); slots[a] = made; charges[a] = Items.shots(made)
         return made
     }
@@ -278,22 +280,24 @@ class Game {
     }
     /** How much likelier or not a raid is for the barricades and the guards. */
     val raidEase: Float get() { val b = neighborhood.bands
-        return Math.pow(0.8, camp.level(Upgrade.BARRICADES).toDouble()).toFloat() * Math.pow(0.7, (b.residents + b.captives).count { camp.job(it) == Job.GUARD }.toDouble()).toFloat() }
+        return Math.pow(0.8, camp.barricades.toDouble()).toFloat() * Math.pow(0.7, (b.residents + b.captives).count { camp.job(it) == Job.GUARD }.toDouble()).toFloat() }
     val revoltHeat get() = if (camp.hungry) 2f else 1f
 
     /**
-     * A day goes by (on every return to the base): those who stayed rest, the household eats from the stash,
-     * scavengers bring things in, and now and then something happens. Returns what there is to tell.
+     * A night's sleep ends the day: everybody rests (half as well when it was put off until midnight), the household
+     * eats from the stash, scavengers bring things in, and now and then something happens. Returns what there is to tell.
      */
     fun newDay(rnd: kotlin.random.Random = kotlin.random.Random.Default): List<String> {
         aftermath()
-        val out = ArrayList<String>(); camp.day++
+        val late = camp.hour == Hour.MIDNIGHT; val meal = camp.cooked
+        val out = ArrayList<String>(); camp.day++; camp.hour = Hour.MORNING; camp.cooked = false
+        if (late) out.add("It was a short night. Nobody is properly rested.")
         neighborhood.dawn(camp.day)
         val b = neighborhood.bands; val people = b.residents + b.captives
-        val heal = REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }
-        for (p in party) if (p !== player && p !== companion) p.health += heal
+        val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0
+        for (p in party) p.health += heal
         val mouths = party.size + people.sumOf { it.members.size }
-        val need = (mouths + Camp.FED - 1) / Camp.FED; var short = 0
+        val need = ((mouths + Camp.FED - 1) / Camp.FED - if (meal) 1 else 0).coerceAtLeast(0); var short = 0
         repeat(need) {
             val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal }
             if (i == null) short++ else stash.removeAt(i)
@@ -364,7 +368,7 @@ class Game {
         .also { it.onWin = { dead, perfect -> record.kills += dead; record.perfect += perfect; feats() } }
     val inventory = Inventory().apply {
         add(Items.knife); add(Items.flashlight); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
-        limit = { carry }; bench = { camp.level(Upgrade.WORKSHOP) }
+        limit = { carry }; bench = { if (canAct) camp.level(Upgrade.WORKSHOP) else 0 }; worked = { spend() }
     }
     /** What is kept at the base: anything not packed for a trip. */
     val stash = ArrayList<ItemType>().apply { add(Items.herb); add(Items.herb); add(Items.painkillers); add(Items.antiseptic) }
@@ -378,7 +382,38 @@ class Game {
         GameFile("Supplies", "A green herb alone treats a wound. Combined with antiseptic, it does far more.\n\nWhat is not packed for a trip stays in the stash at the base."),
     )
 
-    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20 }
+    /** Whether anything but sleep can still be done today. */
+    val canAct get() = camp.hour != Hour.MIDNIGHT
+    /** Uses up a section of the day; false at midnight, when there is none left. */
+    fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; return true }
+    /** Builds the next level of [u], which takes parts and a section of the day. */
+    fun build(u: Upgrade): Boolean = canAct && camp.build(u, stash) && spend()
+    /** A hot meal out of one thing to eat from the stash: a section of the day. */
+    fun cook(): Boolean {
+        if (!canAct || camp.cooked) return false
+        val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal } ?: return false
+        stash.removeAt(i); camp.cooked = true; return spend()
+    }
+    /** Mends forced barricades with one part: a section of the day. */
+    fun repair(): Boolean {
+        if (!canAct || !camp.breached) return false
+        val i = stash.indexOfFirst { it.kind == ItemKind.PART }; if (i < 0) return false
+        stash.removeAt(i); camp.breached = false; return spend()
+    }
+    /** Somebody got through the barricades. */
+    fun breach() { if (camp.level(Upgrade.BARRICADES) > 0) camp.breached = true }
+    /** Sees to everybody's wounds with one healing thing from the stash; the infirmary makes more of it. A section. */
+    fun treat(): Boolean {
+        if (!canAct || party.all { it.health >= it.maxHealth }) return false
+        val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.maxByOrNull { stash[it].heal } ?: return false
+        val heal = stash.removeAt(i).heal / 2 + TREAT + 10 * camp.level(Upgrade.INFIRMARY)
+        for (p in party) p.health += heal
+        return spend()
+    }
+    /** An hour lying down: a little health back for everybody, and a section gone. */
+    fun nap(): Boolean { if (!canAct) return false; for (p in party) p.health += NAP; return spend() }
+
+    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15 }
 
     /** Uses the item in [slot] on the player. Returns the line to show. */
     fun use(slot: Int): String {

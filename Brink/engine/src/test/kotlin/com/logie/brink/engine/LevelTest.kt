@@ -173,6 +173,20 @@ class GoalsTest {
     private fun hood() = Neighborhood.parse(java.io.File("../app/src/main/assets/map/houses.json").readText(), null, 42L)
     private val dots = HouseVisit.parseDots(java.io.File("../app/src/main/assets/house_rooms/dots.json").readText())
 
+    @org.junit.jupiter.api.Test fun theDayHasFourSectionsAndEndsInSleep() {
+        val g = Game(); val eq = { a: Any?, b: Any? -> org.junit.jupiter.api.Assertions.assertEquals(a, b) }
+        eq(Hour.MORNING, g.camp.hour); org.junit.jupiter.api.Assertions.assertTrue(g.nap()); eq(Hour.AFTERNOON, g.camp.hour)
+        g.stash.add(Items.herb); g.stash.add(Items.herb); org.junit.jupiter.api.Assertions.assertTrue(g.cook()); eq(Hour.NIGHT, g.camp.hour)
+        org.junit.jupiter.api.Assertions.assertFalse(g.cook())                       // one meal a day
+        org.junit.jupiter.api.Assertions.assertTrue(g.spend()); eq(Hour.MIDNIGHT, g.camp.hour)
+        // at midnight there is nothing left but bed, and it is a short night
+        org.junit.jupiter.api.Assertions.assertFalse(g.canAct); org.junit.jupiter.api.Assertions.assertFalse(g.nap()); org.junit.jupiter.api.Assertions.assertFalse(g.build(Upgrade.BARRICADES))
+        g.party[2].health = 10
+        val told = g.newDay(object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0; override fun nextFloat() = 0.99f })
+        org.junit.jupiter.api.Assertions.assertTrue(told.any { it.contains("short night") }); eq(Hour.MORNING, g.camp.hour); eq(2, g.camp.day)
+        eq(10 + Game.REST / 2 + Game.MEAL, g.party[2].health)
+    }
+
     @org.junit.jupiter.api.Test fun theDeadLieThreeDaysAndThenTheRoomIsOpenAgain() {
         val n = hood()
         val h = n.houses.first { !it.base }; val v = HouseVisit.of(n, h, dots, listOf("z1", "z2"))!!

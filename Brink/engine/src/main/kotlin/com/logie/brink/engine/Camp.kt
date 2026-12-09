@@ -18,9 +18,23 @@ enum class Job(val label: String, val effect: String) {
 }
 
 /** The base as a household: the day it is, what has been built, and who does what. */
+/** The sections of a day. Things can be done in the first three; the last is only for sleeping. */
+enum class Hour(val label: String, val clock: Float) { MORNING("Morning", 9f), AFTERNOON("Afternoon", 15f), NIGHT("Night", 23f), MIDNIGHT("Midnight", 1f) }
+
 class Camp {
     var day = 1
         internal set
+    /** Where the day has got to. Every major thing done (a trip, cooking, building, repair, the bench, treating
+     *  wounds, a nap) moves it on one. */
+    var hour = Hour.MORNING
+        internal set
+    /** A meal has been cooked today: tonight one thing fewer is eaten and everybody sleeps the better for it. */
+    var cooked = false
+        internal set
+    /** The barricades were forced and count a level lower until they are mended. */
+    var breached = false
+        internal set
+    val barricades get() = (level(Upgrade.BARRICADES) - if (breached) 1 else 0).coerceAtLeast(0)
     private val levels = IntArray(Upgrade.values().size)
     fun level(u: Upgrade) = levels[u.ordinal]
     /** Parts needed for the next level of [u]. */
@@ -40,7 +54,7 @@ class Camp {
     /** Yesterday there was not enough to eat. */
     var hungry = false
         internal set
-    internal fun reset() { day = 1; levels.fill(0); jobs.clear(); hungry = false }
+    internal fun reset() { day = 1; hour = Hour.MORNING; cooked = false; breached = false; levels.fill(0); jobs.clear(); hungry = false }
 
     companion object {
         const val MAX_LEVEL = 3

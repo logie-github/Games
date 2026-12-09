@@ -57,6 +57,8 @@ class MainActivity : Activity() {
         start.addView(titleFeed, FrameLayout.LayoutParams(MATCH, MATCH))
         game.permadeath = prefs.getBoolean("permadeath", false)
         base.onOpenCamp = { campMenu() }
+        base.clock = { "${game.camp.hour.label.uppercase()}, DAY ${game.camp.day}" }
+        syncTime()
         start.addView(StartView(this, game.permadeath, { on -> game.permadeath = on; prefs.edit().putBoolean("permadeath", on).apply() }) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
         show(start)
         Updater.check(this)
@@ -69,6 +71,7 @@ class MainActivity : Activity() {
     /** Walks the planned trip to [house]: the journey is rolled from the zombies about right now, and every meeting is a battle. */
     private fun startExpedition(house: MapHouse) {
         game.trip?.takeIf { it.house === house } ?: return
+        if (!game.canAct) { busy = null; show(baseLayer); midnight(emptyList()); return }
         // first: who goes, and what they carry
         val pack = LoadoutView(this, game, onGo = { who, second ->
             game.lead(who, second); rooms.hero = who.growth.id; houseRooms.hero = who.growth.id
@@ -82,9 +85,8 @@ class MainActivity : Activity() {
         val models = ZombieSprites(assets).models
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
-        val now = Calendar.getInstance()
         val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
-            now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60f, inside = 0)   // the ones inside are met room by room
+            game.camp.hour.clock, inside = 0)   // the ones inside are met room by room
         lateinit var walk: ExpeditionView
         walk = ExpeditionView(this, game, journey,
             onFight = { enemies, done ->
@@ -106,6 +108,8 @@ class MainActivity : Activity() {
         val zombieModels = ZombieSprites(assets).models
         val visit = HouseVisit.of(game.neighborhood, house, houseDots, zombieModels.map { it.id }, npcIds)
         if (visit == null) { busy = null; show(baseLayer); return }
+        // at night the houses are worse: something is already up and about in the first room
+        if (game.camp.hour == com.logie.brink.engine.Hour.NIGHT) visit.din(1f)
         val layer = FrameLayout(this)
         (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
         layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -294,11 +298,28 @@ class MainActivity : Activity() {
 
     /** Back at the base from a house. People let go earlier may have been by: a band with a grudge tries the door, a
      *  friendly one leaves something. */
-    private fun home() = curtain("DAY ${game.camp.day + 1}") { arriveHome() }
-    private fun arriveHome() {
+    private fun home() {
+        game.spend()                                              // the trip was a section of the day
+        curtain(game.camp.hour.label.uppercase(), "Day ${game.camp.day}") {
+            busy = null; show(baseLayer); syncHero(); syncTime()
+            val lines = game.notices.toList(); game.notices.clear()
+            if (!game.canAct) midnight(lines) else if (lines.isNotEmpty()) ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null }
+        }
+    }
+    /** Midnight: nothing is left to do but sleep, and it will be a short night. */
+    private fun midnight(lines: List<String>): Unit = ask(baseLayer, "Midnight", lines + "It is too late for anything but sleep, and it will be a short night.", listOf("Sleep")) { sleep() }
+    /** To bed: the day ends, and the next one starts with whatever the night brought. */
+    private fun sleep(): Unit = curtain("DAY ${game.camp.day + 1}", "Morning") { morning() }
+    /** The base's rooms in the light of the section of the day it is. */
+    private fun syncTime(): Unit = rooms.setTime(when (game.camp.hour) {
+        com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
+        com.logie.brink.engine.Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHTLIGHT })
+    /** A section of the day went on something at the base: says [line], and sends to bed when that was the last. */
+    private fun worked(title: String, line: String) { syncTime(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
+    private fun morning() {
         busy = null; show(baseLayer)
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
-        game.notices.addAll(game.newDay(rnd)); syncHero()
+        game.notices.addAll(game.newDay(rnd)); syncHero(); syncTime()
         val raiders = bands.raid(rnd, game.raidEase)
         if (raiders != null) {
             report()
@@ -307,6 +328,7 @@ class MainActivity : Activity() {
                     busy = null; show(baseLayer)
                     if (result == BattleState.WON) { bands.beaten(raiders); tell(baseLayer, "Driven off", "They will not be back.") { busy = null } }
                     else {
+                        game.breach()
                         val taken = bands.plunder(raiders, game.inventory, rnd)
                         if (result == BattleState.LOST) fallen()
                         tell(baseLayer, "They got in", if (taken.isEmpty()) "They found nothing worth taking, and left." else "They took " + taken.joinToString(" and ") { "the ${it.name}" } + ", and left.") { busy = null }
@@ -351,13 +373,35 @@ class MainActivity : Activity() {
     private fun campMenu() {
         val camp = game.camp; val b = game.neighborhood.bands; val ups = com.logie.brink.engine.Upgrade.values()
         val mouths = game.party.size + (b.residents + b.captives).sumOf { it.members.size }
-        ask(baseLayer, "Camp: day ${camp.day}", listOf("Parts in the stash: ${camp.parts(game.stash)}. Food in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day).",
-            "Reputation ${b.reputation}." + if (game.permadeath) " Permadeath is on." else ""),
-            ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + listOf("Jobs", "Journal", "Close")) { pick ->
-            when {
-                pick < ups.size -> { val ok = camp.build(ups[pick], game.stash); tell(baseLayer, ups[pick].label, if (ok) "Built. ${ups[pick].effect}." else "That cannot be built now: it takes parts from the stash.") { campMenu() } }
-                pick == ups.size -> jobsMenu()
-                pick == ups.size + 1 -> journal()
+        val left = com.logie.brink.engine.Hour.MIDNIGHT.ordinal - camp.hour.ordinal
+        ask(baseLayer, "Camp: ${camp.hour.label.lowercase()}, day ${camp.day}", listOf(
+            if (left > 0) "$left of the day's sections left. Building, cooking, repairs, the bench, treating wounds, a nap and a trip out each take one." else "Midnight: only sleep is left.",
+            "Parts in the stash: ${camp.parts(game.stash)}. Food in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day)." + if (camp.cooked) " A meal is cooked for tonight." else "",
+            "Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "") + if (game.permadeath) " Permadeath is on." else ""),
+            listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "Close")) { pick ->
+            when (pick) {
+                0 -> ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),
+                    ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + "Back") { i ->
+                    if (i >= ups.size) campMenu()
+                    else if (game.build(ups[i])) worked(ups[i].label, "Built. ${ups[i].effect}.")
+                    else tell(baseLayer, ups[i].label, if (!game.canAct) "It is too late to start on that." else "That cannot be built now: it takes parts from the stash.") { campMenu() }
+                }
+                1 -> ask(baseLayer, "Work", listOf("Each of these takes a section of the day."),
+                    listOf("Cook a meal (1 food)", "Treat wounds (1 healing item)", "Nap", if (camp.breached) "Mend the barricades (1 part)" else "Barricades are sound", "Back")) { i ->
+                    when (i) {
+                        0 -> if (game.cook()) worked("Cooked", "A hot meal for tonight: one thing fewer will be eaten, and everybody sleeps the better for it.")
+                            else tell(baseLayer, "Cook", if (camp.cooked) "There is already a meal for tonight." else if (!game.canAct) "It is too late to cook." else "There is nothing in the stash to cook.") { campMenu() }
+                        1 -> if (game.treat()) worked("Treated", "Everybody's wounds are seen to.")
+                            else tell(baseLayer, "Treat wounds", if (!game.canAct) "It is too late for that." else "Nobody is hurt, or there is nothing in the stash to treat them with.") { campMenu() }
+                        2 -> if (game.nap()) worked("Nap", "An hour lying down. Everybody is a little better for it.") else campMenu()
+                        3 -> if (game.repair()) worked("Mended", "The barricades are sound again.")
+                            else tell(baseLayer, "Barricades", if (!camp.breached) "There is nothing to mend." else if (!game.canAct) "It is too late for that." else "Mending them takes a part from the stash.") { campMenu() }
+                        else -> campMenu()
+                    }
+                }
+                2 -> sleep()
+                3 -> jobsMenu()
+                4 -> journal()
                 else -> busy = null
             }
         }

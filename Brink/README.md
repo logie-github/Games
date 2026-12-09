@@ -380,6 +380,15 @@ rooms of a house, the fighter in a battle, and the person standing in whichever 
 Every item has a picture from `assets/items`; the earlier drawn ones (batteries, bandage, canned food, candy) are gone.
 The flashlight works as found, and the green herb is the common medicine and food.
 
+The day has four sections (`Hour`): morning, afternoon, night and midnight. Each major thing done takes one: a trip
+out, building, cooking a meal, mending forced barricades, a workshop recipe at the bench, treating wounds, a nap.
+Talking, trading, moving things, equipping and jobs take none. A trip can leave at night: the road is worse then
+(`ZombieTide` by `Hour.clock`) and something is already up in the first room of the house. At midnight only sleep is
+left, and a night that starts then heals half as much. Sleep can be taken at any time and ends the day (`Game.newDay`:
+rest, the household eats, raids and visits). A cooked meal means one thing fewer eaten that night and 10 more health
+for everybody. Barricades forced in a raid count a level lower until mended with a part. The base's rooms are shown
+in the light of the section it is.
+
 Stats: stamina is health (4 a point over 5); intellect widens the green and gold on every meter (`Nerve.wits`, up to
 1.6 times); agility slows the marker on every meter (`Nerve.poise`, up to 1.8 times as long a crossing); spirit, a
 fifth stat, makes kindness count for more with people and wrongs for less (`Bands.warmth`, `Bands.grudge`). The bag

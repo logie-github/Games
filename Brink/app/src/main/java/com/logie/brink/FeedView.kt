@@ -127,6 +127,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
 
     private val feeds = world.cameras.map { Feed(it) }
     private var tod = TimeOfDay.EVENING
+    /** Shows the rooms as they are at this time of day. */
+    fun setTime(t: TimeOfDay) { if (t in times && t != tod) { tod = t; invalidate() } }
 
     private var current = if (interior) 0 else 2            // exterior starts on the porch feed
     private var showLayers = false

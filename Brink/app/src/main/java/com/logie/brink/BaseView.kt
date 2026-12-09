@@ -48,6 +48,8 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     private val campRect = RectF()
     /** Opens the camp sheet: what is built, and who does what. */
     var onOpenCamp: () -> Unit = {}
+    /** The section of the day, written beside BASE. */
+    var clock: () -> String = { "" }
     private var pressed: RectF? = null
 
     // Usable things in the room: a dot on each, and the panel of the one that is open.
@@ -232,7 +234,7 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
     override fun onDraw(canvas: Canvas) {
         text.textAlign = Paint.Align.LEFT; text.setShadowLayer(u * 0.15f, 0f, 0f, Color.BLACK)
         text.color = DIM; text.textSize = u * 0.8f
-        canvas.drawText("BASE", u * 1f, u * 1.6f, text)
+        canvas.drawText(clock().let { if (it.isEmpty()) "BASE" else "BASE  \u00B7  $it" }, u * 1f, u * 1.6f, text)
         text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
         canvas.drawText(walk.room.name.uppercase(), u * 1f, u * 3.5f, text); text.typeface = Ui.type
         text.clearShadowLayer()
