@@ -584,16 +584,16 @@ def surfaces(f, an):
         last = np.zeros((w, 3)); free = np.ones(w, bool)             # colour of the paving last found in the column; or it was lawn or road
         # road seen under something that stands on it (a mailbox, a car) does not lie on ground in the
         # column, as a road does; nothing climbs from such a patch
-        on_road = np.zeros(w, bool); held = np.ones(w, bool)
+        on_road = np.zeros(w, bool); held = np.ones(w, bool); from_road = np.zeros(w, bool)
         for y in range(h - 1, int(hz), -1):
-            held = np.where(asphalt[y] & ~on_road, reach <= 16, held); on_road = asphalt[y]
+            held = np.where(asphalt[y] & ~on_road, reach <= 8, held); on_road = asphalt[y]
             alike = free | (np.abs(soft[y] - last).sum(-1) < 62) | spatter[y]
-            row = found[y] | (cand[y] & (reach <= 6) & (ruled_run <= 34) & alike)
+            row = found[y] | (cand[y] & (reach <= np.where(from_road, 3, 6)) & (ruled_run <= 34) & alike)     # a kerb rises straight off the road; a mailbox over it has a dark underside
             found[y] = row
             # the reference follows the paving slowly, so it cannot creep up the soft edge of a door
             last = np.where((row & free)[:, None], soft[y], np.where(row[:, None], 0.8 * last + 0.2 * soft[y], last))
             last = np.where((asphalt[y] & ~held)[:, None], -1000.0, last)
-            free = np.where(row, grass[y] | (asphalt[y] & held), free)
+            free = np.where(row, grass[y] | (asphalt[y] & held), free); from_road = np.where(row, asphalt[y], from_road)
             skip = ruled[y] & ~row
             reach = np.where(row, 0, np.where(skip, reach, reach + 1))
             ruled_run = np.where(row, 0, ruled_run + skip)
