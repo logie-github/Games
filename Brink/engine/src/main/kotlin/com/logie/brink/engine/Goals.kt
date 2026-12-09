@@ -70,7 +70,7 @@ object Curios {
 object Road {
     const val CHANCE = 0.25f
     fun event(rnd: Random, game: Game, chance: Float = CHANCE): String? {
-        if (rnd.nextFloat() >= chance) return null
+        if (rnd.nextFloat() >= chance * game.outlook.road) return null
         val p = game.player; val bands = game.neighborhood.bands
         return when (rnd.nextInt(6)) {
             0 -> { val item = Loot.bonus(rnd); if (game.inventory.add(item)) "On the road: a dropped bag in the gutter. Inside, ${item.name}." else "On the road: a dropped bag in the gutter, and no room to carry what is in it." }

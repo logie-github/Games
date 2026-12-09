@@ -104,4 +104,28 @@ class ItemCatalogTest {
         org.junit.jupiter.api.Assertions.assertTrue(g.player.wounds.isEmpty())
         org.junit.jupiter.api.Assertions.assertEquals(agility, g.player.stat(Stat.AGILITY))
     }
+
+    @Test fun whatTheCamerasShowDecidesTheTrip() {
+        val g = Game()
+        // a quiet street is a lucky day, a full one is not; rain makes the trip two sections
+        org.junit.jupiter.api.Assertions.assertEquals(1, Outlook(Rain.CLEAR, Dead.QUIET, false).luck)
+        org.junit.jupiter.api.Assertions.assertEquals(-2, Outlook(Rain.CLEAR, Dead.SWARM, false).luck)
+        org.junit.jupiter.api.Assertions.assertTrue(Outlook(Rain.STORM, Dead.FEW, false).road < Outlook(Rain.CLEAR, Dead.FEW, false).road)
+        org.junit.jupiter.api.Assertions.assertTrue(Outlook(Rain.STORM, Dead.FEW, false).home > 0f)
+        g.outlook = Outlook(Rain.RAIN, Dead.FEW, true)
+        g.depart()
+        org.junit.jupiter.api.Assertions.assertTrue(g.neighborhood.bands.watched)
+        g.arrive()
+        org.junit.jupiter.api.Assertions.assertEquals(Hour.NIGHT, g.camp.hour)
+        g.newDay(); g.outlook = Outlook(Rain.CLEAR, Dead.FEW, false)
+        g.depart(); g.arrive()
+        org.junit.jupiter.api.Assertions.assertEquals(Hour.AFTERNOON, g.camp.hour)
+        // going out under their eyes makes strangers half again as likely that night, once
+        val b = Bands(); b.leak = 100f; b.watched = true
+        val at = (Survivors.RAID_BASE + Survivors.RAID_KNOWN) * 1.2f
+        val roll = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0; override fun nextFloat() = at; override fun nextInt(until: Int) = 0 }
+        org.junit.jupiter.api.Assertions.assertNotNull(b.raid(roll, 1f, listOf("a")))
+        org.junit.jupiter.api.Assertions.assertFalse(b.watched)
+        org.junit.jupiter.api.Assertions.assertNull(Bands().also { it.leak = 100f }.raid(roll, 1f, listOf("a")))
+    }
 }

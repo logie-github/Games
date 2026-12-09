@@ -304,11 +304,11 @@ class Journey(val trip: Trip, val legs: List<Leg>) {
 
         /** Rolls the encounters of a walk. [roster] are the zombie models about right now, [hour] the time of day
          *  (0..24) and [inside] how many zombies are in the house itself. */
-        fun plan(trip: Trip, rnd: Random, roster: List<ActorModel>, hour: Float, inside: Int): Journey {
+        fun plan(trip: Trip, rnd: Random, roster: List<ActorModel>, hour: Float, inside: Int, crowd: Float = 1f): Journey {
             val total = trip.metres
             val count = Math.max(1, Math.round(total / LEG_METRES))
             val per = total / count
-            val chance = ZombieTide.encounterChance(hour)
+            val chance = ZombieTide.encounterChance(hour) * crowd
             fun group(n: Int): List<Enemy> {
                 val picks = (0 until n).map { roster[rnd.nextInt(roster.size)] }
                 return picks.map { m -> val k = Zombies.kindOf(m); Enemy(k, m.id, k.label) }

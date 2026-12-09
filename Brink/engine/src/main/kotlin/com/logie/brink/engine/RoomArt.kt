@@ -500,7 +500,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                     }
                     val r = Random(n.seed * 15_485_863L + house.id * 1_000_003L + 11)
                     val t = share(RoomState.TIDY); val ra = share(RoomState.RANSACKED); val b = share(RoomState.BLOODY)
-                    val members = Survivors.family(r, plan.household, t, ra, b, npcIds)
+                    val members = Survivors.family(r, plan.household, t, ra, b, npcIds, n.shelter)
                     val at = (free.filter { it.art.condition == RoomState.TIDY }.ifEmpty { free }).randomOrNull(r)
                     if (members.isEmpty() || at == null) null
                     else Triple(members, Survivors.loot(r, members.size, t, ra, b), at.roomId)

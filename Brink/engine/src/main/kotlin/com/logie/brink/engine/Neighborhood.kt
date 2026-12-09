@@ -131,6 +131,8 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
         private set
     private val plans = HashMap<Int, Plan>()
     val base get() = houses.firstOrNull { it.base }
+    /** Rain keeps people in: added to the chance of each of a household being at home when a house is first come to. */
+    var shelter = 0f
 
     /** The floor plan of [house]; the base is hand-made, so it has none. */
     fun plan(house: MapHouse): Plan? {

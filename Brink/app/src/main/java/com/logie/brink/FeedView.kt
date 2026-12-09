@@ -73,10 +73,42 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     var onBump: ((String) -> Unit)? = null
     /** Seconds before a zombie can be bumped into again (after running from one). */
     private var calm = 0f
+    /** What it is like outside, for the cameras to show: how many of the dead, the rain, and anybody armed passing. */
+    var outlook: com.logie.brink.engine.Outlook = com.logie.brink.engine.Outlook.calm
+        set(v) { field = v; if (!interior) { tideTimer = 0f; if (!v.raiders) { gang.forEach { sim.actors.remove(it); folk.remove(it) }; gang.clear() } } }
+    private val gangSprites by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
+    private val gang = ArrayList<Actor>()
+    private val downed = HashMap<Actor, Float>()
+    private var gangTimer = 0f
+    /** Armed people working along the street: they go for whichever of the dead is nearest and put it down, and what
+     *  they put down lies there a while. */
+    private fun raiders(dt: Float) {
+        val iter = downed.entries.iterator()
+        while (iter.hasNext()) { val e = iter.next(); e.setValue(e.value - dt); if (e.value <= 0f) { sim.actors.remove(e.key); corpses.remove(e.key); iter.remove() } }
+        if (!outlook.raiders) return
+        if (gang.isEmpty()) {
+            val area = world.area(feeds[if (current >= 0) current else 0].cam.area)
+            val at = area.nav.randomPoint(rnd)
+            repeat(3) {
+                val m = gangSprites.models[rnd.nextInt(gangSprites.models.size)]
+                val a = sim.spawnAt(area.id, at + Vec2(rnd.nextFloat() - 0.5f, rnd.nextFloat() - 0.5f), autonomous = true, model = m).also { it.pace = 0.7f }
+                gang.add(a); folk[a] = Folk(gangSprites.rollLook(m.id, kotlin.random.Random(rnd.nextLong())), 1f)
+            }
+        }
+        val dead = sim.actors.filter { it !in gang && it !in corpses && !it.leaving }
+        for (g in gang) dead.firstOrNull { sim.touching(g, it) }?.let { z ->
+            sim.actors.remove(z)
+            val body = sim.spawnAt(z.area.id, z.pos, autonomous = false, model = z.model)
+            corpses[body] = null; downed[body] = 45f
+        }
+        gangTimer -= dt
+        if (gangTimer <= 0f) { gangTimer = 1.5f
+            for (g in gang) dead.filter { it.area === g.area && it in sim.actors }.minByOrNull { it.pos.dist(g.pos) }?.let { sim.walkTo(g, it.pos) } }
+    }
     private var bumped = false
     private fun tideTarget(): Int {
         val c = Calendar.getInstance()
-        return ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f)
+        return (ZombieTide.target(c.get(Calendar.HOUR_OF_DAY) + c.get(Calendar.MINUTE) / 60f, SystemClock.uptimeMillis() / 1000f) * outlook.crowd).toInt().coerceIn(1, 14)
     }
     private val sim = Simulation(world, sprites.models).apply {
         if (explore) speed = 1.1f
@@ -423,7 +455,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
         if (bumped) behind = 0f
         if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
-        while (behind > 0f) { val dt = min(0.1f, behind); sim.update(dt); behind -= dt }
+        while (behind > 0f) { val dt = min(0.1f, behind); if (!interior) raiders(dt); sim.update(dt); behind -= dt }
         if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
 
         canvas.drawColor(0xFF0B0A10.toInt())
@@ -443,6 +475,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
         if (!interior) {
             if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
+            RainFx.draw(canvas, feedRect, outlook.rain, now)
         }
         canvas.drawRect(feedRect, vignette)
         canvas.restore()
@@ -462,7 +495,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
         val dead = a in corpses
         val who = folk[a] ?: corpses[a]
-        val sprites = if (who != null) folkSprites!! else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
+        val sprites = if (who != null) (folkSprites ?: gangSprites) else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
         var foot = s.view.foot; var head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
         // A seat can ask for a smaller figure (someone lying on a bed shorter than they are): shrunk about the middle
         // of the posed body, which lies a good third of a body above the frame's foot anchor, so it stays on the bed.
@@ -555,6 +588,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawText(clock.format(clockTime.time), feedRect.right - u, feedRect.top + u * 2.9f, hud)
         hud.textAlign = Paint.Align.LEFT
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
+        // what the street says about going out, read off the picture for whoever is watching
+        if (!interior) { hud.textSize = u * 0.85f
+            outlook.read().forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed")) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
+                canvas.drawText(line.uppercase(), feedRect.left + u, feedRect.top + u * (4.4f + i * 1.25f), hud) }
+            hud.color = 0xFFE8E6F0.toInt() }
         hud.clearShadowLayer()
     }
 

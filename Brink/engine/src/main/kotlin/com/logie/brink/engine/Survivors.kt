@@ -153,8 +153,8 @@ object Survivors {
     fun presence(tidy: Float, ransacked: Float, bloody: Float) = TIDY * tidy + RANSACKED * ransacked + BLOODY * bloody
 
     /** Who of [household] is still at home. Nobody when no adult is: children alone are not met. */
-    fun family(rnd: Random, household: Household, tidy: Float, ransacked: Float, bloody: Float, ids: List<String>): List<Survivor> {
-        val p = presence(tidy, ransacked, bloody)
+    fun family(rnd: Random, household: Household, tidy: Float, ransacked: Float, bloody: Float, ids: List<String>, shelter: Float = 0f): List<Survivor> {
+        val p = presence(tidy, ransacked, bloody) + shelter
         val adults = (0 until household.adults).count { rnd.nextFloat() < p }
         val kids = (0 until household.kids).count { rnd.nextFloat() < p }
         if (adults == 0 || ids.isEmpty()) return emptyList()
@@ -295,12 +295,15 @@ class Bands {
     }
 
     /** The hostile band that tries the base's door on this return, if any. People living at the base halve the chance. */
+    /** Somebody went out while armed people were passing: strangers are likelier at the door tonight. */
+    var watched = false
     fun raid(rnd: Random, ease: Float = 1f, ids: List<String> = emptyList()): Band? {
+        val seen = if (watched) Outlook.FOLLOWED else 1f; watched = false
         // those with a grudge who know the way come first
         roaming.filter { it.mood == Mood.HOSTILE && it.knows > 0 }.firstOrNull { rnd.nextFloat() < Survivors.RAID * (if (residents.isEmpty()) 1f else 0.5f) * ease * (1.5f - reputation / 100f) }?.let { return it }
         // otherwise strangers, seldom while nobody knows the place and oftener the better it is known: more of them,
         // and better armed, the richer it looks
-        if (ids.isEmpty() || rnd.nextFloat() >= (Survivors.RAID_BASE + Survivors.RAID_KNOWN * exposure / 100f) * ease) return null
+        if (ids.isEmpty() || rnd.nextFloat() >= (Survivors.RAID_BASE + Survivors.RAID_KNOWN * exposure / 100f) * ease * seen) return null
         val n = 1 + wealth / 34 + rnd.nextInt(2)
         return Band(nextId++, List(n) { Survivor(ids[rnd.nextInt(ids.size)], true, Arms.values()[(1 + wealth / 30 + rnd.nextInt(2)).coerceAtMost(Arms.values().size - 1)], rnd.nextInt()) }, ArrayList())
             .also { it.mood = Mood.HOSTILE; it.knows = 3; roaming.add(it) }

@@ -282,7 +282,7 @@ class Game(private val full: Boolean = false) {
     /** After a fight that went badly (under a third of health left), the one in front may carry something away from it. */
     fun scarred(rnd: kotlin.random.Random): Wound? {
         val p = player
-        if (p.health * 3 >= p.maxHealth || rnd.nextFloat() >= SCAR) return null
+        if (p.health * 3 >= p.maxHealth || rnd.nextFloat() >= SCAR - 0.08f * (left ?: outlook).luck) return null
         val w = Wound.values().filter { it !in p.wounds }.randomOrNull(rnd) ?: return null
         p.wound(w); notices.add("${p.growth.name} came out of that with ${w.label}: ${w.stat.label} is down until it mends."); return w
     }
@@ -291,7 +291,7 @@ class Game(private val full: Boolean = false) {
     fun escape(threats: Int, rnd: kotlin.random.Random): Int {
         if (threats <= 0) return 0
         val p = player
-        val clean = (ESCAPE + 0.03f * (p.stat(Stat.AGILITY) - 5) - 0.08f * (threats - 1)).coerceIn(0.2f, 0.95f)
+        val clean = (ESCAPE + 0.03f * (p.stat(Stat.AGILITY) - 5) - 0.08f * (threats - 1) + 0.08f * (left ?: outlook).luck).coerceIn(0.2f, 0.95f)
         if (rnd.nextFloat() < clean) return 0
         val hit = 10 + 5 * threats.coerceAtMost(4)
         p.health -= hit
@@ -366,6 +366,7 @@ class Game(private val full: Boolean = false) {
         val out = ArrayList<String>(); camp.day++; camp.hour = Hour.MORNING; camp.cooked = false
         if (late) out.add("It was a short night. Nobody is properly rested.")
         neighborhood.dawn(camp.day); neighborhood.bands.dusk(rnd)
+        outlook = Outlook.section(sky, Outlook.weather(sky, outlook.rain), camp.hour); neighborhood.shelter = outlook.home
         for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
         val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0
@@ -463,7 +464,16 @@ class Game(private val full: Boolean = false) {
     /** Whether anything but sleep can still be done today. */
     val canAct get() = camp.hour != Hour.MIDNIGHT
     /** Uses up a section of the day; false at midnight, when there is none left. */
-    fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; return true }
+    fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; outlook = Outlook.section(sky, outlook.rain, camp.hour); return true }
+    private val sky = kotlin.random.Random(kotlin.random.Random.nextLong())
+    /** What it is like outside this section of the day; the cameras show it. */
+    var outlook = Outlook.calm
+    /** What it was like when the trip now under way set out. */
+    private var left: Outlook? = null
+    /** Out of the door: under the eyes of armed people passing, that is remembered tonight. */
+    fun depart() { left = outlook; if (outlook.raiders) neighborhood.bands.watched = true }
+    /** Back from a trip: it took a section of the day, or two in the rain. */
+    fun arrive() { val n = left?.sections ?: 1; left = null; repeat(n) { spend() } }
     /** Builds the next level of [u], which takes parts and a section of the day. */
     fun build(u: Upgrade): Boolean = canAct && camp.build(u, stash) && spend()
     /** A hot meal out of one thing to eat from the stash: a section of the day. */

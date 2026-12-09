@@ -1,0 +1,60 @@
+package com.logie.brink.engine
+
+import kotlin.random.Random
+
+/** The weather, a day at a time: [tint] is how much of the grey-blue goes over a picture, [streaks] how much rain is drawn. */
+enum class Rain(val label: String, val tint: Float, val streaks: Int) {
+    CLEAR("Clear", 0f, 0), DRIZZLE("Drizzle", 0.10f, 60), RAIN("Rain", 0.20f, 160), STORM("Storm", 0.32f, 300)
+}
+
+/** How many of the dead are about outside, a section of the day at a time. */
+enum class Dead(val label: String, val omen: String) {
+    QUIET("Almost nothing moving", "A good day to be out."), FEW("A few about", "An ordinary day."),
+    MANY("A lot of them", "A bad day to be out."), SWARM("The street is full", "Stay in if you can.")
+}
+
+/**
+ * What it is like outside right now, as the cameras show it. The dead on the street are the omen: a quiet street is a
+ * lucky day ([luck] 1) and a full one an unlucky one (-1 or -2). Rain keeps people off the road and in their houses,
+ * and from [Rain.RAIN] up a trip takes two sections of the day. [raiders] are an armed group passing through, putting
+ * down what they meet: anybody who goes out while they are about is likelier to be followed home.
+ */
+class Outlook(val rain: Rain, val dead: Dead, val raiders: Boolean) {
+    val luck get() = 1 - dead.ordinal
+    /** Sections of the day a trip takes. */
+    val sections get() = if (rain.ordinal >= Rain.RAIN.ordinal) 2 else 1
+    /** The crowd on the cameras, as a share of the usual. */
+    val crowd get() = floatArrayOf(0.35f, 0.8f, 1.4f, 2f)[dead.ordinal]
+    /** People met on the road, as a share of the usual. */
+    val road get() = floatArrayOf(1f, 0.8f, 0.5f, 0.2f)[rain.ordinal]
+    /** Added to the chance of each member of a household being at home. */
+    val home get() = floatArrayOf(0f, 0.05f, 0.15f, 0.25f)[rain.ordinal]
+    /** What somebody watching the cameras would say of it. */
+    fun read(): List<String> = listOfNotNull(
+        "${dead.label}. ${dead.omen}",
+        when (rain) { Rain.CLEAR -> null; Rain.DRIZZLE -> "Drizzle. Fewer people on the road."
+            Rain.RAIN -> "Rain. Few on the road, more at home; a trip will take two sections."
+            Rain.STORM -> "Storm. Hardly anybody on the road, most at home; a trip will take two sections." },
+        if (raiders) "Armed people are working their way along the street. Going out now risks being followed home." else null)
+
+    companion object {
+        /** Each section's chance of an armed group passing, in clear weather. */
+        const val RAIDERS = 0.12f
+        /** How much likelier a raid by strangers is the night after going out under their eyes. */
+        const val FOLLOWED = 1.5f
+        val calm = Outlook(Rain.CLEAR, Dead.FEW, false)
+        /** The weather of a day: mostly clear, and tending to stay as it was the day before. */
+        fun weather(rnd: Random, before: Rain): Rain {
+            if (rnd.nextFloat() < 0.4f) return before
+            val v = rnd.nextFloat()
+            return when { v < 0.55f -> Rain.CLEAR; v < 0.75f -> Rain.DRIZZLE; v < 0.92f -> Rain.RAIN; else -> Rain.STORM }
+        }
+        /** A section of the day under [rain]: more of the dead at night, fewer armed people in the wet. */
+        fun section(rnd: Random, rain: Rain, hour: Hour): Outlook {
+            val v = rnd.nextFloat() - if (hour.ordinal >= Hour.NIGHT.ordinal) 0.2f else 0f
+            val dead = when { v < 0.1f -> Dead.SWARM; v < 0.35f -> Dead.MANY; v < 0.75f -> Dead.FEW; else -> Dead.QUIET }
+            val o = Outlook(rain, dead, false)
+            return Outlook(rain, dead, rnd.nextFloat() < RAIDERS * o.road)
+        }
+    }
+}

@@ -81,11 +81,12 @@ class MainActivity : Activity() {
 
     private fun setOut(house: MapHouse) {
         val trip = game.trip?.takeIf { it.house === house } ?: return
+        game.depart()
         val models = ZombieSprites(assets).models
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
         val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
-            game.camp.hour.clock, inside = 0)   // the ones inside are met room by room
+            game.camp.hour.clock, inside = 0, crowd = game.outlook.crowd)   // the ones inside are met room by room
         lateinit var walk: ExpeditionView
         walk = ExpeditionView(this, game, journey,
             onFight = { enemies, done ->
@@ -323,7 +324,7 @@ class MainActivity : Activity() {
     /** Back at the base from a house. People let go earlier may have been by: a band with a grudge tries the door, a
      *  friendly one leaves something. */
     private fun home() {
-        game.spend()                                              // the trip was a section of the day
+        game.arrive()                                             // the trip was a section of the day, or two in the rain
         curtain(game.camp.hour.label.uppercase(), "Day ${game.camp.day}") {
             busy = null; show(baseLayer); syncHero(); syncTime()
             val lines = game.notices.toList(); game.notices.clear()
@@ -335,7 +336,10 @@ class MainActivity : Activity() {
     /** To bed: the day ends, and the next one starts with whatever the night brought. */
     private fun sleep(): Unit = curtain("DAY ${game.camp.day + 1}", "Morning") { morning() }
     /** The base's rooms in the light of the section of the day it is. */
-    private fun syncTime(): Unit = rooms.setTime(when (game.camp.hour) {
+    private fun syncTime() { syncRooms(); feed.outlook = game.outlook
+        feed.setTime(when (game.camp.hour) { com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
+            com.logie.brink.engine.Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHT }) }
+    private fun syncRooms(): Unit = rooms.setTime(when (game.camp.hour) {
         com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
         com.logie.brink.engine.Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHTLIGHT })
     /** A section of the day went on something at the base: says [line], and sends to bed when that was the last. */

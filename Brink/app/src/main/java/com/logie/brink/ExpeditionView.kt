@@ -93,6 +93,7 @@ class ExpeditionView(context: Context, private val game: Game, private val journ
         canvas.drawColor(0xFF07060D.toInt())
         val u = min(width, height) / 22f
         drawMap(canvas, u)
+        RainFx.draw(canvas, android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()), game.outlook.rain, now)
         // the status line
         text.textAlign = Paint.Align.LEFT; text.textSize = u * 1.3f; text.color = Color.WHITE
         canvas.drawText(when (phase) { Phase.ARRIVED -> "AT THE DOOR"; Phase.FELL -> "YOU WENT DOWN"; else -> "ON THE ROAD" }, u, u * 2f, text)

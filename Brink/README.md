@@ -512,6 +512,23 @@ chance (`Game.scarred`) of a `Wound` (sprained ankle, torn arm, cracked rib, kno
 The base screen has a row of chips under the room name: medicine, ammunition, parts, people and whether everybody
 ate.
 
+## What the cameras say about going out
+
+`Outlook` (engine) is what it is like outside for the current section of the day, and the exterior cameras are where
+it is read; the base screen does not state it.
+
+- **The dead** (`Dead`: quiet, few, many, swarm), rolled each section, more at night. The camera crowd is scaled by it
+  (0.35x to 2x). It is the day's omen: `luck` runs +1 (quiet) to -2 (swarm) and moves road encounters (same scale as
+  the crowd), the escape check (8 points per step) and the chance of a wound (8 points per step).
+- **Rain** (`Rain`: clear, drizzle, rain, storm), rolled each morning and inclined to stay. `RainFx` draws a grey-blue
+  wash and streaks over the cameras and the road map. Road events fall to 80/50/20%, each member of a household not yet
+  visited is 5/15/25 points likelier to be at home, and from rain up a trip takes two sections (`Game.arrive`).
+- **Armed people passing** (12% a section, less in rain): three figures on the cameras who walk at the nearest zombie
+  and put it down; the bodies lie 45 seconds. `Game.depart` while they are about sets `Bands.watched`, which makes that
+  night's raid by strangers 1.5x as likely.
+
+The cameras also follow the game's section of the day now, and print the reading in the top left of the feed.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
