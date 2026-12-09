@@ -577,12 +577,12 @@ def surfaces(f, an):
     # below by paving with no more than a joint's width of gap, counts, and the climb goes on from there.
     level = ((l > 48) & (r - b > 4) & (l < 175) | (blood & spatter)) & below & ~grass & ~asphalt       # any paving colour, joints and stains included
     first = found.copy()
-    for _ in range(8):
+    for _ in range(12):
         flat = found & ~grass & ~asphalt
         # and it is the colour of that paving, which a garage door standing on it is not
-        wgt = ndi.gaussian_filter(flat.astype(float), 6)
-        ext = np.stack([ndi.gaussian_filter(f[..., c] * flat, 6) for c in range(3)], -1) / np.maximum(wgt, 1e-3)[..., None]
-        alike = level & (wgt > 0.02) & (np.abs(f - ext).sum(-1) < 70)
+        wgt = ndi.gaussian_filter(flat.astype(float), 15)
+        ext = np.stack([ndi.gaussian_filter(f[..., c] * flat, 15) for c in range(3)], -1) / np.maximum(wgt, 1e-4)[..., None]
+        alike = level & (wgt > 0.005) & (np.abs(f - ext).sum(-1) < 70)
         propped = found.copy(); gap = np.zeros(w, int)
         for y in range(h - 2, int(hz), -1):
             propped[y] |= level[y] & (gap <= 3)
@@ -600,6 +600,9 @@ def surfaces(f, an):
     concrete |= ndi.binary_closing(concrete, structure=np.ones((37, 1), bool)) & (conc_c | film) & paving       # the stretches passed over
     concrete |= ndi.binary_closing(concrete, iterations=4) & paving                                             # joints
     concrete |= ndi.binary_closing(concrete, structure=np.ones((1, 15), bool)) & level & ~boards                # slivers between paving on one row
+    holes = ndi.binary_fill_holes(concrete) & ~concrete & level                                                  # a stain or drain in the paving
+    lab, n = ndi.label(holes)
+    if n: concrete |= np.isin(lab, 1 + np.nonzero(ndi.sum(holes, lab, range(1, n + 1)) < 1500)[0])
     concrete &= ~blood
     ground = concrete | asphalt
     dark = (b - g > 6) & (l > 28) & (l < 74) & ~hard & ~ground
