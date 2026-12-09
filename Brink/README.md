@@ -480,7 +480,11 @@ takes the place under their own name, with the fallen one's growth and sprite; w
 ## Secrecy, witnesses and starting alone
 
 A run starts with Leon alone. The other five wait in `Game.strangers` and come in through `Game.join(who)`; the
-events that bring them are not written yet, so for now nobody can be recruited from that list. `Game(true)` gives the
+meetings that bring them are in `Recruits.kt`, one written for each: Jill behind a jammed door in a house (day 2 on),
+Ben on a kitchen floor (day 2), Claire on the road (day 3), Brad at the base's door in the morning (day 4) and Vera
+in a parked car (day 5). Each has three answers; some cost a medicine or food item, some a knock, some tell the street
+where the base is, and one answer in each loses that person for the run. `Game.recruit(where, rnd)` picks who turns
+up, `Game.answer` applies the choice. `Game(true)` gives the
 full party (tests use it). Whoever falls is dead: the title-screen toggle is gone. What the dead were carrying stays
 in the house where they fell (`Game.dropped`) and comes back on the next visit (`Game.reclaim`).
 

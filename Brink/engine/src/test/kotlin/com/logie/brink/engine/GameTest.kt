@@ -51,4 +51,37 @@ class ItemCatalogTest {
         assertEquals(Game.COLLAPSE_HEALTH, g.player.health)
         assertTrue(g.trip == null)
     }
+
+    @Test fun leonStartsAloneAndTheOthersComeThroughTheirMeetings() {
+        val g = Game()
+        org.junit.jupiter.api.Assertions.assertEquals(1, g.party.size)
+        org.junit.jupiter.api.Assertions.assertEquals(5, g.strangers.size)
+        org.junit.jupiter.api.Assertions.assertEquals(5, Recruits.all.size)
+        val always = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
+        // nobody on the first day; Jill is in a house from the second
+        org.junit.jupiter.api.Assertions.assertNull(g.recruit(Where.HOUSE, always))
+        g.camp.day = 2
+        val jill = g.recruit(Where.HOUSE, always)!!
+        org.junit.jupiter.api.Assertions.assertEquals("jill", jill.who)
+        // something passed under the door is paid for, and she is not met again for a couple of days
+        val gift = jill.offers.first { it.needs != null }
+        for (k in g.inventory.slots.indices) g.inventory.slots[k] = null
+        org.junit.jupiter.api.Assertions.assertFalse(g.affords(jill, gift))
+        g.inventory.add(Items.herb)
+        org.junit.jupiter.api.Assertions.assertTrue(g.affords(jill, gift))
+        org.junit.jupiter.api.Assertions.assertNull(g.answer(jill, gift))
+        org.junit.jupiter.api.Assertions.assertTrue(g.inventory.slots.all { it == null })
+        org.junit.jupiter.api.Assertions.assertNotEquals("jill", g.recruit(Where.HOUSE, always)?.who)
+        g.camp.day = 4
+        val health = g.player.health
+        val joined = g.answer(jill, jill.offers.first { it.joins })!!
+        org.junit.jupiter.api.Assertions.assertEquals(2, g.party.size)
+        org.junit.jupiter.api.Assertions.assertEquals("jill", joined.growth.id)
+        org.junit.jupiter.api.Assertions.assertTrue(g.player.health < health)
+        // sent away for good, somebody is never offered again
+        val brad = g.recruit(Where.DOOR, always)!!
+        g.answer(brad, brad.offers.first { it.gone })
+        g.camp.day = 20
+        org.junit.jupiter.api.Assertions.assertNull(g.recruit(Where.DOOR, always))
+    }
 }

@@ -282,6 +282,27 @@ class Game(private val full: Boolean = false) {
     /** [who] of the [strangers] joins the party. */
     fun join(who: Growth): Player? { if (!strangers.remove(who)) return null; return Player(who.name.uppercase(), who).also { party.add(it) } }
     val camp = Camp()
+    /** The day from which each stranger who was met and left where they were can be met again. */
+    private val waits = HashMap<String, Int>()
+    /** Whoever of the [strangers] turns up [where] today, if anybody does. */
+    fun recruit(where: Where, rnd: kotlin.random.Random): Recruit? = strangers.mapNotNull { Recruits.of(it.id) }
+        .firstOrNull { it.where == where && camp.day >= maxOf(it.from, waits[it.who] ?: 0) && rnd.nextFloat() < it.chance }
+    /** Whether [offer] can be made: what it needs is in the bag or, at the base's door, in the stash. */
+    fun affords(r: Recruit, offer: Offer): Boolean = offer.needs == null || inventory.slots.any { it?.kind == offer.needs } ||
+        (r.where == Where.DOOR && stash.any { it.kind == offer.needs })
+    /** The answer given to [r]: pays for it, takes the knock, and brings them in or loses them. Null when it cannot be paid. */
+    fun answer(r: Recruit, offer: Offer): Player? {
+        offer.needs?.let { kind ->
+            val at = inventory.slots.indexOfFirst { it?.kind == kind }
+            if (at >= 0) inventory.slots[at] = null else stash.remove(stash.first { it.kind == kind })
+        }
+        if (offer.hurt > 0) player.health = (player.health - offer.hurt).coerceAtLeast(1)
+        if (offer.leak > 0f) neighborhood.bands.noise(offer.leak)
+        val who = strangers.firstOrNull { it.id == r.who } ?: return null
+        if (offer.gone) strangers.remove(who)
+        waits[r.who] = camp.day + Recruits.WAIT
+        return if (offer.joins) join(who) else null
+    }
     /** Anybody who falls is gone for good. */
     var permadeath = true
     /** Things that happened and have not been told yet. */

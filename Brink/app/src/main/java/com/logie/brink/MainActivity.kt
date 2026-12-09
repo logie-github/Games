@@ -122,8 +122,12 @@ class MainActivity : Activity() {
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
         val back = game.reclaim(house)
+        // one of the five may be on the way here or inside
+        val rnd0 = kotlin.random.Random.Default
+        val met = game.recruit(com.logie.brink.engine.Where.ROAD, rnd0) ?: game.recruit(com.logie.brink.engine.Where.HOUSE, rnd0)
         val onTheWay = listOfNotNull(road, if (back.isEmpty()) null else "What was dropped here is where it fell: " + back.joinToString(", ") { it.name } + ".")
-        if (onTheWay.isNotEmpty()) ask(layer, "On the way", onTheWay, listOf("OK")) { busy = layer }
+        val after = { if (met != null) stranger(layer, met) { busy = layer } else busy = layer }
+        if (onTheWay.isNotEmpty()) ask(layer, "On the way", onTheWay, listOf("OK")) { after() } else if (met != null) after()
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             // everything in the room joins in: one meeting, however many there are (the fight has room for four)
@@ -291,6 +295,17 @@ class MainActivity : Activity() {
         prompt.animate().alpha(1f).translationY(0f).setDuration(160L).start()
         busy = prompt
     }
+    /** One of the five, met: what they say, what can be answered (what cannot be paid for is marked), and what came of it. */
+    private fun stranger(over: FrameLayout, r: com.logie.brink.engine.Recruit, then: () -> Unit) {
+        val can = r.offers.map { game.affords(r, it) }
+        ask(over, r.title, r.lines, r.offers.mapIndexed { i, o -> if (can[i]) o.label else o.label + " (nothing to give)" }) { i ->
+            val o = r.offers.getOrNull(i)
+            if (o == null || !can[i]) { stranger(over, r, then); return@ask }
+            val joined = game.answer(r, o)
+            syncHero()
+            tell(over, r.title, o.after + if (joined != null) " ${joined.growth.name} has joined you." else "") { then() }
+        }
+    }
     private fun tell(over: FrameLayout, title: String, line: String, then: () -> Unit) = ask(over, title, listOf(line), listOf("OK")) { then() }
 
     private fun handed(given: List<ItemType>, left: List<ItemType>, lead: String, nothing: String): String = when {
@@ -323,6 +338,7 @@ class MainActivity : Activity() {
         busy = null; show(baseLayer)
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
         game.notices.addAll(game.newDay(rnd)); syncHero(); syncTime()
+        game.recruit(com.logie.brink.engine.Where.DOOR, rnd)?.let { r -> stranger(baseLayer, r) { busy = null }; return }
         val raiders = bands.raid(rnd, game.raidEase, npcIds)
         if (raiders != null) {
             report()
