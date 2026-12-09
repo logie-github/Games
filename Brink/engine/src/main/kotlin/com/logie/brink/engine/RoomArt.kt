@@ -390,13 +390,16 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
     internal var keepsake: Pair<Int, String>? = null
     internal var family: Band? = null
     private fun key(f: Fixture) = "${house.id}/${room.roomId}/${f.id}"
-    /** About one thing in five is locked until picked or forced. */
+    /** About one thing in five is locked until picked or forced; a gun cabinet always is. */
     fun locked(f: Fixture): Boolean { val n = neighborhood ?: return false
-        return key(f) !in n.unlocked && key(f) !in n.opened && Random(n.seed * 2_347L + key(f).hashCode()).nextFloat() < LOCKED }
+        return key(f) !in n.unlocked && key(f) !in n.opened && (f.name == Loot.GUN_CABINET || Random(n.seed * 2_347L + key(f).hashCode()).nextFloat() < LOCKED) }
+    /** Whether [f] can be forced with what is in [bag]: anything but a gun cabinet can be kicked in; a gun cabinet takes
+     *  a crowbar, an axe, a tyre iron, a tool kit or a drill ([Gear.pry]), and is just as loud. */
+    fun forceable(f: Fixture, bag: Inventory): Boolean = f.name != Loot.GUN_CABINET || bag.slots.any { it != null && it.id in Gear.pry }
     /** The lock gives to a pick: what is behind a lock is worth having. */
     fun unlock(f: Fixture, game: Game, rnd: Random = Random.Default) {
         val n = neighborhood ?: return; n.unlocked += key(f)
-        contents(f); n.stash(house, room.roomId, f.id, f.name, room.art.condition).add(Loot.bonus(rnd))
+        contents(f); n.stash(house, room.roomId, f.id, f.name, room.art.condition, room.art.kind).add(Loot.bonus(rnd))
         game.record.locks++; game.feats()
     }
     /** The lock gives to a boot, loudly; true when the noise has brought something in. */
@@ -408,7 +411,7 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
         if (quest == Quest.HEIRLOOM && keepsake == (room.roomId to f.id)) out += finish(game)
         Curios.find(Random(n.seed * 9_173L + key(f).hashCode()), game)?.let { out += it }
         // seldom, a camera unit: it is in the thing with whatever else was
-        if (Cameras.hidden(Random(n.seed * 5_471L + key(f).hashCode()), game)) { contents(f); n.stash(house, room.roomId, f.id, f.name, room.art.condition).add(Cameras.ITEM); out += "A camera unit, still boxed." }
+        if (Cameras.hidden(Random(n.seed * 5_471L + key(f).hashCode()), game)) { contents(f); n.stash(house, room.roomId, f.id, f.name, room.art.condition, room.art.kind).add(Cameras.ITEM); out += "A camera unit, still boxed." }
         game.feats(); return out
     }
     private fun finish(game: Game): String {
@@ -426,11 +429,11 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
 
     /** What is still in [f], a searchable thing of the current room. */
     fun contents(f: Fixture): List<ItemType> =
-        neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition) ?: emptyList()
+        neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition, room.art.kind) ?: emptyList()
 
     /** Moves the [index]th thing in [f] into [bag]; false (and nothing moves) when the bag is full. */
     fun take(f: Fixture, index: Int, bag: Inventory): Boolean {
-        val stash = neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition) ?: return false
+        val stash = neighborhood?.stash(house, room.roomId, f.id, f.name, room.art.condition, room.art.kind) ?: return false
         val item = stash.getOrNull(index) ?: return false
         if (!bag.add(item)) return false
         stash.removeAt(index); return true
@@ -480,11 +483,15 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
             val (ransacked, bloody) = states(plan, seed)
             val art = RoomArtCatalog.assign(plan, seed, ransacked, bloody)
             val rooms = plan.rooms.filter { it.id in art }
-            val inside = rooms.map { r ->
+            val plain = rooms.map { r ->
                 val a = art.getValue(r.id); val same = rooms.filter { it.kind == r.kind }
                 VisitRoom(r.id, if (r.kind.bedroom) "Bedroom" else r.kind.label, a, dots[a.id].orEmpty())
             }
-            if (inside.isEmpty()) return null
+            if (plain.isEmpty()) return null
+            // some houses keep a locked gun cabinet: one closet or cupboard of a bedroom, the living room or the garage
+            val cabinet = Loot.cabinetIn(seed, plain.flatMap { r -> r.fixtures.filter { Loot.couldHoldGuns(it.name, r.art.kind) }.map { r.roomId to it.id } })
+            val inside = if (cabinet == null) plain else plain.map { r -> if (r.roomId != cabinet.first) r else VisitRoom(r.roomId, r.name, r.art,
+                r.fixtures.map { f -> if (f.id != cabinet.second) f else Fixture(f.id, Loot.GUN_CABINET, f.x, f.y, f.note, f.actions, f.stand) }) }
             // Every house has a backyard out the back door.
             // It goes the way of the house: tidy, turned over, or (half the time in a bloodstained house) bloody.
             val yardState = when { bloody.isNotEmpty() -> if (seed % 2L == 0L) RoomState.BLOODY else RoomState.RANSACKED; ransacked.isNotEmpty() -> RoomState.RANSACKED; else -> RoomState.TIDY }
@@ -502,14 +509,14 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
                 val family = n.bands.family(house.id) {
                     if (moved) {
                         val members = Survivors.newcomers(rnd, npcIds); val at = free.randomOrNull(rnd)
-                        return@family if (members.isEmpty() || at == null) null else Triple(members, Survivors.loot(rnd, members.size, 1f, 0f, 0f), at.roomId)
+                        return@family if (members.isEmpty() || at == null) null else Triple(members, Survivors.loot(rnd, members.size, 1f, 0f, 0f) + Survivors.gear(members), at.roomId)
                     }
                     val r = Random(n.seed * 15_485_863L + house.id * 1_000_003L + 11)
                     val t = share(RoomState.TIDY); val ra = share(RoomState.RANSACKED); val b = share(RoomState.BLOODY)
                     val members = Survivors.family(r, plan.household, t, ra, b, npcIds, n.shelter)
                     val at = (free.filter { it.art.condition == RoomState.TIDY }.ifEmpty { free }).randomOrNull(r)
                     if (members.isEmpty() || at == null) null
-                    else Triple(members, Survivors.loot(r, members.size, t, ra, b), at.roomId)
+                    else Triple(members, Survivors.loot(r, members.size, t, ra, b) + Survivors.gear(members), at.roomId)
                 }
                 if (family != null) {
                     out.firstOrNull { it.roomId == family.roomId }?.let { people[it.roomId] = family }

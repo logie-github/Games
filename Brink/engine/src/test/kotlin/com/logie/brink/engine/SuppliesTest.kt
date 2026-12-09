@@ -67,15 +67,17 @@ class SuppliesTest {
         val ammo = { i: ItemType -> i.kind == ItemKind.AMMO }
         for (name in listOf("Drawer", "Dresser", "Box", "Fridge", "Toolbox")) assertTrue(share(name, of = ammo) < 0.15, name)
         assertTrue(share("Dresser", RoomState.BLOODY, ammo) < 0.22); assertTrue(share("Medicine Cabinet", of = ammo) == 0.0)
-        // food is where food was kept, batteries where tools were
+        // food is where food was kept, tools and materials where tools were, batteries in drawers
         for (name in listOf("Fridge", "Pantry", "Oven", "Chest Freezer", "Open Cupboard")) assertTrue(share(name) { it.kind == ItemKind.FOOD } > 0.7, name)
-        assertTrue(share("Toolbox") { it === Supplies.batteries } > 0.25); assertTrue(share("Drawer") { it === Supplies.batteries } > 0.15)
-        // across a whole neighbourhood: plenty of food, a few rounds
+        assertTrue(share("Toolbox") { it.kind == ItemKind.PART || it.kind == ItemKind.TOOL || (Holdings.adds(it)[BaseStat.TOOLS] ?: 0) > 0 } > 0.6)
+        assertTrue(share("Drawer") { it === Supplies.batteries } > 0.1)
+        // across a whole neighbourhood: plenty of food, rounds scarce but there, and enough of them to keep a gun fed
         val n = hood(); val found = ArrayList<ItemType>()
         for (h in n.houses) { val v = HouseVisit.of(n, h, dots) ?: continue
             repeat(v.rooms.size) { for (f in v.room.fixtures) found += v.contents(f); v.step(1) } }
-        val food = found.count { it.kind == ItemKind.FOOD }; val rounds = found.count(ammo)
+        val food = found.count { it.kind == ItemKind.FOOD }; val rounds = found.count(ammo); val guns = found.count { Items.gun(it) != null }
         assertTrue(rounds in 1 until found.size / 10, "$rounds of ${found.size}"); assertTrue(food > 3 * rounds, "$food food, $rounds ammo")
+        assertTrue(guns in 1..rounds, "$guns guns, $rounds ammo")
         assertTrue(found.any { it === Supplies.batteries })
         // what the people at the base make and scavenge is mostly not ammunition either
         assertTrue(List(2000) { Survivors.made(rnd) }.count(ammo) < 150)

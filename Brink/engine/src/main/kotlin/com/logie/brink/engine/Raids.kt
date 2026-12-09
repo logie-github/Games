@@ -138,9 +138,10 @@ object Raids {
     }
 
     /** How hard the base is to take with the party out: each of the party at home 1, each adult of a household living
-     *  there by choice a half, each household on guard 1 more, each level of barricades 1. */
+     *  there by choice a half, each household on guard 1 more, each level of barricades 1, and the arms kept in the
+     *  stash 1 for every 4 points of defence they add, 3 at most ([Holdings.guard]). */
     fun defence(game: Game): Float { val b = game.neighborhood.bands
-        return home(game).size + 0.5f * b.residents.sumOf { it.adults.size } + (b.residents + b.captives).count { game.camp.job(it) == Job.GUARD } + game.camp.barricades.toFloat() }
+        return home(game).size + 0.5f * b.residents.sumOf { it.adults.size } + (b.residents + b.captives).count { game.camp.job(it) == Job.GUARD } + game.camp.barricades.toFloat() + Holdings.guard(game.stash) }
     /** How hard [band] comes: a point an adult, and half a point for each step of their best weapon. */
     fun force(band: Band) = band.adults.size + 0.5f * (band.adults.maxOfOrNull { it.arms.ordinal } ?: 0)
     /** Those of the party who stayed at the base and are on their feet. */

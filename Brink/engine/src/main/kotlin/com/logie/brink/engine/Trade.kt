@@ -13,6 +13,8 @@ object Trade {
     /** Under this share of what they ask, an offer is an insult; over this multiple of it, a kindness. */
     const val INSULT = 0.5f
     const val KIND = 1.5f
+    /** What a cash box is worth across the table: money still buys things from some. */
+    const val CASH = 8
 
     /** What [item] is worth to anybody. Keys are not for trading. */
     fun value(item: ItemType): Int = when (item.kind) {
@@ -22,7 +24,7 @@ object Trade {
         ItemKind.WEAPON -> 10 + (Items.gun(item)?.power ?: item.power)
         ItemKind.TOOL -> 6
         ItemKind.PART -> 5
-        ItemKind.MISC -> 3
+        ItemKind.MISC -> if (item.id == Gear.cashBox.id) CASH else 3
         ItemKind.KEY -> 0
     }
 

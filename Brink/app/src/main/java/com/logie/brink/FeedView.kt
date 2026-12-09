@@ -487,7 +487,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             puppet?.let { sim.actors.remove(it) }
             puppet = if (i < 0) null else world.area(feeds[i].cam.area).exits["door"]?.let { sim.spawnAt(feeds[i].cam.area, it, autonomous = false, model = heroModel()) }
             puppet?.let { stepIn(it) }
-        } else bringHero(was)
+        } else { onArrive = null; bringHero(was) }
     }
 
     private var onArrive: (() -> Unit)? = null
@@ -611,13 +611,50 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         sackPaint.color = 0xFF4A3B27.toInt(); canvas.drawCircle(c.x + up.x * 0.15f, c.y + up.y * 0.15f, len * 0.03f, sackPaint)
     }
 
+    /** The figure a tap moves: the player in a house's room, whoever leads in the base's room on show. */
+    private fun mover(): Actor? {
+        if (explore) return puppet
+        if (!interior || current < 0) return null
+        val m = heroModel() ?: return null; val area = feeds[current].cam.area
+        return sim.actors.firstOrNull { it.model === m && it.area.id == area }
+    }
+
     /** Walks the player's figure to [target] on the current room's floor, then calls [arrived] (at once when already
      *  there or when there is no way). A tap on the floor or a change of room before then cancels it. */
     fun walkTo(target: Vec2, arrived: () -> Unit) {
-        val p = puppet
+        val p = mover()
         if (p == null) { arrived(); return }
         val t = p.area.nav.snap(target)
         if (hypot(p.pos.x - t.x, p.pos.y - t.y) < 0.3f || !sim.walkTo(p, t)) { onArrive = null; arrived() } else onArrive = arrived
+    }
+
+    /** Walks whoever leads to the floor that looks nearest the point ([fx], [fy]) of the room's picture (fractions of
+     *  its width and height: a thing in the room), then calls [arrived]; at once when there is no floor or no figure. */
+    fun walkToPlate(fx: Float, fy: Float, arrived: () -> Unit) {
+        val feed = feeds.getOrNull(current)
+        if (feed == null) { arrived(); return }
+        val cam = feed.cam; val at = Vec2(fx * cam.width, fy * cam.height)
+        val spot = world.area(cam.area).nav.nearest { cam.toImage(it)?.dist(at) ?: Float.MAX_VALUE }
+        if (spot == null) arrived() else walkTo(spot, arrived)
+    }
+
+    /** The base's rooms: a tap on the floor walks whoever leads there, as in a house. Off for every other room view. */
+    var tapToWalk = false
+    /** A tap landed on the doorway named [String] (the exits are named for the room they lead to): true when whoever
+     *  shows the room takes the player through it, false to walk there as to any floor. */
+    var onDoor: ((String) -> Boolean)? = null
+    /** A tap on the floor of a base room: whoever leads walks there, or through the doorway tapped. */
+    private fun steerHero(x: Float, y: Float) {
+        val cam = feeds[current].cam; val area = world.area(cam.area)
+        val n = unlens(x, y)
+        val px = Vec2((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height)
+        val ground = cam.toArea(px)
+        val door = area.exits.entries.filter { it.value.dist(ground) < DOOR_TAP }.minByOrNull { it.value.dist(ground) }?.key
+        if (door != null && onDoor?.invoke(door) == true) return
+        if (!cam.sees(px, 60f)) return
+        val p = mover() ?: return
+        onArrive = null
+        sim.walkTo(p, area.nav.snap(ground))
     }
 
     /** Sends the figure the player steers to the ground under a screen point, putting one there if there is none. */
@@ -686,6 +723,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                         val t = times[todRects.indexOfFirst { it.contains(e.x, e.y) }]
                         if (t != tod) { tod = t; burst() }
                     }
+                    tapToWalk && !showLayers && current >= 0 && feedRect.contains(e.x, e.y) -> steerHero(e.x, e.y)
                     showLayers && current >= 0 && feedRect.contains(e.x, e.y) -> steer(e.x, e.y, floorOnly = false)
                 }
             }
@@ -730,7 +768,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             if (h.state == ActorState.WALKING) heroOff = true
             if (s == null) recall()
             else if (sim.touching(h, s) || (heroOff && h.state == ActorState.IDLE)) { heroOff = false; recall(); val f = if (q != null) onSearch else onConfront; post { f?.invoke() } } }
-        if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
+        if (onArrive != null && mover().let { it == null || it.state == ActorState.IDLE }) { val f = onArrive; onArrive = null; f?.invoke() }
         // a walk out that has got there ends after this frame, not inside it
         outWho?.let { if (it.state != ActorState.WALKING) { outClock.removeCallbacks(outEnd); outClock.post(outEnd) } }
 
@@ -959,6 +997,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         /** Longest walk to a way out before the picture changes, seconds; and how far into a room a figure comes, metres. */
         const val WALK_OUT = 0.7f
         const val STEP_IN = 1.3f
+        /** How near a doorway (metres on the floor) a tap in a base room has to land to go through it. */
+        const val DOOR_TAP = 0.9f
 
         /** Breaks [s] at its spaces into rows of at most [width] letters. */
         fun wrap(s: String, width: Int): List<String> {

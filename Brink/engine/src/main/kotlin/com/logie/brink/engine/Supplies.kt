@@ -82,7 +82,7 @@ class Supplies(
      */
     internal fun night(game: Game, unheated: Boolean, meal: Boolean): List<String> {
         val camp = game.camp; val was = morale
-        val base = BASE + COMFORT * (camp.barricades + camp.level(Upgrade.INFIRMARY))
+        val base = BASE + COMFORT * (camp.barricades + camp.level(Upgrade.INFIRMARY)) + Holdings.ease(game.stash)
         morale += (base - morale).coerceIn(-DRIFT, DRIFT)
         morale += if (camp.hungry) (if (hunger >= 2) FAMISHED else HUNGRY) else 1
         if (meal) morale += HOT

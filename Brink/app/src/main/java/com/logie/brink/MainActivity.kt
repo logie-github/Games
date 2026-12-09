@@ -61,6 +61,9 @@ class MainActivity : Activity() {
         base.onOpenCamp = { campMenu() }
         // walking to the way out before the room changes, the base's things that work, and stumps on the maimed
         base.walkOut = { exit, done -> rooms.walkOut(exit, done) }; base.skipWalk = { rooms.skipWalk() }; base.onUse = { useFixture(it) }
+        // in the base's rooms a tap on the floor walks whoever leads there, a tap on a thing walks them to it first, and a
+        // tap on a doorway takes them through it
+        rooms.tapToWalk = true; rooms.onDoor = { base.through(it) }; base.walkTo = { f, done -> rooms.walkToPlate(f.x, f.y, done) }
         rooms.maimed = { maimedOf(it) }; feed.maimed = { maimedOf(it) }
         base.clock = { "${game.camp.hour.label.uppercase()}, DAY ${game.camp.day}" }
         syncTime()
@@ -828,7 +831,7 @@ class MainActivity : Activity() {
             listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "People", "Help", "Cameras", "Close")) { pick ->
             when (pick) {
                 0 -> ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),
-                    ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + "Back") { i ->
+                    ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u, game.stash)} parts)" } + "Back") { i ->
                     if (i >= ups.size) campMenu()
                     else if (game.build(ups[i])) worked(ups[i].label, "Built. ${ups[i].effect}.")
                     else tell(baseLayer, ups[i].label, if (!game.canAct) "It is too late to start on that." else "That cannot be built now: it takes parts from the stash.") { campMenu() }
@@ -1015,7 +1018,7 @@ class MainActivity : Activity() {
             BaseUse.STASH -> StashView(this, game) { busy = null; show(baseLayer) }.also { busy = it; show(it) }
             BaseUse.BUILD -> { val ups = com.logie.brink.engine.Upgrade.values()
                 ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),
-                    ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + "Back") { i ->
+                    ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u, game.stash)} parts)" } + "Back") { i ->
                     if (i >= ups.size) busy = null
                     else if (game.build(ups[i])) worked(ups[i].label, "Built. ${ups[i].effect}.")
                     else tell(baseLayer, ups[i].label, if (!game.canAct) "It is too late to start on that." else "That cannot be built now: it takes parts from the stash.") { busy = null }

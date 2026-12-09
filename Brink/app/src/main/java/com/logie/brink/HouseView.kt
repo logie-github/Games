@@ -146,8 +146,11 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
         if (shown == null) { panelAt = android.os.SystemClock.uptimeMillis(); dots.firstOrNull { it.fixture === f }?.let { panelX = it.cx; panelY = it.cy } }
         panelShut = 0L
         shown = f; lock = visit.locked(f); found = if (lock) emptyList() else visit.contents(f).let { all -> clock?.let { k -> all.take(k.sees(f, all.size)) } ?: all }
-        actions = if (lock) listOfNotNull("Pick the lock".takeIf { picks() >= 0 }, "Force it (loud)") else found.map { "Take ${it.name}" }
-        message = if (lock) listOfNotNull(note, if (picks() >= 0) "Locked." else "Locked. A lockpick would open it quietly.").joinToString("\n")
+        // a gun cabinet will not be kicked in: it takes a pick, or a crowbar, an axe or the like, and that is loud
+        val force = visit.forceable(f, bag)
+        actions = if (lock) listOfNotNull("Pick the lock".takeIf { picks() >= 0 }, "Force it (loud)".takeIf { force }) else found.map { "Take ${it.name}" }
+        message = if (lock) listOfNotNull(note, when { picks() >= 0 -> "Locked."; force -> "Locked. A lockpick would open it quietly."
+            else -> "Locked. A lockpick, or a crowbar or an axe to force it." }).joinToString("\n")
             else if (found.isEmpty()) listOfNotNull(note, "Nothing useful.").joinToString("\n") else note
         val extra = (message?.count { it == '\n' } ?: 0) * u * 1.0f
         val w = u * 13f; val bh = u * 1.9f; val gap = u * 0.45f; val pad = u * 0.9f; val head = u * 1.7f

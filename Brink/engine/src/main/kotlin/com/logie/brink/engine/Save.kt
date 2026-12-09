@@ -55,7 +55,7 @@ object Save {
     const val VERSION = 1
 
     private val items: Map<String, ItemType> by lazy {
-        (ItemCatalog.all + listOf(Items.knife, Items.flashlight, Items.antiseptic, Items.firstAid, Items.painkillers, Items.houseKey, Supplies.tin, Supplies.dried, Supplies.batteries)).associateBy { it.id }
+        (ItemCatalog.all + listOf(Items.knife, Items.flashlight, Items.antiseptic, Items.firstAid, Items.painkillers, Items.houseKey, Supplies.tin, Supplies.dried, Supplies.batteries) + Gear.all).associateBy { it.id }
     }
     /** The thing saved as [id]; null for an id this build does not know, which is then left out. */
     fun item(id: String?): ItemType? = id?.let { items[it] }

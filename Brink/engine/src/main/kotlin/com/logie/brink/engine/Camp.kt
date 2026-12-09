@@ -50,14 +50,14 @@ class Camp {
     val barricades get() = (level(Upgrade.BARRICADES) - if (breached) 1 else 0).coerceAtLeast(0)
     private val levels = IntArray(Upgrade.values().size)
     fun level(u: Upgrade) = levels[u.ordinal]
-    /** Parts needed for the next level of [u]. */
-    fun cost(u: Upgrade) = 2 * (level(u) + 1)
+    /** Parts needed for the next level of [u]: tools kept in [stash] take one or two off ([Holdings.saving]), never under one. */
+    fun cost(u: Upgrade, stash: List<ItemType> = emptyList()) = (2 * (level(u) + 1) - Holdings.saving(stash)).coerceAtLeast(1)
     fun parts(stash: List<ItemType>) = stash.count { it.kind == ItemKind.PART }
-    fun canBuild(u: Upgrade, stash: List<ItemType>) = level(u) < MAX_LEVEL && parts(stash) >= cost(u)
+    fun canBuild(u: Upgrade, stash: List<ItemType>) = level(u) < MAX_LEVEL && parts(stash) >= cost(u, stash)
     /** Builds the next level of [u] out of the stash's parts; false when it cannot be done. */
     fun build(u: Upgrade, stash: MutableList<ItemType>): Boolean {
         if (!canBuild(u, stash)) return false
-        repeat(cost(u)) { stash.removeAt(stash.indexOfFirst { it.kind == ItemKind.PART }) }
+        repeat(cost(u, stash)) { stash.removeAt(stash.indexOfFirst { it.kind == ItemKind.PART }) }
         levels[u.ordinal]++; return true
     }
     private val jobs = HashMap<Int, Job>()
