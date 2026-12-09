@@ -503,6 +503,12 @@ last member takes what it knew with it, changing reputation only when somebody l
 `release`) or a shot carried (`heard`). `dusk` fades leak and alarm a little each night and lets gossip move between
 households. Each household has an `Intent` (desperate, honest, opportunist, predator) that is not shown.
 
+Leaving a house with something still on its feet in the room goes through `Game.escape(threats, rnd)`: a clean
+break at 60% for one threat, 3 points either way for each point of agility from 5, 8 less for each further threat;
+otherwise 10 + 5 per threat off health, which can kill. A fight won with under a third of health left has a 35%
+chance (`Game.scarred`) of a `Wound` (sprained ankle, torn arm, cracked rib, knock to the head): 2 off one stat for
+5 days, 3 of which one Treat at the base takes off.
+
 The base screen has a row of chips under the room name: medicine, ammunition, parts, people and whether everybody
 ate.
 

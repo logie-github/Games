@@ -50,6 +50,13 @@ object Items {
 enum class Condition { FINE, CAUTION, DANGER }
 
 /** The four things a character is made of. Each starts low and is raised with the points every level brings. */
+/** Something that does not heal overnight: [by] off [stat] until it has had its days, or been treated. */
+enum class Wound(val label: String, val stat: Stat, val by: Int) {
+    SPRAIN("a sprained ankle", Stat.AGILITY, 2), TORN_ARM("a torn arm", Stat.STRENGTH, 2),
+    CRACKED_RIB("a cracked rib", Stat.STAMINA, 2), CONCUSSION("a knock to the head", Stat.INTELLECT, 2);
+    companion object { const val DAYS = 5 }
+}
+
 enum class Stat(val label: String, val effect: String) {
     INTELLECT("Intellect", "Wider green and gold on every meter, critical hits, healing"),
     AGILITY("Agility", "A slower marker on every meter, turn order, dodging"),
@@ -126,7 +133,17 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     /** Points not yet spent. */
     var points = 0
         private set
-    fun stat(s: Stat) = stats[s.ordinal]
+    /** What is wrong that a night's sleep does not mend, and the days each has left. */
+    val wounds = HashMap<Wound, Int>()
+    fun stat(s: Stat) = (stats[s.ordinal] - wounds.keys.filter { it.stat == s }.sumOf { it.by }).coerceAtLeast(1)
+    /** Takes [w], if not already carrying it. */
+    fun wound(w: Wound) { wounds[w] = Wound.DAYS; health = health }
+    /** A day gone: returns what has mended. */
+    fun mend(days: Int = 1): List<Wound> {
+        val done = wounds.keys.filter { (wounds[it] ?: 0) <= days }
+        for (w in wounds.keys.toList()) if (w in done) wounds.remove(w) else wounds[w] = wounds[w]!! - days
+        return done
+    }
     fun canRaise(s: Stat) = points > 0 && stats[s.ordinal] < Growth.MAX_STAT
     /** Puts one point into [s]; false when there is none to spend or the stat is at its top. Stamina's extra health
      *  is there at once. */
@@ -262,6 +279,26 @@ class Game(private val full: Boolean = false) {
     fun finishTrip() { trip = null }
     /** Knocked out on the road: dragged back to the base, hurt, with the trip called off. */
     fun collapse() { val at = trip?.house; trip = null; if (permadeath) { aftermath(); lose(player, at) } else player.health = COLLAPSE_HEALTH }
+    /** After a fight that went badly (under a third of health left), the one in front may carry something away from it. */
+    fun scarred(rnd: kotlin.random.Random): Wound? {
+        val p = player
+        if (p.health * 3 >= p.maxHealth || rnd.nextFloat() >= SCAR) return null
+        val w = Wound.values().filter { it !in p.wounds }.randomOrNull(rnd) ?: return null
+        p.wound(w); notices.add("${p.growth.name} came out of that with ${w.label}: ${w.stat.label} is down until it mends."); return w
+    }
+    /** Getting out of a room with [threats] still on their feet. There is no safe way: quick feet make it likelier, more
+     *  of them and a bad ankle less. Returns the health lost, 0 for a clean break; a bad one may leave a [Wound]. */
+    fun escape(threats: Int, rnd: kotlin.random.Random): Int {
+        if (threats <= 0) return 0
+        val p = player
+        val clean = (ESCAPE + 0.03f * (p.stat(Stat.AGILITY) - 5) - 0.08f * (threats - 1)).coerceIn(0.2f, 0.95f)
+        if (rnd.nextFloat() < clean) return 0
+        val hit = 10 + 5 * threats.coerceAtMost(4)
+        p.health -= hit
+        if (p.health > 0 && rnd.nextFloat() < SCAR) { val w = if (Wound.SPRAIN in p.wounds) Wound.TORN_ARM else Wound.SPRAIN
+            if (w !in p.wounds) { p.wound(w); notices.add("${p.growth.name} got out with ${w.label}: ${w.stat.label} is down until it mends.") } }
+        return hit
+    }
     /** What the one who fell was carrying, and the house it lies in, until somebody goes back for it. */
     var dropped: Pair<Int, List<ItemType>>? = null
         private set
@@ -329,6 +366,7 @@ class Game(private val full: Boolean = false) {
         val out = ArrayList<String>(); camp.day++; camp.hour = Hour.MORNING; camp.cooked = false
         if (late) out.add("It was a short night. Nobody is properly rested.")
         neighborhood.dawn(camp.day); neighborhood.bands.dusk(rnd)
+        for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
         val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0
         for (p in party) p.health += heal
@@ -444,16 +482,16 @@ class Game(private val full: Boolean = false) {
     fun breach() { if (camp.level(Upgrade.BARRICADES) > 0) camp.breached = true }
     /** Sees to everybody's wounds with one healing thing from the stash; the infirmary makes more of it. A section. */
     fun treat(): Boolean {
-        if (!canAct || party.all { it.health >= it.maxHealth }) return false
+        if (!canAct || party.all { it.health >= it.maxHealth && it.wounds.isEmpty() }) return false
         val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.maxByOrNull { stash[it].heal } ?: return false
         val heal = stash.removeAt(i).heal / 2 + TREAT + 10 * camp.level(Upgrade.INFIRMARY)
-        for (p in party) p.health += heal
+        for (p in party) { p.mend(TREAT_DAYS); p.health += heal }
         return spend()
     }
     /** An hour lying down: a little health back for everybody, and a section gone. */
     fun nap(): Boolean { if (!canAct) return false; for (p in party) p.health += NAP; return spend() }
 
-    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15 }
+    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15; const val TREAT_DAYS = 3; const val SCAR = 0.35f; const val ESCAPE = 0.6f }
 
     /** Uses the item in [slot] on the player. Returns the line to show. */
     fun use(slot: Int): String {

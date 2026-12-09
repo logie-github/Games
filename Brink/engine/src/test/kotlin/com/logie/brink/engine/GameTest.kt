@@ -84,4 +84,24 @@ class ItemCatalogTest {
         g.camp.day = 20
         org.junit.jupiter.api.Assertions.assertNull(g.recruit(Where.DOOR, always))
     }
+
+    @Test fun gettingOutIsNeverSafeAndWoundsLast() {
+        val g = Game()
+        val never = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = -1 ushr (32 - bitCount) }
+        val always = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
+        org.junit.jupiter.api.Assertions.assertEquals(0, g.escape(0, never))
+        org.junit.jupiter.api.Assertions.assertEquals(0, g.escape(2, always))
+        val agility = g.player.stat(Stat.AGILITY)
+        org.junit.jupiter.api.Assertions.assertEquals(20, g.escape(2, never))
+        org.junit.jupiter.api.Assertions.assertEquals(g.player.maxHealth - 20, g.player.health)
+        // a bad fight leaves something that sleep does not mend
+        g.player.health = 10
+        val w = g.scarred(always)!!
+        org.junit.jupiter.api.Assertions.assertTrue(g.player.stat(w.stat) < Growth.of("leon").base[w.stat.ordinal])
+        repeat(Wound.DAYS - 1) { g.player.mend() }
+        org.junit.jupiter.api.Assertions.assertTrue(w in g.player.wounds)
+        g.player.mend()
+        org.junit.jupiter.api.Assertions.assertTrue(g.player.wounds.isEmpty())
+        org.junit.jupiter.api.Assertions.assertEquals(agility, g.player.stat(Stat.AGILITY))
+    }
 }

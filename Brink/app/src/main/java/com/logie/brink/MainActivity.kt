@@ -119,7 +119,12 @@ class MainActivity : Activity() {
                 bar = TimingView(this, "Pick the lock: ${f.name}", zone.coerceIn(Nerve.MIN, Nerve.MAX), Nerve.gold(p), Nerve.SWEEP * Nerve.poise(p)) { hit, perfect -> layer.removeView(bar); busy = layer; done(hit, perfect) }
                 layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
             }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setBodies(visit.bodies); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
-            walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
+            walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) {
+                // nothing is safe to turn your back on: leaving with something still up in the room may cost
+                val hit = game.escape(visit.zombies.size, kotlin.random.Random.Default)
+                val out = { houseRooms.onBump = null; houseRooms.onMeet = null; if (game.player.health <= 0) { fallen(); busy = null; show(baseLayer) } else home() }
+                if (hit > 0) tell(layer, "Getting out", if (game.player.health <= 0) "It gets hold of you in the doorway, and does not let go." else "It gets a hand on you in the doorway before you are through. You tear loose, hurt.") { out() } else out()
+            }
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
         val back = game.reclaim(house)
         // one of the five may be on the way here or inside
@@ -136,6 +141,7 @@ class MainActivity : Activity() {
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                 else {
                     if (result == BattleState.WON) {
+                        game.scarred(kotlin.random.Random.Default)
                         // they stay where they fell
                         for (z in pack) { houseRooms.zombieSpot(z)?.let { p -> visit.fell(z, false, 0, p.x, p.y, game.camp.day) }; visit.killed(z); houseRooms.removeZombie(z) }
                         houseRooms.setBodies(visit.bodies)
