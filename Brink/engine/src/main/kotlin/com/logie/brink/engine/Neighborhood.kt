@@ -223,6 +223,8 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     val unlocked = HashSet<String>()
     /** The dead still in the rooms of [house] that have been looked into. */
     fun zombiesLeft(house: MapHouse) = lurkers.filterKeys { it.startsWith("${house.id}/") }.values.sumOf { it.size }
+    /** Whether any room of [house] has been looked into yet. */
+    fun looked(house: MapHouse) = lurkers.keys.any { it.startsWith("${house.id}/") }
 
     fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bodies.clear(); rerolls.clear(); bands.clear(); waves.clear(); cleared.clear(); quests.clear(); finished.clear(); opened.clear(); unlocked.clear() }
 

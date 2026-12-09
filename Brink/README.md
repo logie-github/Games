@@ -762,6 +762,78 @@ with `Game.extremes` on. `MainActivity.syncCams` hands the state to `FeedView` e
   monitors (`Cameras.post`). While they are at the base, alive and not going along, `Game.watched` is true just as it
   is with a resident on `Job.WATCH`: scouts and tails are reported when they come, and the morning log misses nothing.
 
+## Talk, trade, requests and betrayal
+
+Engine: `Talk.kt`, `Trade.kt`, `Requests.kt`, `Reactions.kt`, `Betrayal.kt`; what a household remembers is in
+`Band.ties` (`Ties`) and what is remembered across households in `Bands.dealings` (`Dealings`). None of it is a roll
+except the scrape on an escort: who lies, who turns and what a household does on a given day follow from its intent,
+what it thinks of the player and how things stand.
+
+- **The list when meeting people** is now Talk, Trade, Share, Recruit, Threaten, Attack, Leave. **Talk** opens the
+  topics: ask about the area, ask about them, ask for help, offer help, pass the time (the old Talk: disposition +25).
+  Threaten has a plain **Warn them** before Exploit, Degrade and Enslave. Each of the five can be asked who they are
+  and about the streets before they are answered.
+- **The area** (`Talk.facts`, `Talk.area`): what a household can say about the six houses nearest it, all of it real:
+  that the base has been looked over (`Bands.cased`), who is on the road with a grudge, who lives near and how they
+  are armed, the nearest bloodstained house (the most dead, and the best of what is left), the nearest untouched
+  house nobody has searched, the nearest turned-over one. Asked again, they tell the next thing.
+- **Lying by motive** (`Motive`, `Talk.motive`): people who mean harm (a grudge, or a predator's intent, however
+  well disposed) call the most dangerous house they know of quiet and full, and say they are fewer and unarmed;
+  frightened people who think under 25 of the player (street alarm 50 or more, reputation 30 or under, or their nerve
+  broken) say there is nothing anywhere and that armed friends are due back; people with children who think under 50
+  leave the children out; opportunists with two things or more who think under 50 have nothing and call the untouched
+  house stripped. With the reason gone they tell it straight. A leader whose intellect and spirit come to 11, or with
+  Keen Eye, is shown a line under a lie (`Talk.reads`, `Motive.tell`).
+- **Ask for help** (`Talk.help`): from 50, or when a favour is owed, one thing a day is handed over (not by the
+  desperate); from 25 they tell what they know; under that, nothing. A predator is always glad to give directions.
+- **Warn them** (`Talk.threaten`, `Deed.THREATEN`): disposition -15, reputation -1, alarm +2. The player counts a
+  blade as 1 and a gun as 2, one more with somebody along and for Intimidate; they count a knife or pistol as 1 and a
+  shotgun as 2, one more for a second adult and for a predator, one less with children. Outmatched they are cowed and
+  answer straight for the day; even, they stand firm; a predator or a household with a grudge that outmatches the
+  player fights.
+- **Trade** (`TradeView`, `Trade`): what they carry on the left, the bag on the right (no keys, not what is in the
+  hand), each with a value: healing 4 plus a tenth of what it heals, ammunition 5 plus half its shots, a weapon 10
+  plus its power, tools 6, parts 5, the rest 3. To them food is worth half as much again when they are desperate or
+  have none, and a weapon three tenths more when they have none. The meter shows whose way the offer leans. They take
+  it when what they get over what they give reaches what they ask (`Trade.needed`): 0.9 friendly, 1.05 unsure, 1.4
+  with a grudge, less a quarter at full disposition, 0.15 more for an opportunist and a tenth more for every insult.
+  Under half of that is an insult (disposition -10, remembered in `Ties.slights`); one and a half times it is
+  generous (disposition +15, a favour owed). An ordinary deal is disposition +5 and reputation +1.
+- **Requests** (`Requests.of`, Talk > Offer help): no food or desperate, food; somebody broken, or children and no
+  medicine, medicine; on the road, or children in a house that is not untouched, an escort to the nearest untouched
+  empty house; otherwise, with a bloodstained house among the six nearest, that house cleared. Predators and people
+  with a grudge ask nothing. Giving is `Deed.GIVE` (disposition +40, friendly, two favours owed); an escort is done
+  at once (`Deed.HELP`, +50, three owed, the household lives at the named house from then on, and a 30% chance by the
+  day's luck of 10 off health); a threat is promised and settled once the house has been gone into and nothing stands
+  in the rooms seen. Refusing is `Deed.ABANDON` and disposition -20; a promise older than three days is -30.
+- **Reactions** (`Reactions`, from `Game.deed`): whoever saw it (the one along on a trip; everybody when it happens at
+  the base) says a line for or against by which way their approval moved; the rest only approve or disapprove, as
+  before. On the way to leaving there are three warnings: keeping apart at 25, the bag packed at 18, said to the
+  leader's face at 13; at 10 they go, as before. The People screen shows the step.
+- **Betrayal** (`Betrayal`): the six under their own names never betray. Somebody who took a fallen one's place does
+  when approval is 20 or under and alignment -15 or under; a household living at the base does when it has a
+  predator's intent and there are 8 things in the stash (or wealth 20, or its disposition under 40), or an
+  opportunist's and the base went hungry. Each gives a sign on two nights first, shown on the People screen and in
+  what the others say they worry about; on the third night they go with four (three, one) things from the stash, and
+  the first two leave the house marked for a raid. People > TALK > Warn them stops a self-serving one for four nights
+  and sends a ruthless one off at once; a household can be turned out (no deed when signs showed, `Deed.ABANDON` when
+  not).
+- **Households by day** (`Households.day`, from `Game.newDay`; only those met, each on its own days): anybody
+  friendly who owes two favours and knows the way calls off whoever looked the base over; the honest and friendly
+  send word of something true; the desperate come to the door in the morning asking (`Dealings.caller`, answered from
+  the stash), and turned away twice take one thing to eat in the night; opportunists who think under 40 of the player
+  sell what they know once the base looks worth it; predators who know the way, with 8 things in the stash, walk the
+  fence one night (the watch sees it) and have the base marked the next; opportunists and predators who were refused
+  turn on the player; anybody not friendly who thinks under 25 shuts the door for two days while the street is
+  alarmed or after two insults.
+- **Talk at the base** (Camp > People > TALK, `Company`): how they are (health, wounds, a bite, hunger), what they
+  make of the leader (approval, and the last deed they had a view on), what worries them (food for the night, the
+  barricades, the fence, a scout seen by the watch, how well known the door is, the street's alarm, anybody showing
+  signs), what they know of the streets, their hurts seen to with the best healing thing in the stash (approval +4),
+  and a warning (approval -5). The households living at the base are along the bottom of the People screen.
+- **The camp sheet** (`PromptView`): a sheet too tall for the screen puts four or more choices in two columns, and
+  squeezes rows and lines if that is still not enough.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

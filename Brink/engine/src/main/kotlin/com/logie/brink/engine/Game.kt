@@ -341,15 +341,18 @@ class Game(private val full: Boolean = false) {
      *  hungry pleases nobody. */
     fun deed(d: Deed) {
         morality = (morality + d.weight).coerceIn(-100, 100)
+        val said = neighborhood.bands.dealings
         for (p in party) {
             if (p === player) continue
             var by = Math.round(d.weight * p.align / 100f * Morals.FELT)
             if (d.weight > 0 && camp.hungry) by -= 2
             val was = p.approval; p.approval = (p.approval + by).coerceIn(0, 100)
             if (p.growth.id !in Morals.fixed) p.align = (p.align + Math.round(d.weight * Morals.DRIFT)).coerceIn(-100, 100)
-            if (by >= 2) notices.add("${p.growth.name} approves.") else if (by <= -2) notices.add("${p.growth.name} disapproves.")
-            if (was > Morals.SOUR && p.approval <= Morals.SOUR) notices.add("${p.growth.name} has started keeping to the other side of the room. Much more of this and they will go.")
+            // those who saw it say what they think; the rest only hear of it. Somebody on the way out says so by steps
+            Reactions.said(p, d, by, left == null || p === companion, said.deeds.size)?.let { notices.add(it) }
+            notices.addAll(Reactions.crossed(p, was, p.approval))
         }
+        said.note(d, camp.day)
     }
     init { neighborhood.bands.onDeed = { deed(it) } }
     /** After a fight with the dead that drew blood: seldom, and far more seldom with a weapon in the hand, teeth got through. */
@@ -485,6 +488,8 @@ class Game(private val full: Boolean = false) {
             4 -> { val item = ItemCatalog.get("hand_gun_bullets")!!; stash.add(item); "A box of handgun bullets turned up behind a loose board." }
             else -> { for (p in party) p.health += 10; "A quiet day. Everybody is the better for it." }
         })
+        // those with a reason to turn give a sign or act on it, and the households out there go about their business
+        out.addAll(Betrayal.night(this)); out.addAll(Households.day(this, rnd))
         return out
     }
 

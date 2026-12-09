@@ -7,7 +7,10 @@ import android.graphics.RectF
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import com.logie.brink.engine.Band
+import com.logie.brink.engine.Betrayal
 import com.logie.brink.engine.Game
+import com.logie.brink.engine.Reactions
 import com.logie.brink.engine.Morals
 import com.logie.brink.engine.Player
 import com.logie.brink.engine.Standing
@@ -18,8 +21,15 @@ import kotlin.math.min
  * wrong as a word, their approval of how things are run as a bar with the marks at which they say so
  * ([Morals.SOUR]) and leave ([Morals.LEAVES]), wounds and a bite with the days left, and limbs lost. Whoever leads
  * is not judged, so their card says that instead of a bar. How the leader has behaved is written under the title.
+ * Everybody but the leader has a TALK button ([onTalk]), and what has been noticed about them (on the way to leaving,
+ * [Reactions.note]; looking for a way to turn, [Betrayal.note]) is written on the card's last line. The households
+ * living at the base by choice stand in a row along the bottom, each with anything noticed about it; a tap is [onHouse].
  */
-class PeopleView(context: Context, private val game: Game, private val onBack: () -> Unit) : View(context) {
+class PeopleView(context: Context, private val game: Game, private val onTalk: (Player) -> Unit = {}, private val onHouse: (Band) -> Unit = {},
+                 private val onBack: () -> Unit) : View(context) {
+    /** The buttons drawn last time, each with the person or household it is for. */
+    private val talkRects = ArrayList<Pair<Any, RectF>>()
+    private var pressedTalk: RectF? = null
     private val backRect = RectF()
     private val card = RectF()
     private val bar = RectF()
@@ -41,9 +51,11 @@ class PeopleView(context: Context, private val game: Game, private val onBack: (
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { pressed = backRect.contains(e.x, e.y); invalidate() }
-            MotionEvent.ACTION_CANCEL -> { pressed = false; invalidate() }
-            MotionEvent.ACTION_UP -> { val p = pressed; pressed = false; invalidate(); if (p && backRect.contains(e.x, e.y)) onBack() }
+            MotionEvent.ACTION_DOWN -> { pressed = backRect.contains(e.x, e.y); pressedTalk = talkRects.firstOrNull { it.second.contains(e.x, e.y) }?.second; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { pressed = false; pressedTalk = null; invalidate() }
+            MotionEvent.ACTION_UP -> { val p = pressed; pressed = false; val t = pressedTalk; pressedTalk = null; invalidate()
+                if (p && backRect.contains(e.x, e.y)) onBack()
+                else if (t != null && t.contains(e.x, e.y)) talkRects.firstOrNull { it.second == t }?.first?.let { who -> if (who is Player) onTalk(who) else if (who is Band) onHouse(who) } }
         }
         return true
     }
@@ -66,21 +78,34 @@ class PeopleView(context: Context, private val game: Game, private val onBack: (
         c.drawText("< Back", backRect.left, backRect.centerY() + u * 0.38f, text)
 
         // the cards: one column upright, two on its side when there are more than three, shrunk to fit the screen
+        val held = pressedTalk; talkRects.clear()
         val party = game.party.toList(); if (party.isEmpty()) return
         val cols = if (width > height && party.size > 3) 2 else 1; val rows = (party.size + cols - 1) / cols
-        val top = u * 5.2f; val room = height - top - u * 0.6f
+        // the households living here have a row of their own along the bottom
+        val homes = game.neighborhood.bands.residents.take(4); val strip = if (homes.isEmpty()) 0f else u * 2.6f
+        if (homes.isNotEmpty()) {
+            val gap = u * 0.4f; val hw = (right - left - gap * (homes.size - 1)) / homes.size; val y = height - u * 2.6f
+            homes.forEachIndexed { i, b ->
+                val r = RectF(left + i * (hw + gap), y, left + i * (hw + gap) + hw, y + u * 1.9f); talkRects.add(b to r)
+                Ui.panel(c, r, u, held != null && held == r)
+                val note = Betrayal.note(game, b)
+                text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = if (note != null) Ui.GOLD else Ui.FG
+                fit(c, b.title.uppercase() + ": " + (note ?: "${b.summary}. Nothing noticed."), r.left + u * 0.5f, r.centerY() + u * 0.25f, r.width() - u * 1.0f)
+            }
+        }
+        val top = u * 5.2f; val room = height - top - u * 0.6f - strip
         val k = min(1f, room / (rows * u * (CARD + GAP)))
         val v = u * k; val ch = v * CARD; val gap = v * GAP; val colGap = u * 0.6f
         val colW = (right - left - colGap * (cols - 1)) / cols
         party.forEachIndexed { i, p ->
             val x = left + (i % cols) * (colW + colGap); val y = top + (i / cols) * (ch + gap)
             card.set(x, y, x + colW, y + ch)
-            person(c, p, v)
+            person(c, p, v, held)
         }
     }
 
     /** One person's card in [card]; [v] is the unit the inside of it is laid out in. */
-    private fun person(c: Canvas, p: Player, v: Float) {
+    private fun person(c: Canvas, p: Player, v: Float, held: RectF? = null) {
         Ui.panel(c, card, u)
         val l = card.left + v * 0.9f; val r = card.right - v * 0.9f; val t = card.top
         // the name, what they are doing, and their health
@@ -123,8 +148,16 @@ class PeopleView(context: Context, private val game: Game, private val onBack: (
         val bite = p.bitten; val lost = p.lost.sortedBy { it.ordinal }
         val grave = listOfNotNull(bite?.let { "BITTEN on the ${it.first.label}: ${days(it.second)} left." },
             if (lost.isEmpty()) null else "Lost for good: " + lost.joinToString(", ") { it.label } + ".")
-        text.color = if (bite != null) Ui.DANGER else Ui.DIM
-        if (grave.isNotEmpty()) fit(c, grave.joinToString("  "), l, t + v * 6.35f, r - l)
+        // what has been noticed about them: getting ready to go, or looking for a way to turn
+        val seen = if (p === game.player) emptyList() else listOfNotNull(Reactions.note(p), Betrayal.note(game, p))
+        text.color = if (bite != null) Ui.DANGER else if (seen.isNotEmpty()) Ui.GOLD else Ui.DIM
+        if (grave.isNotEmpty() || seen.isNotEmpty()) fit(c, (grave + seen).joinToString("  "), l, t + v * 6.35f, r - l)
+        if (p !== game.player) {
+            val b = RectF(r - v * 4.4f, t + v * 1.85f, r, t + v * 2.95f)
+            talkRects.add(p to b); Ui.panel(c, b, v, held != null && held == b)
+            text.textAlign = Paint.Align.CENTER; text.textSize = v * 0.7f; text.color = Ui.FG
+            c.drawText("TALK", b.centerX(), b.centerY() + v * 0.25f, text); text.textAlign = Paint.Align.LEFT
+        }
     }
 
     /** A tick through the approval bar at [at], with the number under it. */

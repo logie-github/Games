@@ -44,6 +44,8 @@ class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>
     val intent: Intent get() = Intent.values()[Math.floorMod((members.firstOrNull()?.lookSeed ?: id) * 13 + 5, Intent.values().size)]
     /** How many times the player has stood in front of them before. */
     var met = 0
+    /** What has passed between them and the player beyond the meetings themselves: favours, slights, what was asked. */
+    val ties = Ties()
     /** How many times they have come back better prepared. */
     var returns = 0
     /** The house and room they are at home in; null once they have left it. */
@@ -190,7 +192,15 @@ class Bands {
     internal val home = HashMap<Int, Band?>()
     val roaming = ArrayList<Band>()
     private var nextId = 1
-    fun clear() { home.clear(); roaming.clear(); captives.clear(); residents.clear(); reputation = 50; leak = 0f; wealth = 0; alarm = 0; scenes.clear() }
+    fun clear() { home.clear(); roaming.clear(); captives.clear(); residents.clear(); reputation = 50; leak = 0f; wealth = 0; alarm = 0; scenes.clear(); dealings.clear() }
+    /** What is remembered across households: recent deeds, warning signs, and whoever is at the door asking. */
+    val dealings = Dealings()
+    /** Every household alive and not living at the base, at home or on the road. */
+    val abroad: List<Band> get() = free
+    /** [b] moves into [houseId] (its [roomId] when known) and is at home there from now on. */
+    internal fun rehome(b: Band, houseId: Int, roomId: Int?) { leave(b); roaming.remove(b); home[houseId] = b; b.houseId = houseId; b.roomId = roomId }
+    /** [b] leaves the base, by its own choice or not, and is on the road. */
+    internal fun evict(b: Band) { residents.remove(b); captives.remove(b); toRoad(b) }
     /** How the neighbourhood speaks of the player, 0 to 100, from how its people have been treated. Well spoken of,
      *  gifts come more often, raids less, and strangers start out friendlier; feared, the other way about, though
      *  frightened people give way more easily. */

@@ -250,9 +250,15 @@ class MainActivity : Activity() {
                 }
                 lateinit var converse: (List<String>, Float?) -> Unit
                 fun settle(act: Nerve.Act, label: String, t: List<com.logie.brink.engine.Survivor>, then: (Boolean, Boolean) -> Unit) = nerve(act, label, t, then)
-                fun threaten() = ask(layer, who, listOf("They watch your hands."), listOf("Exploit", "Degrade", "Enslave", "Back"), face, sub, gauge) { pick ->
+                fun threaten() = ask(layer, who, listOf("They watch your hands."), listOf("Warn them", "Exploit", "Degrade", "Enslave", "Back"), face, sub, gauge) { pick ->
                     when (pick) {
-                        0 -> aim("Exploit", kids = true) { t -> settle(Nerve.Act.EXPLOIT, "Exploit", t) { hit, perfect -> val p = bands.exploit(band, rnd, game.inventory, game.player, t, resist = !hit, bonus = perfect)
+                        // a warning, with whatever is in the hand in plain sight: the outmatched give straight answers, the stronger may take it up
+                        0 -> when (com.logie.brink.engine.Talk.threaten(band, bands, game.player, game.inventory.equipped, game.companion?.let { it.health > 0 } == true, game.camp.day)) {
+                            com.logie.brink.engine.Stand.COWED -> converse(listOf("They back up until the wall stops them.", "\u201CAll right. All right. Ask what you want.\u201D"), null)
+                            com.logie.brink.engine.Stand.FIRM -> converse(listOf("\u201CWe heard you.\u201D", "They do not move."), null)
+                            com.logie.brink.engine.Stand.PROVOKED -> note(say(Dialogue.hostile), "They were waiting for a reason.") { fight() }
+                        }
+                        1 -> aim("Exploit", kids = true) { t -> settle(Nerve.Act.EXPLOIT, "Exploit", t) { hit, perfect -> val p = bands.exploit(band, rnd, game.inventory, game.player, t, resist = !hit, bonus = perfect)
                             if (p == null) note(say(Dialogue.hostile), "They will not stand for it.") { fight() }
                             else {
                                 // What happens is not shown: the screen goes to black, and comes back on what it left behind.
@@ -265,11 +271,11 @@ class MainActivity : Activity() {
                                 }
                                 layer.addView(fade, FrameLayout.LayoutParams(MATCH, MATCH)); busy = fade
                             } } }
-                        1 -> aim("Degrade", kids = true) { t -> settle(Nerve.Act.DEGRADE, "Degrade", t) { hit, perfect -> val p = bands.degrade(band, rnd, game.inventory, t, resist = !hit, bonus = perfect)
+                        2 -> aim("Degrade", kids = true) { t -> settle(Nerve.Act.DEGRADE, "Degrade", t) { hit, perfect -> val p = bands.degrade(band, rnd, game.inventory, t, resist = !hit, bonus = perfect)
                             if (p == null) note(say(Dialogue.hostile), "They snap.") { fight() }
                             else { away(band); note(say(Dialogue.broken), handed(p.given, p.left, "They run, dropping: ", "They run with what they have.")) { back(0.5f) } } } }
                         // cowed, they come without a fight; otherwise it is a fight, and the ones beaten are taken
-                        2 -> aim("Enslave") { t -> settle(Nerve.Act.ENSLAVE, "Enslave", t) { hit, perfect ->
+                        3 -> aim("Enslave") { t -> settle(Nerve.Act.ENSLAVE, "Enslave", t) { hit, perfect ->
                             if (!hit) note(say(Dialogue.hostile), "They will not go quietly.") { fight(t, captured = true) }
                             else { val all = bands.capture(band, t, cowed = perfect)
                                 if (all) away(band) else houseRooms.setPeople(band.members, false)
@@ -278,16 +284,62 @@ class MainActivity : Activity() {
                         else -> converse(listOf("They wait."), null)
                     }
                 }
+                val day = game.camp.day
+                /** What was answered, and under it what a sharp listener notices when it was not straight. */
+                fun told(t: com.logie.brink.engine.Tip): List<String> = listOfNotNull("\u201C${t.text}\u201D", t.motive?.takeIf { com.logie.brink.engine.Talk.reads(game.player) }?.tell)
+                /** The barter table; back from it, the list again. */
+                fun trade() {
+                    val table = TradeView(this, game, band, who) { busy = layer; show(layer); converse(listOf("They wait."), null) }
+                    busy = table; show(table)
+                }
+                /** Offering help: what they would ask for, and the answer to it. */
+                fun request() {
+                    val reqs = com.logie.brink.engine.Requests
+                    val r = band.ties.request ?: reqs.of(band, game.neighborhood, day)
+                    if (r == null) { converse(listOf(if (band.members.size > 1) "\u201CWe want nothing from you.\u201D" else "\u201CI want nothing from you.\u201D"), null); return }
+                    if (r.accepted) {
+                        converse(listOf(if (reqs.settle(r, game.neighborhood)) "\u201CIt is quiet over there now. We heard. Thank you.\u201D" else "\u201CYou said you would see to number ${r.house?.number}. We are still waiting.\u201D"), null); return }
+                    val item = r.want == com.logie.brink.engine.Want.FOOD || r.want == com.logie.brink.engine.Want.MEDICINE
+                    val can = reqs.affords(r, game.inventory)
+                    val yes = if (item) (if (can) "Give it" else "Give it (nothing of the kind in the bag)") else if (r.want == com.logie.brink.engine.Want.ESCORT) "Walk them there now" else "Say you will see to it"
+                    ask(layer, who, listOf("\u201C${r.line}\u201D"), listOf(yes, "Refuse", "Not now"), face, sub, gauge) { pick ->
+                        when (pick) {
+                            0 -> if (item) { val gave = reqs.give(r, bands, game.inventory)
+                                    converse(if (gave != null) listOf(say(Dialogue.thanks), "You give them the ${gave.name}.") else listOf("You have nothing of the kind to give."), null) }
+                                else if (r.want == com.logie.brink.engine.Want.ESCORT) { val hurt = reqs.escort(r, game, rnd); away(band)
+                                    note(say(Dialogue.thanks), "You walk them to number ${r.house?.number} and see them in." + if (hurt > 0) " Something came out of a side gate on the way. You are hurt." else "") { back(0.5f) } }
+                                else { reqs.accept(r); converse(listOf("\u201CNumber ${r.house?.number}. Within three days, if you can.\u201D", "They will hold you to it."), null) }
+                            1 -> { reqs.refuse(r, bands); converse(listOf("\u201CThen we know where we stand.\u201D", "They will remember being turned away."), null) }
+                            else -> converse(listOf("They wait."), null)
+                        }
+                    }
+                }
+                /** What can be raised with them. The answers come from how things really are, unless they have a reason to say otherwise. */
+                fun topics() {
+                    val talk = com.logie.brink.engine.Talk
+                    if (!talk.open(band, day)) { converse(listOf("They have nothing to say to you. Not today."), null); return }
+                    ask(layer, who, listOf("They wait."), listOf("Ask about the area", "Ask about them", "Ask for help", "Offer help", "Pass the time", "Back"), face, sub, gauge) { pick ->
+                        when (pick) {
+                            0 -> converse(told(talk.area(band, game.neighborhood, day)), null)
+                            1 -> converse(told(talk.self(band, bands, day)), null)
+                            2 -> { val h = talk.help(band, game.neighborhood, game.inventory, day)
+                                converse(listOf("\u201C${h.text}\u201D") + listOfNotNull(h.given?.let { "They give you the ${it.name}." }) + (h.tip?.let { told(it) } ?: emptyList()), null) }
+                            3 -> request()
+                            4 -> { bands.talk(band, rnd); if (game.player.has(com.logie.brink.engine.Perk.SILVER_TONGUE)) band.sour(10); converse(listOf(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary)), null) }
+                            else -> converse(listOf("They wait."), null)
+                        }
+                    }
+                }
                 // One list for everything that can be done with them. When they came to the player it is on a clock, and theirs to settle when it runs out.
                 converse = { lines, wait ->
                     val can = bands.recruitable(band)
-                    ask(layer, who, lines, listOf("Talk", "Share", if (can) "Recruit" else "Recruit (needs 76+)", "Threaten", "Attack", "Leave"), face, sub, gauge, wait) { pick ->
+                    ask(layer, who, lines, listOf("Talk", "Trade", "Share", if (can) "Recruit" else "Recruit (needs 76+)", "Threaten", "Attack", "Leave"), face, sub, gauge, wait) { pick ->
                         when (pick) {
                             -1 -> if (band.mood == Mood.HOSTILE) fight() else { val p = bands.release(band, rnd, game.inventory); away(band)
                                 note(say(if (p.given.isNotEmpty()) Dialogue.thanks else Dialogue.parting), handed(p.given, p.left, "They hand you: ", "They take their chance and slip out.")) { back(0.5f) } }
-                            3 -> threaten()
-                            4 -> aim("Attack", kids = true) { fight(it) }
-                            5 -> {
+                            4 -> threaten()
+                            5 -> aim("Attack", kids = true) { fight(it) }
+                            6 -> {
                                 // people with a grudge do not always let the player walk; otherwise it is even odds who goes
                                 if (band.mood == Mood.HOSTILE && rnd.nextFloat() < 0.5f) note(say(Dialogue.hostile), "They cut you off.") { fight() }
                                 else if (bands.flee(band, rnd)) { away(band); note(say(Dialogue.parting), "They take their chance and slip out.") { back(0.5f) } }
@@ -295,8 +347,9 @@ class MainActivity : Activity() {
                             }
                             else -> if (!bands.calm(band, rnd)) note(say(Dialogue.hostile), "They are past talking.") { fight() }
                             else when (pick) {
-                                0 -> { bands.talk(band, rnd); if (game.player.has(com.logie.brink.engine.Perk.SILVER_TONGUE)) band.sour(10); converse(listOf(say(if (band.mood == Mood.FRIENDLY) Dialogue.friendly else Dialogue.wary)), null) }
-                                1 -> { val r = bands.share(band, rnd, game.inventory, haggle = game.player.has(com.logie.brink.engine.Perk.HAGGLER) || bands.reputation >= 75)
+                                0 -> topics()
+                                1 -> trade()
+                                2 -> { val r = bands.share(band, rnd, game.inventory, haggle = game.player.has(com.logie.brink.engine.Perk.HAGGLER) || bands.reputation >= 75)
                                     converse(listOf(say(Dialogue.thanks), when {
                                         r.gave != null -> "You give them the ${r.gave!!.name}."
                                         r.got != null -> "They give you the ${r.got!!.name}."
@@ -310,7 +363,9 @@ class MainActivity : Activity() {
                     }
                 }
                 val hello = "\u201C" + Dialogue.greeting(band, knife, reputation = bands.reputation) + "\u201D"; band.met++
-                converse(listOf(hello), if (approached) 8f else null)
+                // something promised them may have been done since
+                val kept = band.ties.request?.takeIf { com.logie.brink.engine.Requests.settle(it, game.neighborhood) }?.let { "They have heard that number ${it.house?.number} is quiet, and who saw to it." }
+                converse(listOfNotNull(hello, kept), if (approached) 8f else null)
             }
         }
         busy = layer; show(layer)
@@ -342,7 +397,11 @@ class MainActivity : Activity() {
     /** One of the five, met: what they say, what can be answered (what cannot be paid for is marked), and what came of it. */
     private fun stranger(over: FrameLayout, r: com.logie.brink.engine.Recruit, then: () -> Unit) {
         val can = r.offers.map { game.affords(r, it) }
-        ask(over, r.title, r.lines, r.offers.mapIndexed { i, o -> if (can[i]) o.label else o.label + " (nothing to give)" }) { i ->
+        ask(over, r.title, r.lines, r.offers.mapIndexed { i, o -> if (can[i]) o.label else o.label + " (nothing to give)" } + listOf("Ask who they are", "Ask about the streets")) { i ->
+            // asking costs nothing and settles nothing; what they say of the streets is true
+            if (i == r.offers.size) { tell(over, r.title, com.logie.brink.engine.Talk.stranger(r.who)) { stranger(over, r, then) }; return@ask }
+            if (i == r.offers.size + 1) { val all = com.logie.brink.engine.Talk.facts(game.neighborhood, null)
+                tell(over, r.title, "\u201C" + all[game.camp.day % all.size].text + "\u201D") { stranger(over, r, then) }; return@ask }
             val o = r.offers.getOrNull(i)
             if (o == null || !can[i]) { stranger(over, r, then); return@ask }
             val joined = game.answer(r, o)
@@ -535,7 +594,70 @@ class MainActivity : Activity() {
         val made = if (rnd.nextFloat() < game.supplies.output) bands.produce(rnd, game.inventory) else null
         val gift = bands.visit(rnd, game.inventory)
         val lines = game.notices.toList().also { game.notices.clear() } + listOfNotNull(made?.let { handed(it.given, it.left, "The people at the base have for you: ", "") }, gift?.let { handed(it.given, it.left, "People you were kind to came by and left: ", "") })
-        if (lines.isNotEmpty()) ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null }
+        if (lines.isNotEmpty()) ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null; caller() } else caller()
+    }
+
+    /** Somebody who knows the way has come to the door asking for something: it is given from the stash, or they are turned away. */
+    private fun caller() {
+        val bands = game.neighborhood.bands; val r = bands.dealings.caller ?: return
+        val reqs = com.logie.brink.engine.Requests; val can = reqs.affords(r, null, game.stash)
+        val name = com.logie.brink.engine.Talk.name(r.band).replaceFirstChar { it.uppercase() }
+        ask(baseLayer, "At the door", listOf("$name ${if (r.band.members.size > 1) "are" else "is"} on the step, asking for ${r.ask}.", "\u201C${r.line}\u201D"),
+            listOf(if (can) "Give it from the stash" else "Give it (nothing of the kind in the stash)", "Turn them away")) { i ->
+            if (i == 0 && !can) { caller(); return@ask }
+            val line = if (i == 0) "You hand out the ${reqs.give(r, bands, null, game.stash)?.name}. They take it without counting it, and go."
+                else { reqs.refuse(r, bands); "The door is shut on them. They stand on the step a while, and go." }
+            val said = (listOf(line) + game.notices).joinToString(" "); game.notices.clear()
+            tell(baseLayer, "At the door", said) { busy = null }
+        }
+    }
+
+    private val humanSprites by lazy { ZombieSprites(assets, "humans", "humans.json") }
+    /** Camp > People, with a talk for everybody in the party and for each household living here. */
+    private fun people() { PeopleView(this, game, onTalk = { talkAtBase(it) }, onHouse = { household(it) }) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) } }
+
+    /** A talk with [p] at the base: how they are, what they make of how they are led, what worries them, what they know of the streets, their hurts seen to, or a warning. */
+    private fun talkAtBase(p: com.logie.brink.engine.Player) {
+        busy = null; show(baseLayer)
+        val company = com.logie.brink.engine.Company
+        val who = if (company.named(p)) p.growth.name else p.name
+        val face = PromptView.Face(humanSprites, p.growth.id, com.logie.brink.engine.Look())
+        val gauge = { p.approval to com.logie.brink.engine.Standing.mood(p.approval).uppercase() }
+        val sub = com.logie.brink.engine.Standing.word(p.align).lowercase()
+        fun menu(lines: List<String>) {
+            ask(baseLayer, who, lines, listOf("How are you?", "How am I leading?", "What worries you?", "The streets", "Tend their hurts", "Warn them", "Back"), face, sub, gauge) { pick ->
+                when (pick) {
+                    0 -> menu(company.how(game, p))
+                    1 -> menu(company.leader(game, p))
+                    2 -> menu(company.worries(game, p))
+                    3 -> menu(listOf("\u201C" + company.area(game, p).text + "\u201D"))
+                    4 -> { val item = company.tend(game, p)
+                        menu(listOf(if (item != null) "You dress it with the ${item.name}. They let you." else if (p.health >= p.maxHealth) "There is nothing wrong with them that you can dress." else "There is nothing in the stash to do it with.")) }
+                    5 -> { val had = company.warn(game, p)
+                        menu(if (!had) listOf("\u201CWarn me of what? I have done nothing.\u201D", "They think the less of you for it.")
+                            else if (p.align > -50) listOf("A long silence.", "\u201CAll right. It was only talk. It stops.\u201D") else listOf("\u201CYou should not have said that out loud.\u201D")) }
+                    else -> people()
+                }
+            }
+        }
+        menu(listOf("They look up."))
+    }
+
+    /** A household living at the base: what they say of themselves, and the door. */
+    private fun household(b: Band, lines: List<String> = listOf("They stop what they are doing.")) {
+        busy = null; show(baseLayer)
+        val bands = game.neighborhood.bands; val speaker = b.speaker
+        val face = PromptView.Face(npcSprites, speaker.modelId, npcSprites.rollLook(speaker.modelId, kotlin.random.Random(speaker.lookSeed.toLong())))
+        ask(baseLayer, "${speaker.name} ${b.surname}", lines, listOf("Ask about them", "Turn them out", "Back"), face, speaker.trait, { b.disposition to b.mood.name }) { pick ->
+            when (pick) {
+                0 -> { val t = com.logie.brink.engine.Talk.self(b, bands, game.camp.day)
+                    household(b, listOfNotNull("\u201C${t.text}\u201D", t.motive?.takeIf { com.logie.brink.engine.Talk.reads(game.player) }?.tell)) }
+                1 -> { com.logie.brink.engine.Betrayal.expel(game, b)
+                    val said = (listOf("They are given their things and shown the street. They know the house, and they will not forget which door it was.") + game.notices).joinToString(" "); game.notices.clear()
+                    tell(baseLayer, b.title, said) { people() } }
+                else -> people()
+            }
+        }
     }
 
     /** Rounds in the bag for the gun in hand; 0 with no gun out. Fewer after a fight means shots were fired. */
@@ -591,7 +713,7 @@ class MainActivity : Activity() {
                 2 -> sleep()
                 3 -> jobsMenu()
                 4 -> journal()
-                5 -> PeopleView(this, game) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) }
+                5 -> people()
                 6 -> HelpView(this) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) }
                 7 -> camerasMenu()
                 else -> busy = null
