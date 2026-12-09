@@ -137,6 +137,11 @@ def lamp_heads(f, sky_hard):
             if not (6 if lit else 30) <= area <= 9000 or ww < (1.0 if lit else 1.3) * hh: continue
             ring = ndi.binary_dilation(blob, iterations=14) & ~ndi.binary_dilation(blob, iterations=4)
             if sky_hard[y0:y1, x0:x1][ring].mean() < (0.42 if lit else 0.55): continue
+            if lit:     # and further out a lamp has mostly sky round it; the bright corner of a sign has the sign
+                Y0, Y1, X0, X1 = max(sl[0].start - 45, 0), min(sl[0].stop + 45, h), max(sl[1].start - 45, 0), min(sl[1].stop + 45, w)
+                bl = np.zeros((Y1 - Y0, X1 - X0), bool); bl[sl[0].start - Y0:sl[0].stop - Y0, sl[1].start - X0:sl[1].stop - X0] = lab[sl] == i
+                far = ndi.binary_dilation(bl, iterations=40) & ~ndi.binary_dilation(bl, iterations=4)
+                if sky_hard[Y0:Y1, X0:X1][far].mean() < 0.7: continue
             if lit: lens = blob
             else:       # the lens is the underside of the block
                 yy = np.nonzero(blob)[0]
@@ -546,6 +551,9 @@ def surfaces(f, an):
     lights = ndi.binary_dilation(an["core"], iterations=2)
     blood = ndi.binary_dilation((r > 1.5 * g) & (r > 40) & (r - b > 20) & (b < 0.75 * r) & (ratio < 0.6), iterations=1)
     grass = (r - b > 26) & (b < 0.64 * r) & (ratio > 0.58) & (ratio < 0.95) & (l > 30) & (l < 125) & below & ~lights & ~blood
+    # siding in a lantern's light is as warm as a lawn: what is lit counts only as part of a lawn reaching
+    # out of the light
+    grass = ndi.binary_propagation(ndi.binary_opening(grass & (an["amount"] < 0.04), iterations=2), mask=grass)
     grass = ndi.binary_opening(grass, iterations=2)
     lab, n = ndi.label(grass)
     if n: grass = np.isin(lab, 1 + np.nonzero(ndi.sum(grass, lab, range(1, n + 1)) > 900)[0])
@@ -589,8 +597,11 @@ def surfaces(f, an):
     # and a small patch on its own in the near ground is a car window or a shadow, not a stretch of road
     lab, n = ndi.label(asphalt)
     if n:
-        area = ndi.sum(asphalt, lab, range(1, n + 1)); top = np.array([sl[0].start for sl in ndi.find_objects(lab)])
-        asphalt &= ~np.isin(lab, 1 + np.nonzero((area < 2500) & (top > hz + 60))[0])
+        objs = ndi.find_objects(lab)
+        area = ndi.sum(asphalt, lab, range(1, n + 1)); top = np.array([sl[0].start for sl in objs])
+        box = np.array([(sl[0].stop - sl[0].start) * (sl[1].stop - sl[1].start) for sl in objs])
+        # (or, thin and slanting across its box, the foot of a wall)
+        asphalt &= ~np.isin(lab, 1 + np.nonzero(((area < 2500) | ((area < 12000) & (area < 0.3 * box))) & (top > hz + 60))[0])
     holes = ndi.binary_fill_holes(asphalt) & ~asphalt & ~blood        # patches and drain covers; a car is bigger
     lab, n = ndi.label(holes)
     if n: asphalt |= np.isin(lab, 1 + np.nonzero(ndi.sum(holes, lab, range(1, n + 1)) < 1500)[0])
@@ -680,6 +691,21 @@ def surfaces(f, an):
         cols = m.any(0); touch = (m & on_road[sl]).any(0)
         if touch.sum() > 0.4 * cols.sum(): concrete[sl] |= m
     concrete &= ~blood
+    concrete &= ~upright(concrete, asphalt)
+    # ground seen near the horizon is far off and thin unless it runs towards the middle; a column of it
+    # that starts there, off to the side, and runs on down for 120 rows is a post, a gate or a wall
+    runs, n = ndi.label(concrete | (blood & ~asphalt), structure=[[0, 1, 0], [0, 1, 0], [0, 1, 0]])     # drips do not cut it
+    if n:
+        objs = ndi.find_objects(runs)
+        top = np.array([sl[0].start for sl in objs]); tall = np.array([sl[0].stop - sl[0].start for sl in objs])
+        col = np.array([sl[1].start for sl in objs])
+        bad = (top < hz + 40) & (tall > 120) & (np.abs(col - w / 2) > 150)
+        band = ndi.binary_opening(np.isin(runs, 1 + np.nonzero(bad)[0]), structure=np.ones((1, 15), bool))   # not the narrow tip of a path
+        lab, n = ndi.label(band)
+        for i, sl in enumerate(ndi.find_objects(lab), 1):
+            ys = np.arange(sl[0].start, sl[0].stop)
+            left = concrete[ys, max(sl[1].start - 4, 0)]; right = concrete[ys, min(sl[1].stop + 3, w - 1)]
+            if (left & right).mean() < 0.5: concrete[sl] &= lab[sl] != i          # paving on both sides: a slab of a path
     ground = concrete | asphalt
     dark = (b - g > 6) & (l > 28) & (l < 74) & ~hard & ~ground
     dark[hz:] = False
@@ -692,7 +718,10 @@ def surfaces(f, an):
     for i, sl in enumerate(ndi.find_objects(lab), 1):
         m = lab[sl] == i
         ww, hh = sl[1].stop - sl[1].start, sl[0].stop - sl[0].start
-        if m.sum() > 500 and (near[sl] & m).sum() > 1.0 * ww and near[sl][m].mean() > 0.03 and ww > (1.2 if m.sum() < 4000 else 0.6) * hh:
+        cols = m.any(0); topy = m.argmax(0)[cols]; xs = np.nonzero(cols)[0]
+        open_top = near[sl][topy, xs].mean() if xs.size else 0     # sky or trees along its upper edge, not an eave
+        if m.sum() > 500 and (near[sl] & m).sum() > 1.0 * ww and near[sl][m].mean() > 0.03 and ww > (1.2 if m.sum() < 4000 else 0.6) * hh \
+                and open_top > 0.25:
             # shingles are an even dark tone; the siding of a gable joined to them is lighter and ruled
             roof[sl] |= m & (lsoft[sl] < np.median(l[sl][m]) + 10)
     roof = ndi.binary_dilation(roof, iterations=2) & ~hard & ~ground
@@ -706,6 +735,42 @@ def surfaces(f, an):
         cap |= solid & up & ((2 + 12 * depth) >= k)[:, None]
     cap = ndi.binary_opening(cap, structure=np.ones((1, 5), bool))
     return {"grass": grass, "concrete": concrete, "asphalt": asphalt, "roof": roof, "cap": cap, "blood": blood, "film": film}
+
+def upright(mask, road=None, rows=24):
+    """The parts of mask that stand upright: rows of it that begin and end in the same columns as the
+    rows above and below them, for at least `rows` rows, as a garage door, a gate or a post does.
+    Paving lying on the ground narrows with distance, so its sides slant (or are the frame's edges)."""
+    h, w = mask.shape
+    def straight(edge):     # edge pixels on a near-vertical line at least `rows` long
+        band = ndi.binary_opening(ndi.binary_dilation(edge, structure=np.ones((1, 5), bool)), structure=np.ones((rows, 1), bool))
+        return edge & band
+    start = mask & ~np.roll(mask, 1, axis=1); start[:, 0] = mask[:, 0]
+    end = mask & ~np.roll(mask, -1, axis=1); end[:, -1] = mask[:, -1]
+    # a slab joint is a dark line with paving again just beyond it; the side of a door has none
+    before = np.zeros((h, w), bool); after = np.zeros((h, w), bool)
+    for k in range(2, 7): before[:, k:] |= mask[:, :-k]; after[:, :-k] |= mask[:, k:]
+    s_ok, e_ok = straight(start & ~before), straight(end & ~after)
+    s_ok[:, :12] = False; e_ok[:, w - 12:] = False          # the frame's edge, which the paving may stop just short of
+    runs, n = ndi.label(mask, structure=[[0, 0, 0], [1, 1, 1], [0, 0, 0]])
+    if not n: return np.zeros((h, w), bool)
+    good_s = np.zeros(n + 1, bool); good_e = np.zeros(n + 1, bool)
+    good_s[runs[s_ok]] = True; good_e[runs[e_ok]] = True
+    up = (good_s & good_e)[runs] & mask
+    up = ndi.binary_opening(up, structure=np.ones((rows // 2, 1), bool))
+    near = ndi.binary_dilation(road, structure=np.ones((17, 1), bool)) if road is not None else np.zeros((h, w), bool)
+    rest = mask & ~up
+    lab, n = ndi.label(up)
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        o = lab[sl] == i; cols = o.any(0); top = o.argmax(0); bot = o.shape[0] - 1 - o[::-1].argmax(0)
+        y0, x0 = sl[0].start, sl[1].start; xs = np.arange(o.shape[1])[cols] + x0
+        def side(ys, sgn):      # paving goes on for 10 rows beyond it, not just a groove between door panels
+            r = np.ones(xs.size, bool)
+            for k in (2, 6, 10): r &= rest[np.clip(ys + sgn * k, 0, h - 1), xs]
+            return r.mean() if xs.size else 0
+        if side(y0 + top[cols], -1) > 0.5 and side(y0 + bot[cols], 1) > 0.5: up[sl] &= ~o   # a slice of wider paving
+        elif sl[1].stop - sl[1].start > 3 * (sl[0].stop - sl[0].start) and \
+                (o & near[sl]).any(0).sum() > 0.4 * cols.sum(): up[sl] &= ~o   # a long low kerb along the road
+    return up
 
 def ground_metres(mask, h, w):
     """For every plate pixel under the horizon, how far it is in metres along the ground from the edge of
