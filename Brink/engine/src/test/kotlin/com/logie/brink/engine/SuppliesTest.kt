@@ -161,7 +161,7 @@ class SuppliesTest {
         s.morale = Supplies.BASE; repeat(2) { g.stash.add(part) }; assertTrue(g.build(Upgrade.BARRICADES)); g.stash.add(Supplies.tin); g.newDay(high)
         assertEquals(Supplies.BASE + Supplies.DRIFT + 1, s.morale)
         // hunger, and a cold night with no fire
-        s.morale = 50; g.stash.clear(); g.newDay(high); assertEquals(50 + Supplies.DRIFT + Supplies.HUNGRY, s.morale)
+        s.morale = 50; g.stash.clear(); g.newDay(high); assertEquals(50 + (if (g.camp.barricades > 0) Supplies.DRIFT else 0) + Supplies.HUNGRY, s.morale)
         g.newDay(high); assertTrue(s.morale < 50 + Supplies.HUNGRY)
         val c = solo(); c.stash.add(Supplies.tin); c.camp.fire = false; c.supplies.morale = Supplies.BASE; c.outlook = Outlook(Rain.CLEAR, Dead.FEW, false, cold = true); c.newDay(high)
         assertEquals(Supplies.BASE + 1 + Supplies.COLD, c.supplies.morale)

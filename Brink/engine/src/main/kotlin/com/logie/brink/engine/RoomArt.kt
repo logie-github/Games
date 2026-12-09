@@ -407,6 +407,8 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
         val out = ArrayList<String>(); game.record.searched++
         if (quest == Quest.HEIRLOOM && keepsake == (room.roomId to f.id)) out += finish(game)
         Curios.find(Random(n.seed * 9_173L + key(f).hashCode()), game)?.let { out += it }
+        // seldom, a camera unit: it is in the thing with whatever else was
+        if (Cameras.hidden(Random(n.seed * 5_471L + key(f).hashCode()), game)) { contents(f); n.stash(house, room.roomId, f.id, f.name, room.art.condition).add(Cameras.ITEM); out += "A camera unit, still boxed." }
         game.feats(); return out
     }
     private fun finish(game: Game): String {

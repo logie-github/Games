@@ -65,6 +65,8 @@ class Simulation(
     var target = 0
     /** Areas nothing wanders into or turns up in by itself (a fenced yard, while the fence holds). */
     var closed: Set<String> = emptySet()
+        /** Shutting an area puts out whatever had wandered into it or was on its way in; anybody placed there by hand stays. */
+        set(v) { field = v; actors.removeAll { it.autonomous && (it.area.id in v || (it.state == ActorState.TRANSIT && it.nextArea?.id in v)) } }
     private var arrival = 0f
 
     private fun pickModel(): ActorModel {

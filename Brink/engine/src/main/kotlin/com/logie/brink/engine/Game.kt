@@ -331,6 +331,8 @@ class Game(private val full: Boolean = false) {
     val camp = Camp()
     /** Food, batteries and morale: what the household lives on and how it is bearing up. */
     val supplies = Supplies(!full)
+    /** The cameras: the base's own going dark, the ones put up elsewhere, and what is seen on them. */
+    val cams = Cameras(this)
     /** How the one who leads has behaved, -100..100. */
     var morality = 0
         private set
@@ -376,6 +378,8 @@ class Game(private val full: Boolean = false) {
     /** The day from which each stranger who was met and left where they were can be met again. */
     private val waits = HashMap<String, Int>()
     /** Whoever of the [strangers] turns up [where] today, if anybody does. */
+    /** The first day [r] can be met, or met again. */
+    internal fun due(r: Recruit) = maxOf(r.from, waits[r.who] ?: 0)
     fun recruit(where: Where, rnd: kotlin.random.Random): Recruit? = strangers.mapNotNull { Recruits.of(it.id) }
         .firstOrNull { it.where == where && camp.day >= maxOf(it.from, waits[it.who] ?: 0) && rnd.nextFloat() < it.chance }
     /** Whether [offer] can be made: what it needs is in the bag or, at the base's door, in the stash. */
@@ -444,7 +448,7 @@ class Game(private val full: Boolean = false) {
         val s = season; val rolled = Outlook.weather(sky, night.rain); val cold = extremes && sky.nextFloat() < s.cold
         val wet = if (s.wet && !cold) rolled else Rain.CLEAR
         turn(wet, extremes && wet == Rain.CLEAR && sky.nextFloat() < s.fog, cold)
-        log.addAll(0, unseen); unseen.clear()
+        log.addAll(0, unseen); unseen.clear(); log.addAll(cams.overnight())
         neighborhood.shelter = outlook.home
         // a bite runs its course, and those who have had enough go in the night with what they can carry
         for (p in party.toList()) {
@@ -511,7 +515,7 @@ class Game(private val full: Boolean = false) {
     private fun restart() {
         party.clear(); party.addAll((if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
         strangers.clear(); if (!full) strangers.addAll(Growth.all.drop(1)); dropped = null
-        camp.reset(); supplies.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
+        camp.reset(); supplies.reset(); cams.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
         inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
         if (!full) { stash.add(Supplies.tin); stash.add(Supplies.dried) }
         newGame()
@@ -625,14 +629,15 @@ class Game(private val full: Boolean = false) {
     /** What the cameras caught overnight, for the morning. */
     val log = ArrayList<String>()
     private val unseen = ArrayList<String>()
-    /** Somebody is set to the monitors, so nothing outside is missed. */
-    val watched: Boolean get() { val b = neighborhood.bands; return (b.residents + b.captives).any { camp.job(it) == Job.WATCH } }
+    /** Somebody is set to the monitors, so nothing outside is missed: a household living at the base, or one of the party. */
+    val watched: Boolean get() { val b = neighborhood.bands; return (b.residents + b.captives).any { camp.job(it) == Job.WATCH } || cams.manned }
     /** Whether the cameras can make out the street: not at night until the optics are built. */
     val vague get() = camp.hour.ordinal >= Hour.NIGHT.ordinal && camp.level(Upgrade.OPTICS) == 0
     /** A section has turned: whoever was out there has gone with what they came for, the street is rolled again, and
      *  somebody new may have come to look. */
     private fun turn(rain: Rain, fog: Boolean, cold: Boolean) {
         val b = neighborhood.bands
+        cams.before(sky)
         lurker?.let { l ->
             if (l == Lurk.SCOUT) b.cased = 2 else if (l == Lurk.TAIL) b.noise(TAILED)
             if (watched || sky.nextFloat() < 0.5f) { unseen.add(l.missed); prints?.noted = true }
@@ -657,6 +662,7 @@ class Game(private val full: Boolean = false) {
         camp.pile = (camp.pile + when { outlook.herd -> 2; outlook.dead.ordinal >= Dead.MANY.ordinal -> 1; outlook.dead == Dead.QUIET -> -1; else -> 0 }).coerceIn(0, Camp.PILE)
         if (camp.pile >= Camp.PILE && !camp.breached) { camp.breached = true; camp.pile = 0; notices.add("The fence has gone over under the weight of them. The yard is open.") }
         else if (camp.pile == Camp.PILE - 1) notices.add("The dead are stacked against the side fence. It will not hold much longer.")
+        cams.section(sky)
         if (!canAct || outlook.herd) return
         if (sky.nextFloat() < scoutChance) spot(Lurk.SCOUT)
         else if (extremes && sky.nextFloat() < PASSERS * outlook.road) spot(if (sky.nextFloat() < 0.4f) Lurk.WOUNDED else Lurk.REFUGEES)
@@ -665,6 +671,7 @@ class Game(private val full: Boolean = false) {
         lurker = l; if (watched) notices.add("From the monitors: " + l.seen)
         // over snow they leave prints, whether or not anybody sees them come: a scout comes right up to the door
         prints = mark(Marks.STRANGER, if (l == Lurk.SCOUT) Spot.DOOR else Spot.STREET, noted = watched)
+        cams.bait(l, sky)
     }
     /** Talked to from the step: a steady voice sends them off for good more often than not. False when it did not take. */
     fun warn(rnd: kotlin.random.Random): Boolean {
@@ -681,8 +688,8 @@ class Game(private val full: Boolean = false) {
     /** What it was like when the trip now under way set out. */
     private var left: Outlook? = null
     /** Out of the door: under the eyes of armed people passing, that is remembered tonight. Over snow it leaves
-     *  tracks from the door to the street. */
-    fun depart() { left = outlook; if (outlook.raiders && sky.nextFloat() < outlook.seen) neighborhood.bands.watched = true; mark(Marks.OWN, Spot.DOOR) }
+     *  tracks from the door to the street. A trip [to] a house a placed camera covers goes out into that street as the camera has it. */
+    fun depart(to: MapHouse? = null) { left = to?.let { cams.over(it) } ?: outlook; if (outlook.raiders && sky.nextFloat() < outlook.seen) neighborhood.bands.watched = true; mark(Marks.OWN, Spot.DOOR) }
     /** Out on a trip with snow on the ground or coming down: coming home there is a choice about the tracks. */
     val snowHome get() = left != null && (outlook.cover != Cover.NONE || outlook.snow != Snow.NONE)
     /** Whether there is a section of the day to spare for the long way round. */

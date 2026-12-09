@@ -45,6 +45,8 @@ class MainActivity : Activity() {
         rooms = FeedView(this, "rooms", background = true) { }.apply { hero = game.player.growth.id }
         status = StatusView(this, game, onGo = { startExpedition(it) }) { show(baseLayer) }
         status.onStats = { StatsView(this, game.player) { show(status) }.also { statsSheet = it; show(it) } }
+        status.onUse = { slot, item -> useCamera(status, null, slot, item) }
+        status.onCamera = { i -> syncTime(); feed.showPlaced(i); show(feed) }
         base = BaseView(this, game, onOpenCameras = { syncTime(); show(feed) }, onOpenMenu = { status.reset(); show(status) },
             onRoomChanged = { rooms.select(it) })
         baseLayer = FrameLayout(this).apply {
@@ -81,12 +83,12 @@ class MainActivity : Activity() {
 
     private fun setOut(house: MapHouse) {
         val trip = game.trip?.takeIf { it.house === house } ?: return
-        game.depart(); syncSky()
+        game.depart(house); syncSky()
         val models = ZombieSprites(assets).models
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
         val journey = Journey.plan(trip, kotlin.random.Random.Default, models.filter { it.id in roster.active(epoch) },
-            game.camp.hour.clock, inside = 0, crowd = game.outlook.crowd, special = game.outlook.special)   // the ones inside are met room by room
+            game.camp.hour.clock, inside = 0, crowd = game.cams.over(house).crowd, special = game.cams.over(house).special)   // the ones inside are met room by room
         lateinit var walk: ExpeditionView
         walk = ExpeditionView(this, game, journey,
             onFight = { enemies, done ->
@@ -151,6 +153,11 @@ class MainActivity : Activity() {
         clock.onPeople = { houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) }
         menu.clock = clock
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
+        // the bag can be opened in a house, which is how a camera unit is put up there
+        menu.onItems = { lateinit var sheet: StatusView
+            sheet = StatusView(this, game) { busy = layer; show(layer) }.apply { itemsOnly = true; reset() }
+            sheet.onUse = { slot, item -> useCamera(sheet, house, slot, item) }
+            busy = sheet; show(sheet) }
         val back = game.reclaim(house)
         // one of the five may be on the way here or inside
         val rnd0 = kotlin.random.Random.Default
@@ -159,7 +166,8 @@ class MainActivity : Activity() {
         val prints = if (game.outlook.cover != com.logie.brink.engine.Cover.NONE) com.logie.brink.engine.Prints.of(visit).line else null
         val onTheWay = listOfNotNull(road, prints, if (back.isEmpty()) null else "What was dropped here is where it fell: " + back.joinToString(", ") { it.name } + ".")
         val after = { if (met != null) stranger(layer, met) { busy = layer } else busy = layer }
-        if (onTheWay.isNotEmpty()) ask(layer, "On the way", onTheWay, listOf("OK")) { after() } else if (met != null) after()
+        val door = { atDoor(layer, house) { after() } }
+        if (onTheWay.isNotEmpty()) ask(layer, "On the way", onTheWay, listOf("OK")) { door() } else door()
         // Walking into a zombie is a fight with that one; put down, it is gone from the room for good.
         houseRooms.onBump = { id ->
             // everything in the room joins in: one meeting, however many there are (the fight has room for four)
@@ -386,6 +394,7 @@ class MainActivity : Activity() {
         feed.lurkLine = when (game.lurker) { Game.Lurk.WOUNDED -> "Somebody is down on the pavement out front. Tap them to go out."; Game.Lurk.REFUGEES -> "A family is passing the front of the house. Tap them to call them over."; else -> "Somebody is standing out front. Tap them to go out." }
         feed.hero = game.player.growth.id; feed.lurker = game.lurker != null
         feed.onConfront = { confront() }
+        syncCams()
         feed.setTime(when (game.camp.hour) { com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
             com.logie.brink.engine.Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHT }) }
     /** The season's tint for the section of the day, and whatever snow is coming down, for every outdoor picture. */
@@ -400,6 +409,7 @@ class MainActivity : Activity() {
         busy = null; show(baseLayer)
         val rnd = kotlin.random.Random.Default
         val bands = game.neighborhood.bands
+        game.cams.ambush?.let { ambushed(it); return }
         fun gained(items: List<ItemType>): String { game.stash.addAll(items); return if (items.isEmpty()) "They had nothing." else "Into the stash: " + items.joinToString(", ") { it.name } + "." }
         fun done(line: String) { game.dealt(); syncTime(); tell(baseLayer, "Out front", line) { busy = null } }
         fun fightThem(band: com.logie.brink.engine.Band, won: () -> Unit) {
@@ -451,7 +461,7 @@ class MainActivity : Activity() {
                     val view = BattleView(this, game, game.fight(band.enemies(), spoils = band.loot, where = com.logie.brink.engine.Spot.STREET)) { result ->
                         busy = null; show(baseLayer)
                         if (shotsLeft() < had) game.supplies.gunfire(game)
-                        if (result == BattleState.WON) { game.dealt(); game.neighborhood.bands.heard(rnd); syncTime(); tell(baseLayer, "Out front", "Whatever they came to learn, nobody will hear it from them. The body is on your own street.") { busy = null } }
+                        if (result == BattleState.WON) { game.dealt(); game.cams.fell(1); game.neighborhood.bands.heard(rnd); syncTime(); tell(baseLayer, "Out front", "Whatever they came to learn, nobody will hear it from them. The body is on your own street.") { busy = null } }
                         else if (result == BattleState.LOST) fallen() else syncTime()
                     }
                     busy = view; show(view) }
@@ -551,7 +561,7 @@ class MainActivity : Activity() {
                 else "Things to eat in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.FOOD || it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day).") + if (camp.cooked) " A meal is cooked for tonight." else "",
             "Morale ${game.supplies.morale} (${game.supplies.mood.lowercase()}). Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "") + " Season: ${game.season.label.lowercase()}." +
                 (if (game.outlook.chill) (if (camp.fire) " A fire will be lit tonight, and its smoke seen." else " No fire tonight: the house will be cold.") else "")),
-            listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "People", "Help", "Close")) { pick ->
+            listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "People", "Help", "Cameras", "Close")) { pick ->
             when (pick) {
                 0 -> ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),
                     ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + "Back") { i ->
@@ -583,6 +593,7 @@ class MainActivity : Activity() {
                 4 -> journal()
                 5 -> PeopleView(this, game) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) }
                 6 -> HelpView(this) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) }
+                7 -> camerasMenu()
                 else -> busy = null
             }
         }
@@ -599,9 +610,118 @@ class MainActivity : Activity() {
     }
     private fun jobsMenu() {
         val camp = game.camp; val b = game.neighborhood.bands; val people = (b.residents + b.captives).take(5)
-        if (people.isEmpty()) tell(baseLayer, "Jobs", "Nobody lives at the base yet.") { campMenu() }
-        else ask(baseLayer, "Jobs", listOf("A tap changes what a household does: guard, scavenger, medic or rest."), people.map { "${it.title}: ${camp.job(it).label}" } + listOf("Back")) { pick ->
-            if (pick < people.size) { camp.cycle(people[pick]); jobsMenu() } else campMenu()
+        // the party's own can be set to the monitors; whoever leads is the one who goes out
+        val own = game.party.filter { it !== game.player }
+        if (people.isEmpty() && own.isEmpty()) tell(baseLayer, "Jobs", "Nobody lives at the base yet.") { campMenu() }
+        else ask(baseLayer, "Jobs", listOf("A tap changes what a household does: guard, scavenger, medic, watch or rest.") +
+            (if (own.isEmpty()) emptyList() else listOf("One of your own on watch sits at the monitors while they stay behind: whoever comes to look at the house is reported at once, and the morning log misses nothing.")),
+            people.map { "${it.title}: ${camp.job(it).label}" } + own.map { "${it.growth.name}: ${if (game.cams.sentry(it)) "Watch" else "Resting"}" } + listOf("Back")) { pick ->
+            if (pick in people.indices) { camp.cycle(people[pick]); jobsMenu() }
+            else if (pick - people.size in own.indices) { game.cams.post(own[pick - people.size]); jobsMenu() }
+            else campMenu()
+        }
+    }
+
+    // ---- more from the cameras
+    /** Everything the camera screen shows beyond the street's reading, from the game as it stands. */
+    private fun syncCams() {
+        val c = game.cams
+        feed.notes = (1..com.logie.brink.engine.Cameras.BASE).associateWith { c.notes(it) }
+        feed.dark = c.broken.toSet()
+        feed.fence = com.logie.brink.engine.Cameras.pressed(game.camp.pile)
+        feed.bodies = c.bodies
+        feed.hidden = c.ambush?.let { it.camera to it.size }
+        feed.passer = c.passer?.who
+        feed.placed = c.placed.map { PlacedCam(it.name, it.house, it.signal, c.look(it), c.report(it)) }
+        feed.onLook = { c.look(it) }
+        feed.onSearch = { rummage() }
+    }
+    /** Out of the front door to a body in the street: a look through its pockets, which takes no section. */
+    private fun rummage() {
+        busy = null; show(baseLayer)
+        val r = game.cams.search(kotlin.random.Random.Default)
+        syncTime()
+        if (r != null) tell(baseLayer, "Out front", r.line) { busy = null }
+    }
+    /** The one at the kerb was bait. Seen on the other camera first, it can be declined or hit first; otherwise it is walked into. */
+    private fun ambushed(trap: com.logie.brink.engine.Ambush) {
+        val rnd = kotlin.random.Random.Default
+        fun spring(first: Boolean) {
+            val band = game.cams.gang(rnd, npcIds, trap.size + 1)
+            val foes = game.cams.spring(band, first)
+            val view = BattleView(this, game, game.fight(foes, spoils = band.loot, where = com.logie.brink.engine.Spot.STREET)) { result ->
+                busy = null; show(baseLayer)
+                if (result == BattleState.WON) { game.dealt(); game.cams.fell(foes.size); game.neighborhood.bands.heard(rnd); syncTime()
+                    tell(baseLayer, "Out front", "It is over. ${foes.size} of them lie in your own street, and nobody who sent them will hear how it went.") { busy = null } }
+                else if (result == BattleState.LOST) fallen() else syncTime()
+            }
+            busy = view; show(view)
+        }
+        if (trap.spotted) ask(baseLayer, "Out front", listOf("The one at the kerb is bait. On the other camera you saw ${trap.size} more keeping out of sight of the door, waiting for it to open.",
+            "Knowing where they are, you can leave the door shut, or go out the other way and reach the one at the kerb before the rest can close in."),
+            listOf("Stay in", "Go out and hit them first")) { i -> if (i == 1) spring(true) else busy = null }
+        else tell(baseLayer, "Out front", "You are three steps from the door when the others come round the side of the house: ${trap.size} of them, who were where no camera you looked at could see. The first blow lands before you have turned.") { spring(false) }
+    }
+    /** At the door of [house], before going in: what a flare seen from here left, and the camera put up here. */
+    private fun atDoor(over: FrameLayout, house: MapHouse, then: () -> Unit) {
+        val rnd = kotlin.random.Random.Default
+        fun camera() {
+            val cam = game.cams.at(house)
+            if (cam == null) then()
+            else ask(over, cam.name, listOf("Your camera is still up over the street here, and working.", "Taking it down takes a section of the day; it goes back in the bag."), listOf("Leave it up", "Take it down")) { i ->
+                if (i == 1) tell(over, cam.name, if (game.cams.remove(cam)) "It is down and in the bag." else if (!game.canAct) "It is too late in the day for that." else "There is no room in the bag for it.") { then() }
+                else then()
+            }
+        }
+        val flare = game.cams.flareAt(house)
+        if (flare == null) { camera(); return }
+        if (!flare.armed) { tell(over, "The flare", game.cams.claim(house, rnd) ?: "There is nothing here.") { camera() }; return }
+        tell(over, "The flare", "The flare was fired from the front step. Two people with weapons are standing over what is left of whoever fired it, and they have seen you.") {
+            val band = game.cams.gang(rnd, npcIds, 2)
+            val view = BattleView(this, game, game.fight(band.enemies(), spoils = band.loot, where = com.logie.brink.engine.Spot.ROAD)) { result ->
+                if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
+                else { busy = over; show(over)
+                    if (result == BattleState.WON) tell(over, "The flare", game.cams.claim(house, rnd) ?: "There is nothing here.") { camera() }
+                    else { game.cams.spent(); tell(over, "The flare", "You get clear of them. Whatever was here is theirs now.") { camera() } } }
+            }
+            busy = view; show(view)
+        }
+    }
+    /** USE on a camera unit: at a house it asks for a name and puts it up there; at the base there is nowhere it is needed. Null for anything else. */
+    private fun useCamera(sheet: StatusView, house: MapHouse?, slot: Int, item: ItemType): String? {
+        if (item !== com.logie.brink.engine.Cameras.ITEM) return null
+        if (house == null) return "The base is covered already. Carry the camera unit to another house and use it there to put it up."
+        game.cams.at(house)?.let { return "There is already a camera here: ${it.name}." }
+        if (!game.cams.canPlace(slot, house)) return "No more cameras can be kept up at once (${com.logie.brink.engine.Cameras.MOST})."
+        val box = android.widget.EditText(this).apply { setText(game.cams.suggest(house)); setSingleLine(); selectAll()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(com.logie.brink.engine.Cameras.NAME)) }
+        android.app.AlertDialog.Builder(this).setTitle("Name this camera").setView(box)
+            .setPositiveButton("Place") { _, _ ->
+                val cam = game.cams.place(slot, house, box.text.toString())
+                sheet.say(if (cam == null) "It cannot be put up here." else "${cam.name} is up over the street outside house ${house.number}, ${cam.metres.toInt()} m from the base: signal ${(cam.signal * 100).toInt()}%. It follows the base's cameras on the monitor and is marked on the map.") }
+            .setNegativeButton("Cancel") { _, _ -> sheet.say("The camera unit stays in the bag.") }
+            .show()
+        return "Where the street can be seen from. Give it a name."
+    }
+    /** Camp > Cameras: the base's cameras that are out, building a camera unit, and the ones put up elsewhere. */
+    private fun camerasMenu() {
+        val c = game.cams; val down = c.broken.sorted(); val parts = game.camp.parts(game.stash)
+        val optics = game.camp.level(com.logie.brink.engine.Upgrade.OPTICS) > 0
+        ask(baseLayer, "Cameras", listOf(
+            if (down.isEmpty()) "All six of the base's cameras are working." else "Out: " + down.joinToString(", ") { "CAM %02d".format(it) } + ". Mending one takes ${com.logie.brink.engine.Cameras.REPAIR} parts and a section of the day.",
+            "A camera unit is put up from the bag at another house (ITEMS there, then USE). Building one takes ${com.logie.brink.engine.Cameras.PARTS} parts, a section, and the night optics. Parts in the stash: $parts.",
+            if (c.placed.isEmpty()) "No cameras are up away from the base." else "Up: " + c.placed.joinToString(", ") { "${it.name} (${(it.signal * 100).toInt()}%)" } + "."),
+            down.map { "Mend CAM %02d (${com.logie.brink.engine.Cameras.REPAIR} parts)".format(it) } + listOf(if (optics) "Build a camera unit (${com.logie.brink.engine.Cameras.PARTS} parts)" else "Build a camera unit (needs night optics)") +
+                c.placed.map { "View ${it.name}" } + listOf("Back")) { i ->
+            val at = i - down.size - 1
+            when {
+                i in down.indices -> if (c.mend(down[i])) worked("Mended", "CAM %02d has a picture again.".format(down[i]))
+                    else tell(baseLayer, "Cameras", if (!game.canAct) "It is too late for that." else "Mending it takes ${com.logie.brink.engine.Cameras.REPAIR} parts from the stash.") { camerasMenu() }
+                i == down.size -> if (c.assemble()) worked("Built", "A camera unit is in the stash. Pack it for a trip and use it at the house it is to watch.")
+                    else tell(baseLayer, "Cameras", if (!game.canAct) "It is too late to start on that." else if (!optics) "That needs the night optics built first." else "That takes ${com.logie.brink.engine.Cameras.PARTS} parts from the stash.") { camerasMenu() }
+                at in c.placed.indices -> { busy = null; syncTime(); feed.showPlaced(at); show(feed) }
+                else -> campMenu()
+            }
         }
     }
 
