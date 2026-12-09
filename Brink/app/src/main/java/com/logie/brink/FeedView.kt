@@ -560,6 +560,48 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** Back from a fight: nothing can be bumped into for [seconds]. */
     fun resume(seconds: Float) { bumped = false; calm = seconds; lastFrame = 0L }
 
+    // ---- a scene played on the picture (RaidScene): figures put down and walked by hand
+    private val players = ArrayList<Actor>()
+    private val sacks = HashSet<Actor>()
+    private val sackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The ground the pictures stand on: the areas, their ways out and the doorways between them. */
+    val layout: World get() = world
+    /** Takes the scene's figures off the picture; indoors everybody else as well, so the scene has the floor to itself. */
+    fun clearCast() {
+        players.forEach { sim.actors.remove(it); folk.remove(it); bystanders.remove(it) }; players.clear(); sacks.clear()
+        if (interior && !explore) sim.actors.clear()
+    }
+    /** Puts somebody down at [at] in [area] for a scene, facing [toward] when given: one of the party ([model] in the
+     *  humans set, indoors only), or else somebody of the npcs set in the look rolled from [lookSeed]. */
+    fun cast(area: String, at: Vec2, model: String, party: Boolean, lookSeed: Int = 0, toward: Vec2? = null): Actor? {
+        if (party && !interior) return null
+        val pick: com.logie.brink.engine.ActorModel? = if (party) { sprites.models.firstOrNull { it.id == model } }
+            else { gangSprites.models.firstOrNull { it.id == model } ?: gangSprites.models.firstOrNull() }
+        val m = pick ?: return null
+        val a = sim.spawnAt(area, at, autonomous = false, model = m)
+        if (toward != null) castFace(a, toward)
+        if (!party) folk[a] = Folk(gangSprites.rollLook(m.id, kotlin.random.Random(lookSeed.toLong())), 1f)
+        if (!interior) bystanders.add(a)
+        players.add(a)
+        return a
+    }
+    /** Walks [a] to [to] at [pace] times the usual speed; false when there is no way there. */
+    fun castWalk(a: Actor, to: Vec2, pace: Float = 1f): Boolean { a.pace = pace; return sim.walkTo(a, a.area.nav.snap(to)) }
+    /** Turns [a] to face [to]. */
+    fun castFace(a: Actor, to: Vec2) { val d = to - a.pos; val l = d.length(); if (l > 1e-3f) a.facing = d * (1f / l) }
+    /** [a] carries a sack over the shoulder from now on. */
+    fun castSack(a: Actor) { sacks.add(a) }
+    /** A sack over the shoulder of somebody carrying off what was taken: drawn in code, lit like the figures. */
+    private fun drawSack(canvas: Canvas, foot: Vec2, up: Vec2, len: Float) {
+        val side = Vec2(-up.y / len, up.x / len)
+        val c = foot + up * 0.7f + side * (len * 0.13f)
+        val rx = len * 0.12f; val ry = len * 0.14f
+        sackPaint.colorFilter = spritePaint().colorFilter
+        sackPaint.color = 0xFF6F5A3E.toInt(); canvas.drawOval(c.x - rx, c.y - ry, c.x + rx, c.y + ry, sackPaint)
+        sackPaint.color = 0xFF8A7352.toInt(); canvas.drawOval(c.x - rx * 0.7f, c.y - ry * 0.75f, c.x + rx * 0.2f, c.y + ry * 0.1f, sackPaint)
+        sackPaint.color = 0xFF4A3B27.toInt(); canvas.drawCircle(c.x + up.x * 0.15f, c.y + up.y * 0.15f, len * 0.03f, sackPaint)
+    }
+
     /** Walks the player's figure to [target] on the current room's floor, then calls [arrived] (at once when already
      *  there or when there is no way). A tap on the floor or a change of room before then cancels it. */
     fun walkTo(target: Vec2, arrived: () -> Unit) {
@@ -778,6 +820,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (lost.isEmpty()) canvas.drawBitmap(sheet, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
         else StumpPainter.draw(canvas, sheet, frameSrc, frameDst, spritePaint(), StumpPainter.of(lost, a.model.id, s.heading, frameSrc, sprites.frameW, body, if (posed) pose else null), sprites.anchorX, sprites.anchorY)
         canvas.restore()
+        if (a in sacks) drawSack(canvas, foot, up, len)
 
         // Repaint whatever scenery this actor is standing behind.
         actorBounds.set(frameDst); spriteMatrix.mapRect(actorBounds)

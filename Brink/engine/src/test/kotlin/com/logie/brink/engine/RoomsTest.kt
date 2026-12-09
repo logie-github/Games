@@ -26,6 +26,14 @@ class RoomsTest {
         }
     }
 
+    @Test fun hopsCountDoorwaysFromTheFrontRoom() {
+        val h = world.hops("living")
+        assertTrue(h["living"] == 0 && h["kitchen"] == 1 && h["bedroom"] == 1 && h["closet"] == 2 && h["master_bath"] == 2, h.toString())
+        assertTrue(h.keys == ids && h.values.maxOrNull() == 2)
+        // the walk to the room furthest from the door goes through doorways named for the room beyond
+        assertTrue(world.linkFrom("living", "bedroom")?.first == "bedroom" && world.linkFrom("bedroom", "master_bath")?.first == "master_bath")
+    }
+
     @Test fun actorsCanWalkAcrossARoom() {
         val sim = Simulation(world)
         for (c in world.cameras) {

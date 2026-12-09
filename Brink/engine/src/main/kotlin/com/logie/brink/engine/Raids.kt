@@ -42,7 +42,12 @@ object Raids {
     /** How a raid ended: what there is to say, what went, who was hurt, which household was marched off, and whether
      *  the raiders were kept out. */
     class Result(val title: String, val lines: List<String>, val taken: List<ItemType> = emptyList(), val hurt: List<Player> = emptyList(),
-                 val seized: Band? = null, val held: Boolean = false)
+                 val seized: Band? = null, val held: Boolean = false) {
+        /** Hiding did not work: they found the party (for the scene that shows it; the rest is in the lines). */
+        val found get() = title == FOUND_TITLE
+    }
+    /** The title of a raid in which those hiding were found. */
+    const val FOUND_TITLE = "They found you"
 
     private fun rank(i: ItemType) = when (i.kind) { ItemKind.FOOD, ItemKind.AMMO -> 0; ItemKind.HEAL -> 1; ItemKind.WEAPON -> 2; else -> 3 }
     /** Takes [share] of what is in [stash] (rounded up; keys are left), food and ammunition before anything else. */
@@ -105,7 +110,7 @@ object Raids {
 
     /** Nobody answers the door. */
     fun hide(game: Game, band: Band, rnd: Random): Result {
-        if (rnd.nextFloat() >= hideChance(game)) return sacked(game, band, rnd, "They found you", FOUND, game.party)
+        if (rnd.nextFloat() >= hideChance(game)) return sacked(game, band, rnd, FOUND_TITLE, FOUND, game.party)
         val took = seize(game.stash, SKIMMED, rnd); band.loot.addAll(took); game.breach()
         return Result("They did not find you", listOf("They went through the front rooms and left by the way they forced.", gone(took)), took)
     }

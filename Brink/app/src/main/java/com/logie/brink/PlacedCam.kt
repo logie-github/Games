@@ -28,8 +28,12 @@ object StreetViews {
     }
 
     /** The picture for [cam] at [tod]; the last one asked for is kept. Null when the asset is missing. */
-    fun load(assets: AssetManager, cam: PlacedCam, tod: TimeOfDay): Bitmap? {
-        val name = asset(cam.place, cam.state, tod)
+    fun load(assets: AssetManager, cam: PlacedCam, tod: TimeOfDay): Bitmap? = load(assets, cam.place, cam.state, tod)
+
+    /** The picture [asset] names for [place] in [state] at [tod] (a placed camera's, or the road's at a meeting); the
+     *  last one asked for is kept. Null when the asset is missing. */
+    fun load(assets: AssetManager, place: Int, state: RoomState, tod: TimeOfDay): Bitmap? {
+        val name = asset(place, state, tod)
         if (name == key) return held
         val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565; inScaled = false }
         held = try { assets.open(name).use { BitmapFactory.decodeStream(it, null, opts) } } catch (e: java.io.IOException) { null }
