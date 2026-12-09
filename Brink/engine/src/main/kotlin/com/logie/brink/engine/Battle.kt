@@ -278,7 +278,7 @@ class Battle(private val player: Player, private val inventory: Inventory, val e
         /** Anything held that is not made for hitting, a gun without rounds included. */
         const val CLUB = 6
         /** Seconds for the gauge of somebody of the player's plain speed to fill, and the clock's step when run on. */
-        const val FILL_SECONDS = 1.3f
+        const val FILL_SECONDS = 2.6f
         const val STEP = 0.02f
         const val CROWD = 1f / 6f
         const val DROP_CHANCE = 0.3f

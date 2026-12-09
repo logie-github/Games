@@ -81,7 +81,7 @@ class BattleTest {
         // the clock: nothing can be ordered until the gauge is full, and it fills in about FILL_SECONDS
         val (c, _, _) = fight(5, ZombieKind.WALKER); c.start(wait = false); assertTrue(!c.ready)
         var t = 0f; while (!c.ready && t < 10f) { c.tick(0.05f); t += 0.05f }
-        assertTrue(t in 1.2f..1.5f, "$t")
+        assertTrue(t in 2.4f..2.9f, "$t")
         // the meter bounces three times there and back, the zone shorter each time
         assertEquals(1, Nerve.swing(0.55f, 0)); assertEquals(0, Nerve.swing(0.55f, 2)); assertEquals(2, Nerve.swing(0.7f, 2))
         assertEquals(0, Nerve.bounce(0.9f, 0.5f)); assertEquals(2, Nerve.bounce(2.5f, 0.5f)); assertTrue(!Nerve.swingOver(2.9f) && Nerve.swingOver(3f))

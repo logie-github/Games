@@ -399,13 +399,12 @@ drop two things, and people taken by Enslave never revolt at the base (`Band.cow
 
 ## Active-time fights, guns and perks
 
-Fights run on a clock (`Battle.tick`): everybody has a gauge that fills at their speed (1.3 s at the plain speed of 8)
+Fights run on a clock (`Battle.tick`): everybody has a gauge that fills at their speed (2.6 s at the plain speed of 8)
 and acts when it is full. The player's gauge waits, full, for a command; the clock stops in the item list,
 through a swing and while something is being shown (wait mode). A tap anywhere but Defend, Item and Run attacks: the
 one tapped, or else the one last struck (the first standing to begin with). Every attack is a swing: a marker crosses
 a bar in 0.5 s and bounces there and back up to three times, the zone 0.72 and then 0.5 as wide, and a tap anywhere
 grades the blow (outside the zone half damage, green as rolled, gold half as much again; left to run out, half).
-What is shown plays at twice the old pace.
 
 A fight in a house is staged on the room's picture. `tools/build_house_rooms.py` writes `house_rooms/stands.json`:
 for each picture two spots for the player's side and four for the other (feet and figure height as shares of the

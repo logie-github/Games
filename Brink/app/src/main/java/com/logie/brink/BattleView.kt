@@ -219,7 +219,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     /** The step [who] takes towards [at] when striking: [reach] at the height of the swing. */
     private fun lunge(who: Int, at: Int, now: Long, reach: Float): Pair<Float, Float> {
         val (ax, ay) = footOf(who); val (bx, by) = footOf(at)
-        val d = kotlin.math.hypot(bx - ax, by - ay).coerceAtLeast(1f); val k = bump(now, 250L) * min(reach, d * 0.6f) / d
+        val d = kotlin.math.hypot(bx - ax, by - ay).coerceAtLeast(1f); val k = bump(now, 500L) * min(reach, d * 0.6f) / d
         return (bx - ax) * k to (by - ay) * k
     }
     /** The way [who] faces: towards the other side. */
@@ -246,7 +246,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         goalPlayer = e.playerHp.toFloat(); shownAlly = e.allyHp
         for (i in goalEnemy.indices) goalEnemy[i] = e.enemyHp[i].toFloat()
         when (e.type) {
-            BattleEvent.Type.HIT, BattleEvent.Type.CRIT -> { if (e.type == BattleEvent.Type.CRIT) shakeStart = now + 110L; if (e.actor == -1 && goldBlow) { freezeLeft = FREEZE; goldBlow = false }; popups.add(Popup(e.amount.toString(), e.target, now, if (e.type == BattleEvent.Type.CRIT) 0xFFFFE060.toInt() else Ui.FG)) }
+            BattleEvent.Type.HIT, BattleEvent.Type.CRIT -> { if (e.type == BattleEvent.Type.CRIT) shakeStart = now + 220L; if (e.actor == -1 && goldBlow) { freezeLeft = FREEZE; goldBlow = false }; popups.add(Popup(e.amount.toString(), e.target, now, if (e.type == BattleEvent.Type.CRIT) 0xFFFFE060.toInt() else Ui.FG)) }
             BattleEvent.Type.MISS -> popups.add(Popup("MISS", e.target, now, 0xFFB0B0C0.toInt()))
             BattleEvent.Type.HEAL -> popups.add(Popup("+${e.amount}", -1, now, 0xFF70F090.toInt()))
             BattleEvent.Type.DOWN -> if (e.target in fadeStart.indices) fadeStart[e.target] = now
@@ -256,11 +256,11 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     }
 
     private fun duration(e: BattleEvent) = when (e.type) {
-        BattleEvent.Type.INTRO -> 650L
+        BattleEvent.Type.INTRO -> 1300L
         BattleEvent.Type.FOUND -> 1L          // told on the victory card instead
-        BattleEvent.Type.DOWN -> 380L
-        BattleEvent.Type.WON, BattleEvent.Type.LOST -> 550L
-        else -> 450L
+        BattleEvent.Type.DOWN -> 750L
+        BattleEvent.Type.WON, BattleEvent.Type.LOST -> 1100L
+        else -> 900L
     }
 
     // ---------------------------------------------------------------- touch
@@ -272,7 +272,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         when {
             swingStart != 0L -> stopSwing(Nerve.swing(swingAt(now), Nerve.bounce(swingT(now), Nerve.SWING)), now)
             event != null || queue.isNotEmpty() -> {                      // a tap speeds the story along
-                event?.let { eventStart = min(eventStart, now - duration(it) + 60L) }
+                event?.let { eventStart = min(eventStart, now - duration(it) + 120L) }
             }
             ended -> if (now - endedAt > 300L) onDone(battle.state)
             else -> tap(x, y, now)
@@ -308,7 +308,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val now = SystemClock.uptimeMillis(); nowMs = now; if (opened == 0L) opened = now
         val dt = if (lastDraw == 0L) 0f else min(0.1f, (now - lastDraw) / 1000f); lastDraw = now
         // a perfect blow hangs for a moment as it lands: the story's clock is held there
-        if (freezeLeft > 0L && event != null && now - eventStart >= 120L) { val d = min(freezeLeft, (dt * 1000f).toLong().coerceAtLeast(1L)); eventStart += d; freezeLeft -= d }
+        if (freezeLeft > 0L && event != null && now - eventStart >= 250L) { val d = min(freezeLeft, (dt * 1000f).toLong().coerceAtLeast(1L)); eventStart += d; freezeLeft -= d }
         // advance the story
         val ev = event
         if (ev == null || now - eventStart >= duration(ev)) {
@@ -323,10 +323,10 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                 else { ended = true; endedAt = now }
             }
         }
-        val k = 1f - Math.exp((-16f * dt).toDouble()).toFloat()
+        val k = 1f - Math.exp((-10f * dt).toDouble()).toFloat()
         shownPlayer += (goalPlayer - shownPlayer) * k
         for (i in shownEnemy.indices) shownEnemy[i] += (goalEnemy[i] - shownEnemy[i]) * k
-        popups.removeAll { now - it.start > 650L }
+        popups.removeAll { now - it.start > 900L }
 
         canvas.drawColor(0xFF000000.toInt())
         backdrop?.let { canvas.drawBitmap(it, 0f, 0f, null) }
@@ -391,11 +391,11 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             var paint = sprite
             if (ev != null) {
                 if (ev.actor == i) { val (dx, dy) = lunge(i, if (ev.target == Battle.ALLY && ally != null) Battle.ALLY else -1, now, u * 5f); fx += dx; fy += dy }   // steps up to bite
-                if (ev.target == i && (ev.type == BattleEvent.Type.HIT || ev.type == BattleEvent.Type.CRIT) && now - eventStart in 60L..230L) { paint = flashWhite; fx += sin((now - eventStart) * 0.12f) * u * 0.3f }
+                if (ev.target == i && (ev.type == BattleEvent.Type.HIT || ev.type == BattleEvent.Type.CRIT) && now - eventStart in 120L..420L) { paint = flashWhite; fx += sin((now - eventStart) * 0.12f) * u * 0.3f }
             }
             if (fall >= 1f) paint = fallen
             c.save(); if (fall > 0f) c.rotate((if (facing(i) == 2) -90f else 90f) * fall * fall, fx, fy)
-            val biting = ev != null && ev.actor == i && ev.type in STRIKES && now - eventStart < 300L
+            val biting = ev != null && ev.actor == i && ev.type in STRIKES && now - eventStart < 560L
             val face = facing(i)
             val e = battle.enemies[i]
             if (e.human) drawSprite(c, npcs, e.modelId, face, fx, fy, sc, paint, if (biting) "attack" else null, looks.getOrPut(i) { npcs.rollLook(e.modelId, kotlin.random.Random(e.lookSeed.toLong())) })
@@ -408,11 +408,11 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             var (ax, ay) = allyFoot; val asc = scaleOf(Battle.ALLY, ay); var ap = sprite
             if (ev != null) {
                 if (ev.actor == Battle.ALLY && ev.type in STRIKES && ev.target >= 0) { val (dx, dy) = lunge(Battle.ALLY, ev.target, now, u * 5f); ax += dx; ay += dy }
-                if (ev.target == Battle.ALLY && ev.type == BattleEvent.Type.HIT && now - eventStart in 60L..250L) { ax += sin((now - eventStart) * 0.09f) * u * 0.4f; ap = flashRed }
+                if (ev.target == Battle.ALLY && ev.type == BattleEvent.Type.HIT && now - eventStart in 120L..480L) { ax += sin((now - eventStart) * 0.09f) * u * 0.4f; ap = flashRed }
             }
             if (shownAlly <= 0) ap = flashRed
             fill.color = 0x55000000; c.drawOval(ax - 40f * asc, ay - 6f * asc, ax + 40f * asc, ay + 8f * asc, fill)
-            drawSprite(c, humans, a.growth.id, facing(Battle.ALLY), ax, ay, asc, ap, if (ev != null && ev.actor == Battle.ALLY && ev.type in STRIKES && now - eventStart < 300L) "attack" else null)
+            drawSprite(c, humans, a.growth.id, facing(Battle.ALLY), ax, ay, asc, ap, if (ev != null && ev.actor == Battle.ALLY && ev.type in STRIKES && now - eventStart < 560L) "attack" else null)
         }
         // the player
         var (px, py) = playerFoot
@@ -420,11 +420,11 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         var paint = sprite
         if (ev != null) {
             if (ev.actor == -1 && ev.type in STRIKES && ev.target >= 0) { val (dx, dy) = lunge(-1, ev.target, now, u * 6f); px += dx; py += dy }
-            if (ev.target == -1 && (ev.type == BattleEvent.Type.HIT) && now - eventStart in 60L..250L) { px += sin((now - eventStart) * 0.09f) * u * 0.4f; paint = flashRed }
+            if (ev.target == -1 && (ev.type == BattleEvent.Type.HIT) && now - eventStart in 120L..480L) { px += sin((now - eventStart) * 0.09f) * u * 0.4f; paint = flashRed }
         }
         if (battle.state == BattleState.LOST) { paint = flashRed }
         fill.color = 0x55000000; c.drawOval(px - 40f * sc, py - 6f * sc, px + 40f * sc, py + 8f * sc, fill)
-        val striking = ev != null && ev.actor == -1 && ev.type in STRIKES && now - eventStart < 300L
+        val striking = ev != null && ev.actor == -1 && ev.type in STRIKES && now - eventStart < 560L
         drawSprite(c, humans, playerModel, facing(-1), px, py, sc, paint, if (striking) "attack" else if (battle.guarding && battle.state != BattleState.LOST) "defend" else null)
         if (battle.guarding) { stroke.color = 0x88A0D0FF.toInt(); stroke.strokeWidth = u * 0.12f; c.drawArc(px - 62f * sc, py - 150f * sc, px + 62f * sc, py + 10f * sc, 110f, 140f, false, stroke) }
     }
@@ -442,7 +442,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private fun drawPopups(c: Canvas, now: Long) {
         text.textAlign = Paint.Align.CENTER; text.textSize = u * 1.3f; text.typeface = Ui.typeBold
         for (p in popups) {
-            val t = (now - p.start) / 650f
+            val t = (now - p.start) / 900f
             val who = if (p.enemy >= 0 || p.enemy == Battle.ALLY) p.enemy else -1
             val (x, y) = footOf(who).let { it.first to (it.second - TALL * 1.1f * scaleOf(who, it.second)).coerceAtLeast(u * 4.2f) }
             text.color = 0xFF000000.toInt(); c.drawText(p.text, x + 2f, y - t * u * 2.2f + 2f, text)
