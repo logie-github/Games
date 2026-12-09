@@ -583,6 +583,26 @@ The base readout shows the days left. The bandaged stump is not drawn on the fig
   given a place, traded with, sent on, or let in and then robbed, killed or kept to work. Each choice goes through
   `Game.deed`, so the companions judge it.
 
+## Tutorial, help and the People screen
+
+The game explains itself in cards (`Topic` in `engine/.../Tutorial.kt`: a title and two to four sentences each).
+`Tutorial` (app) shows a card over the whole window, once, and remembers it in the `brink` preferences under `tut_` and
+the card's key; cards asked for together queue up, and wait while a `Curtain` is shut.
+
+- **Opening**: the first time the base is shown, five cards in order: Leon alone, the day's four sections, the cameras,
+  being known and witnessed, and that the dead stay dead.
+- **First meetings**: a card the first time each of these comes up. The loadout before a trip and the first fight are
+  held back until their card is closed (`Tutorial.gate`, called from `MainActivity.show`), and so is the first talk
+  box, so its clock does not run behind the card (`Tutorial.hold`). A raid's card comes up with the raid. The rest are
+  read off the state of things at the base (`Topic.due`, shown by `Tutorial.state` whenever the base comes up or the
+  section turns): company, a wound, a bite, a scout or tail out front, rain, fog, a cold snap, the dead on the fence,
+  and the first night.
+- **Camp > Help** (`HelpView`) lists every card to read again; the opening ones are amber, the ones not met yet dimmer.
+- **Camp > People** (`PeopleView`) has a card for everybody in the party: health, where they stand as a word
+  (`Standing.word`: Upright from 50, Decent from 15, Neutral above -15, Self-serving above -50, Ruthless below), approval as a bar
+  with marks at 25 and 10 (`Morals.SOUR`, `Morals.LEAVES`), wounds and a bite with the days left, and limbs lost.
+  Whoever leads is not judged and has no bar. How the leader has behaved (`Game.morality`) is under the title.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

@@ -292,6 +292,7 @@ class MainActivity : Activity() {
             lateinit var talk: TalkView
             talk = TalkView(this, face, title, sub, lines, options, gauge, seconds) { over.removeView(talk); onPick(it) }
             over.addView(talk, FrameLayout.LayoutParams(MATCH, MATCH))
+            Tutorial.hold(this, com.logie.brink.engine.Topic.PEOPLE, talk)
             talk.alpha = 0f; talk.animate().alpha(1f).setDuration(140L).start()
             busy = talk
             return
@@ -338,6 +339,7 @@ class MainActivity : Activity() {
     private fun sleep(): Unit = curtain("DAY ${game.camp.day + 1}", "Morning") { morning() }
     /** The base's rooms in the light of the section of the day it is. */
     private fun syncTime() { syncRooms(); feed.outlook = game.outlook
+        Tutorial.state(this, game)
         feed.yardShut = !game.camp.breached; feed.optics = game.camp.level(com.logie.brink.engine.Upgrade.OPTICS) > 0; feed.vague = game.vague
         feed.log = if (game.camp.hour == com.logie.brink.engine.Hour.MORNING) game.log.toList() else emptyList()
         feed.scanner = game.camp.level(com.logie.brink.engine.Upgrade.SCANNER) > 0
@@ -425,6 +427,7 @@ class MainActivity : Activity() {
         game.recruit(com.logie.brink.engine.Where.DOOR, rnd)?.let { r -> stranger(baseLayer, r) { busy = null }; return }
         val raiders = bands.raid(rnd, game.raidEase, npcIds)
         if (raiders != null) {
+            Tutorial.show(this, com.logie.brink.engine.Topic.RAID)
             report()
             ask(baseLayer, "At the door", listOf("Somebody is forcing the door. It is people you let go, back with ${raiders.armed}."), listOf("Defend the base")) {
                 val view = BattleView(this, game, game.fight(raiders.enemies(), spoils = raiders.loot)) { result ->
@@ -481,7 +484,7 @@ class MainActivity : Activity() {
             if (left > 0) "$left of the day's sections left. Building, cooking, repairs, the bench, treating wounds, a nap and a trip out each take one." else "Midnight: only sleep is left.",
             "Parts in the stash: ${camp.parts(game.stash)}. Food in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day)." + if (camp.cooked) " A meal is cooked for tonight." else "",
             "Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "")),
-            listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "Close")) { pick ->
+            listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "People", "Help", "Close")) { pick ->
             when (pick) {
                 0 -> ask(baseLayer, "Build", listOf("Each level takes parts from the stash and a section of the day."),
                     ups.map { u -> if (camp.level(u) >= com.logie.brink.engine.Camp.MAX_LEVEL) "${u.label} ${camp.level(u)} (built)" else "${u.label} ${camp.level(u)} > ${camp.level(u) + 1}  (${camp.cost(u)} parts)" } + "Back") { i ->
@@ -510,6 +513,8 @@ class MainActivity : Activity() {
                 2 -> sleep()
                 3 -> jobsMenu()
                 4 -> journal()
+                5 -> PeopleView(this, game) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) }
+                6 -> HelpView(this) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) }
                 else -> busy = null
             }
         }
@@ -533,6 +538,7 @@ class MainActivity : Activity() {
     }
 
     private fun show(v: View) {
+        if (Tutorial.gate(this, game, v, v === baseLayer) { show(v) }) return
         // every change of screen goes down to black and comes up out of it instead of cutting
         val old = findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0)
         fun place() {
@@ -559,6 +565,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
         if (busy?.isShown == true) return
+        if (Tutorial.up) return
         if (statsSheet?.isShown == true) { show(status); return }
         if (feed.isShown || status.isShown) show(baseLayer) else super.onBackPressed()
     }
