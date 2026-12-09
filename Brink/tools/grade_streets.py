@@ -31,6 +31,7 @@ same primitives a Canvas has (see cold(), fog(), rain()). With --snow it also wr
 (light dusting, heavy fall, settled by day and at midnight, footprints fresh and aged), the
 quarter-size snow mask the game would ship (<name>_snowcover.webp, see snow_file()), a check of that
 mask drawn the way the game would, and the surface classes (<name>_snowmask.png).
+--sidewalk NAME picks how snow lies on the paving (plain, lawn, thin, shovelled, crisp; see SIDEWALKS).
 Needs numpy, scipy and Pillow.
 """
 import json
@@ -557,20 +558,48 @@ def surfaces(f, an):
     pink = r - g > 32                           # redder than any siding: paving for certain
     cand = (conc_c & (~boards | spatter | pink)) | (film & spatter) | (blood & below & spatter)
     cand = ndi.binary_opening(cand, iterations=1)
-    found = grass | asphalt
     ruled = conc_c & boards & ~cand
-    reach = np.zeros(w, int); ruled_run = np.zeros(w, int)       # rows since ground was last seen in this column, and rows of ruled paving passed
-    for y in range(h - 1, int(hz), -1):
-        row = found[y] | (cand[y] & (reach <= 6) & (ruled_run <= 34))
-        found[y] = row
-        skip = ruled[y] & ~row
-        reach = np.where(row, 0, np.where(skip, reach, reach + 1))
-        ruled_run = np.where(row, 0, ruled_run + skip)
+    def climb(found, cand):
+        reach = np.zeros(w, int); ruled_run = np.zeros(w, int)       # rows since ground was last seen in this column, and rows of ruled paving passed
+        for y in range(h - 1, int(hz), -1):
+            row = found[y] | (cand[y] & (reach <= 6) & (ruled_run <= 34))
+            found[y] = row
+            skip = ruled[y] & ~row
+            reach = np.where(row, 0, np.where(skip, reach, reach + 1))
+            ruled_run = np.where(row, 0, ruled_run + skip)
+        return found
+    found = climb(grass | asphalt, cand)
+    # a driveway or cross path further off is ruled by its slab joints as densely as siding is by its
+    # boards, so the climb stops in it and leaves drips. But paving lies level with the paving found
+    # beside it, running on along the same row; siding stands behind a footing or trim that breaks the
+    # row, and it rests straight on the paving below it, where a door or wall has the dark gap of its
+    # footing between. So ruled paving joined along its row to paving already found, and propped from
+    # below by paving with no more than a joint's width of gap, counts, and the climb goes on from there.
+    level = ((l > 48) & (r - b > 4) & (l < 175) | (blood & spatter)) & below & ~grass & ~asphalt       # any paving colour, joints and stains included
+    first = found.copy()
+    for _ in range(8):
+        flat = found & ~grass & ~asphalt
+        # and it is the colour of that paving, which a garage door standing on it is not
+        wgt = ndi.gaussian_filter(flat.astype(float), 6)
+        ext = np.stack([ndi.gaussian_filter(f[..., c] * flat, 6) for c in range(3)], -1) / np.maximum(wgt, 1e-3)[..., None]
+        alike = level & (wgt > 0.02) & (np.abs(f - ext).sum(-1) < 70)
+        propped = found.copy(); gap = np.zeros(w, int)
+        for y in range(h - 2, int(hz), -1):
+            propped[y] |= level[y] & (gap <= 3)
+            gap = np.where(propped[y], 0, gap + 1)
+        side = ndi.binary_propagation(flat, mask=flat | (alike & propped))
+        side = ndi.binary_opening(side, structure=np.ones((1, 25), bool)) | flat       # not up a post or porch column
+        grown = climb(found | (side & propped), cand | (side & propped))
+        if (grown & ~found).sum() < 50: found = grown; break
+        found = grown
+    # and whatever the climb took from there is kept only where it is broader than a post
+    found = first | (ndi.binary_opening(found & ~grass & ~asphalt, structure=np.ones((1, 41), bool)) & found)
     concrete = ndi.binary_opening(found & ~grass & ~asphalt, iterations=3)
     film &= concrete
     paving = below & ~grass & ~asphalt & (l > 48) & (r - b > 4)
     concrete |= ndi.binary_closing(concrete, structure=np.ones((37, 1), bool)) & (conc_c | film) & paving       # the stretches passed over
     concrete |= ndi.binary_closing(concrete, iterations=4) & paving                                             # joints
+    concrete |= ndi.binary_closing(concrete, structure=np.ones((1, 15), bool)) & level & ~boards                # slivers between paving on one row
     concrete &= ~blood
     ground = concrete | asphalt
     dark = (b - g > 6) & (l > 28) & (l < 74) & ~hard & ~ground
@@ -614,10 +643,20 @@ def ground_metres(mask, h, w):
     j = np.clip(np.rint(((xx - w / 2) * zz / fw + 45) / res), 0, 899).astype(int)
     return np.where((yy > hz + 1) & (zz < 70), d[i, j], 0.0)
 
-def snow_cover(f, an):
+def metres_in(mask, h, w):
+    """How far each pixel of mask lies inside it, in metres on the ground: the distance to its edge
+    straight across the plate and straight down it, each scaled by what a pixel spans at that depth,
+    whichever is less. Coarser than ground_metres for slanted edges but exact to the pixel."""
+    dz = np.maximum(np.arange(h) - HORIZON * h, 1.0)[:, None]
+    across = ndi.distance_transform_edt(mask, sampling=(1000, 1)) * EYE / dz
+    down = ndi.distance_transform_edt(mask, sampling=(1, 1000)) * FOCAL * w * EYE / dz ** 2
+    return np.minimum(across, down) * mask
+
+def snow_cover(f, an, sidewalk=None):
     """{"dust": mask of a light dusting, "settled": mask of lying snow, "tone": 0..1 how lit each snow
-    pixel is, "wear": 0..1 how much tyres have dirtied it}. The masks are cut with a 2 px grain so the
-    snow's edge is as blocky as the plate."""
+    pixel is, "wear": 0..1 how much tyres or feet have dirtied it}. The masks are cut with a 2 px grain
+    so the snow's edge is as blocky as the plate. sidewalk (default SIDEWALK) picks how snow lies on the
+    paving, see SIDEWALKS."""
     sf = an["sf"]; h, w = f.shape[:2]; l = lum(f)
     rng = np.random.default_rng(11)
     cell = np.kron(rng.random((h // 2 + 1, w // 2 + 1)), np.ones((2, 2)))[:h, :w]
@@ -649,14 +688,72 @@ def snow_cover(f, an):
     tone += (lump - 0.5) * 0.45 * sf["grass"] + (cell - 0.5) * 0.14
     dip = (ndi.gaussian_filter(l, 4) - ndi.gaussian_filter(l, 1)) / np.maximum(ndi.gaussian_filter(l, 4), 1)
     tone -= 0.9 * smooth(dip, 0.03, 0.14) * (sf["concrete"] | sf["asphalt"])
+    settled, tone, pwear = sidewalk_snow(sidewalk or SIDEWALK, sf, settled, tone, low / np.maximum(ref, 1), smooth(dip, 0.03, 0.14), cell, lump, patch, rng)
     lip = np.zeros((h, w), bool)
     for k in (1, 2, 3): lip[:-k] |= settled[:-k] & ~settled[k:] & ~sf["asphalt"][:-k]
     lip &= ~ndi.binary_opening(~settled, iterations=2) | True
     tone = np.where(lip & (sf["roof"] | sf["cap"]), np.minimum(tone, 0.15), tone)
     tone = np.round(np.clip(tone, 0, 1) * 6) / 6
     onground = ndi.uniform_filter((sf["grass"] | sf["concrete"] | sf["asphalt"]).astype(float), 31) > 0.3      # not a red car
-    return {"dust": d, "settled": settled, "tone": tone, "wear": np.clip(wear * 0.75 + track * 0.5, 0, 1),
+    return {"dust": d, "settled": settled, "tone": tone, "wear": np.clip(np.maximum(wear * 0.75 + track * 0.5, pwear), 0, 1),
             "stain": ndi.binary_dilation(sf["blood"] & onground & (ndi.uniform_filter(sf["blood"].astype(float), 41) > 0.08), iterations=4) | sf["film"]}
+
+SIDEWALK = "plain"
+SIDEWALKS = {    # --sidewalk NAME: how snow lies on the paving (sidewalks, paths, driveways, kerbs)
+    "plain":     "an even sheet at the top of the ramp, every slab joint drawn as a dark line",
+    "lawn":      "the lawns' snow carried over: same tones and lumps, joints buried",
+    "thin":      "a thin, broken cover: paving shows through, the middle of the path trodden",
+    "shovelled": "path cleared to packed grey snow, banks thrown up along both edges",
+    "crisp":     "the lawns' snow, a lightly trodden middle and the joints as faint broken dimples",
+}
+
+def sidewalk_snow(style, sf, settled, tone, rel, dip, cell, lump, patch, rng):
+    """(settled, tone, wear) with the paving done in the given SIDEWALKS style. rel is the plate's
+    lightness against its surroundings (shadow of a car or wall < 1), dip how much a pixel is a joint."""
+    h, w = settled.shape
+    pave = sf["concrete"] & ~sf["blood"]
+    wear = np.zeros((h, w))
+    if style == "plain" or not pave.any(): return settled, tone, wear
+    def cloud(sig):
+        x = ndi.gaussian_filter(rng.random((h, w)), sig); return (x - x.min()) / (np.ptp(x) + 1e-9)
+    fine = cloud(3)
+    lit = 0.35 + 0.65 * smooth(rel, 0.62, 1.0)                     # shade cast on it stays, the joints do not
+    lumpy = lit - 0.12 + (lump - 0.5) * 0.45 + (cell - 0.5) * 0.14  # the lawn's own roll and grain
+    inside = metres_in(pave, h, w)                                 # metres in from the edge of the paving
+    middle = smooth(inside, 0.18, 0.45)
+    if style == "lawn":
+        tp = lumpy
+        cover = settled | pave
+    elif style == "crisp":
+        tp = lumpy - 0.22 * ((dip > 0.3) & (cell > 0.3))            # a joint shows as a soft broken dimple
+        wear = 0.50 * middle * smooth(0.6 * patch + 0.4 * fine, 0.3, 0.65) * pave
+        cover = settled | pave
+    elif style == "thin":
+        tp = lumpy - 0.04
+        n = 0.85 * cloud(6) + 0.15 * cell                            # clumps, not single grains
+        cover = (n > 0.30 + 0.16 * middle) | (dip > 0.3)            # snow drifts into the joints
+        wear = (0.20 + 0.40 * smooth(patch, 0.4, 0.7)) * middle * pave
+    elif style == "shovelled":
+        out = metres_in(~pave, h, w)                               # metres out from the paving's edge
+        bank = (pave & (inside < 0.20)) | (sf["grass"] & (out > 0) & (out < 0.25))
+        lane = pave & ~bank
+        tp = np.where(bank, lit - 0.04 + (lump - 0.5) * 0.45 + (cell - 0.5) * 0.14,
+                      lit - 0.22 + (lump - 0.5) * 0.35 + (fine - 0.5) * 0.30 + (cell - 0.5) * 0.12)
+        face = np.zeros((h, w), bool)                              # the side of a bank seen from the street is in shade
+        for k in (1, 2, 3, 4): face[:-k] |= bank[:-k] & lane[k:]
+        slope = bank & ndi.binary_dilation(lane, iterations=2)     # and so is its inner slope, beside the cleared lane
+        tp = np.where(face, np.minimum(tp, 0.30), np.where(slope, np.minimum(tp, lit - 0.30), tp))
+        scraped = (0.7 * cloud(3) + 0.3 * cell) > 0.74              # where the shovel went down to the paving
+        cover = np.where(lane, ~scraped, True) | (sf["grass"] & bank)
+        wear = np.where(lane, 0.35 + 0.30 * smooth(fine, 0.3, 0.7), 0.0)
+        settled = np.where(bank & sf["grass"], True, settled)
+        tone = np.where(bank & sf["grass"], tp, tone)
+    else:
+        raise ValueError(f"unknown sidewalk style {style!r}: one of {', '.join(SIDEWALKS)}")
+    settled = np.where(pave, cover, settled)
+    tone = np.where(pave, np.round(np.clip(tp, 0, 1) * 6) / 6, tone)
+    wear = np.round(np.clip(wear * 3 + (cell - 0.5) * 0.9, 0, 3)) / 3 * pave       # in steps, dithered on the 2 px grain
+    return settled, tone, wear
 
 def snow_paint(base, cov, level, tod):
     """base with snow of the given level ("dust" or "settled") in the colours of a time of day."""
@@ -816,6 +913,10 @@ def sheet(cells, cw=600, cols=3):
 def main(argv):
     def opt(name): return argv[argv.index(name) + 1] if name in argv else None
     only, samples = opt("--only"), opt("--samples")
+    global SIDEWALK
+    if opt("--sidewalk"):
+        SIDEWALK = opt("--sidewalk")
+        if SIDEWALK not in SIDEWALKS: sys.exit(f"--sidewalk: one of {', '.join(SIDEWALKS)}")
     out = Path(samples or opt("--out") or OUT); out.mkdir(parents=True, exist_ok=True)
     only = only.split(",") if only else None
     index, total = {}, 0
