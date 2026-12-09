@@ -548,7 +548,7 @@ The cameras also follow the game's section of the day now, and print the reading
   brighter with a green cast (no colour).
 - **Back yard**: `Simulation.closed` keeps the dead out of the fenced yard until the barricades are breached.
 
-Food spoilage is not in the game and is not planned. `art/streets` and `art/streets_ransacked` hold street views
+Food spoilage is not in the game and is not planned. `art/streets`, `art/streets_ransacked` and `art/streets_bloody` hold street views
 supplied for later use (road walks and placed cameras); they are not in the build yet.
 
 ## Controls
