@@ -67,6 +67,12 @@ class Camp {
     /** Yesterday there was not enough to eat. */
     var hungry = false
         internal set
+    /** What is built, by [Upgrade] name, and each household's job by its id, for [Save]; and back in, where [m] has them. */
+    internal fun save(): Map<String, Any?> = linkedMapOf("levels" to Upgrade.values().associate { it.name to level(it) }, "jobs" to jobs.toSortedMap().entries.associate { "${it.key}" to it.value.name })
+    internal fun load(m: Map<*, *>) {
+        for (u in Upgrade.values()) levels[u.ordinal] = m.obj("levels").int(u.name, levels[u.ordinal]).coerceIn(0, MAX_LEVEL)
+        (m["jobs"] as? Map<*, *>)?.let { j -> jobs.clear(); for ((k, v) in j) { val id = (k as? String)?.toIntOrNull(); val job = Job.values().firstOrNull { it.name == v }; if (id != null && job != null) jobs[id] = job } }
+    }
     internal fun reset() { day = 1; hour = Hour.MORNING; cooked = false; breached = false; levels.fill(0); jobs.clear(); hungry = false; depth = 0 }
 
     companion object { const val PILE = 4;

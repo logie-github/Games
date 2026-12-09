@@ -20,6 +20,7 @@ import com.logie.brink.engine.HouseVisit
 import com.logie.brink.engine.Journey
 import com.logie.brink.engine.MapHouse
 import com.logie.brink.engine.ZombieRoster
+import com.logie.brink.engine.Save
 import android.view.WindowManager
 import java.util.Calendar
 
@@ -60,7 +61,11 @@ class MainActivity : Activity() {
         base.onOpenCamp = { campMenu() }
         base.clock = { "${game.camp.hour.label.uppercase()}, DAY ${game.camp.day}" }
         syncTime()
-        start.addView(StartView(this, true) { show(baseLayer) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        // the one saved run, when there is one this build can take up
+        val saved = store.read()?.takeIf { Save.usable(it, game) }
+        start.addView(StartView(this, true, saved = saved?.let { Save.summary(it) ?: "A run is saved." }, onContinue = {
+            if (saved != null && Save.read(saved, game)) { playing = true; show(baseLayer); syncHero(); syncTime(); resume() } else { store.clear(); recreate() }
+        }) { store.clear(); playing = true; show(baseLayer); keep() }, FrameLayout.LayoutParams(MATCH, MATCH))
         show(start)
         Updater.check(this)
     }
@@ -83,7 +88,7 @@ class MainActivity : Activity() {
 
     private fun setOut(house: MapHouse) {
         val trip = game.trip?.takeIf { it.house === house } ?: return
-        game.depart(house); syncSky()
+        keep(); game.depart(house); away = true; syncSky()
         val models = ZombieSprites(assets).models
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
@@ -97,7 +102,7 @@ class MainActivity : Activity() {
             },
             onArrive = { val road = com.logie.brink.engine.Road.event(kotlin.random.Random.Default, game)
                 curtain("HOUSE ${house.number}", game.neighborhood.quest(house)?.takeIf { !game.neighborhood.questDone(house) }?.label ?: "") { enter(house, road) } },
-            onFinish = { busy = null; show(baseLayer); syncHero(); report() })
+            onFinish = { away = false; keep(); busy = null; show(baseLayer); syncHero(); report() })
         busy = walk; show(walk)
     }
 
@@ -109,7 +114,7 @@ class MainActivity : Activity() {
     private fun enter(house: MapHouse, road: String? = null) {
         val zombieModels = ZombieSprites(assets).models
         val visit = HouseVisit.of(game.neighborhood, house, houseDots, zombieModels.map { it.id }, npcIds)
-        if (visit == null) { busy = null; show(baseLayer); return }
+        if (visit == null) { away = false; busy = null; show(baseLayer); return }
         // at night the houses are worse: something is already up and about in the first room
         if (game.camp.hour == com.logie.brink.engine.Hour.NIGHT) visit.din(1f)
         // the visit's clock, the light there is to work by, and the signs it leaves
@@ -404,7 +409,7 @@ class MainActivity : Activity() {
                 tell(over, r.title, "\u201C" + all[game.camp.day % all.size].text + "\u201D") { stranger(over, r, then) }; return@ask }
             val o = r.offers.getOrNull(i)
             if (o == null || !can[i]) { stranger(over, r, then); return@ask }
-            val joined = game.answer(r, o)
+            val joined = game.answer(r, o); game.waking = false; keep()
             syncHero()
             tell(over, r.title, o.after + if (joined != null) " ${joined.growth.name} has joined you." else "") { then() }
         }
@@ -433,6 +438,7 @@ class MainActivity : Activity() {
         // raiders may have come while the party was out: it is told with the rest on the way in
         com.logie.brink.engine.Raids.away(game, kotlin.random.Random.Default, npcIds)?.let { game.notices.addAll(it.lines) }
         game.arrive(hide)                                         // the trip was a section of the day, or two in rain or deep snow; one more for the long way
+        away = false; keep()
         curtain(game.camp.hour.label.uppercase(), "Day ${game.camp.day}") {
             busy = null; show(baseLayer); syncHero(); syncTime()
             val lines = game.notices.toList(); game.notices.clear()
@@ -531,11 +537,17 @@ class MainActivity : Activity() {
     private fun worked(title: String, line0: String) {
         // night work with the lights out: about one time in three somebody is hurt at it
         val dark = if (!game.camp.lights && !game.canAct && kotlin.random.Random.nextFloat() < Game.DARK) { game.player.health -= 8; listOf("Working by feel in the dark, somebody opens a hand on the tools.") } else emptyList()
-        val line = (listOf(line0) + dark + game.notices).joinToString(" "); game.notices.clear(); syncTime(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
+        val line = (listOf(line0) + dark + game.notices).joinToString(" "); game.notices.clear(); syncTime(); keep(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
     private fun morning() {
         busy = null; show(baseLayer)
-        val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
-        game.notices.addAll(game.newDay(rnd)); syncHero(); syncTime()
+        game.notices.addAll(game.newDay(dawn(0))); syncHero(); syncTime()
+        game.waking = true; keep(); wake()
+    }
+    /** The dice for a night and a morning: the same for the same street and day, so a run taken up again rolls them as they were. */
+    private fun dawn(salt: Int) = kotlin.random.Random((game.neighborhood.seed * 31 + game.camp.day) * 0x2545F4914F6CDD1DL + salt)
+    /** What the morning brings to the door. Each answer to it ends [Game.waking]; until then a run taken up comes back here. */
+    private fun wake() {
+        val bands = game.neighborhood.bands; val rnd = dawn(1)
         game.recruit(com.logie.brink.engine.Where.DOOR, rnd)?.let { r -> stranger(baseLayer, r) { busy = null }; return }
         val raiders = bands.raid(rnd, game.raidEase, npcIds)
         if (raiders != null) {
@@ -543,7 +555,7 @@ class MainActivity : Activity() {
             report()
             // what they are after and what each answer risks is said before the choice
             val raids = com.logie.brink.engine.Raids
-            fun over(r: com.logie.brink.engine.Raids.Result, more: List<String> = emptyList()) { syncTime(); tell(baseLayer, r.title, (r.lines + more).joinToString(" ")) { busy = null } }
+            fun over(r: com.logie.brink.engine.Raids.Result, more: List<String> = emptyList()) { game.waking = false; keep(); syncTime(); tell(baseLayer, r.title, (r.lines + more).joinToString(" ")) { busy = null } }
             fun door() {
                 val can = raids.canPay(game)
                 ask(baseLayer, "At the door", listOf("Somebody is forcing the door.") + raids.stakes(game, raiders),
@@ -555,7 +567,7 @@ class MainActivity : Activity() {
                         else -> {
                             val had = shotsLeft()
                             val view = BattleView(this, game, game.fight(raiders.enemies(), spoils = raiders.loot.toList())) { result ->
-                                busy = null; show(baseLayer)
+                                game.waking = false; busy = null; show(baseLayer)
                                 if (shotsLeft() < had) game.supplies.gunfire(game)
                                 if (result == BattleState.WON) over(raids.won(game, raiders))
                                 else {
@@ -580,10 +592,10 @@ class MainActivity : Activity() {
             ask(baseLayer, "Revolt", listOf("${rebels.title}, the people you put to work, have got loose and are waiting for you."), listOf("Put it down")) {
                 val had = shotsLeft()
                 val view = BattleView(this, game, game.fight(rebels.enemies(), spoils = emptyList())) { result ->
-                    busy = null; show(baseLayer)
+                    game.waking = false; busy = null; show(baseLayer)
                     if (shotsLeft() < had) game.supplies.gunfire(game)
-                    if (result == BattleState.WON) tell(baseLayer, "Put down", "They are back at work.") { busy = null }
-                    else { bands.escaped(rebels, rnd); val taken = bands.plunder(rebels, game.inventory, rnd); if (result == BattleState.LOST) fallen()
+                    if (result == BattleState.WON) { keep(); tell(baseLayer, "Put down", "They are back at work.") { busy = null } }
+                    else { bands.escaped(rebels, rnd); val taken = bands.plunder(rebels, game.inventory, rnd); if (result == BattleState.LOST) fallen() else keep()
                         tell(baseLayer, "They got away", if (taken.isEmpty()) "They are out, and they will be back." else "They are out with " + taken.joinToString(" and ") { "the ${it.name}" } + ", and they will be back.") { busy = null } }
                 }
                 busy = view; show(view)
@@ -592,9 +604,32 @@ class MainActivity : Activity() {
         }
         // with morale low less gets made
         val made = if (rnd.nextFloat() < game.supplies.output) bands.produce(rnd, game.inventory) else null
-        val gift = bands.visit(rnd, game.inventory)
+        val gift = bands.visit(rnd, game.inventory); game.waking = false; keep()
         val lines = game.notices.toList().also { game.notices.clear() } + listOfNotNull(made?.let { handed(it.given, it.left, "The people at the base have for you: ", "") }, gift?.let { handed(it.given, it.left, "People you were kind to came by and left: ", "") })
         if (lines.isNotEmpty()) ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null; caller() } else caller()
+    }
+
+    // ---- the one saved run
+    private val store by lazy { SaveStore(this) }
+    /** A run is under way, taken up or begun; while the start screen is up nothing is written. */
+    private var playing = false
+    /** Out of the door on a trip, until back in: what happens out there is not saved. */
+    private var away = false
+    /** [Game.runs] when the save was last written: when it moves, that run is over. */
+    private var ended = 0
+    /** Writes the run at a safe point at the base. When the run has ended since, its save is deleted instead, and the run
+     *  that starts in its place is written from its own next safe point. */
+    private fun keep() {
+        if (!playing || away) return
+        if (game.runs != ended) { ended = game.runs; store.clear(); return }
+        store.write(Save.write(game))
+    }
+    /** A run taken up from its save: an unsettled morning goes on where it was; otherwise what was not yet told is told,
+     *  and whoever is at the door is answered. */
+    private fun resume() {
+        if (game.waking) { wake(); return }
+        val lines = game.notices.toList(); game.notices.clear()
+        if (lines.isEmpty()) caller() else ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null; caller() }
     }
 
     /** Somebody who knows the way has come to the door asking for something: it is given from the stash, or they are turned away. */
@@ -664,7 +699,7 @@ class MainActivity : Activity() {
     private fun shotsLeft(): Int = com.logie.brink.engine.Items.gun(game.inventory.equipped)?.let { game.inventory.rounds(it) } ?: 0
     private fun syncHero() { rooms.hero = game.player.growth.id; houseRooms.hero = game.player.growth.id }
     /** Somebody fell: home hurt, or under permadeath gone, with whoever is next in front. */
-    private fun fallen() { game.collapse(); syncHero(); baseLayer.post { report() } }
+    private fun fallen() { game.collapse(); away = false; keep(); syncHero(); baseLayer.post { report() } }
     /** Tells what has happened and has not been told. */
     private fun report() {
         if (game.notices.isEmpty()) return
@@ -895,6 +930,9 @@ class MainActivity : Activity() {
             }
         } catch (e: Exception) { null }
     }
+
+    /** Leaving the app at the base writes the run; in a fight it keeps the save from before. */
+    override fun onPause() { if (busy !is BattleView) keep(); super.onPause() }
 
     override fun onStop() {
         music?.let { try { musicPosition = it.currentPosition } catch (e: IllegalStateException) { }; it.release() }

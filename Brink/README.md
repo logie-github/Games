@@ -834,6 +834,36 @@ what it thinks of the player and how things stand.
 - **The camp sheet** (`PromptView`): a sheet too tall for the screen puts four or more choices in two columns, and
   squeezes rows and lines if that is still not enough.
 
+## Saving
+
+There is one saved run and no way to choose when it is written or to go back to an earlier one.
+
+- **When** (`MainActivity.keep`): at the base only, with nothing under way: after every piece of work that takes a
+  section, just before going out of the door, on getting home, each morning, when the leader falls, and when the app
+  is left (`onPause`) other than in a fight. Nothing is written on a trip or in a fight: a run taken up after the app
+  was closed there starts at the door it went out of.
+- **The morning** (`Game.waking`): written once the night has passed and before what it brings to the door is settled.
+  A run taken up at that point goes on with that morning, and the night and morning are rolled from the street's seed
+  and the day (`MainActivity.dawn`), so they come out the same however often it is taken up. Each answer to the
+  morning ends it.
+- **The start screen** (`StartView`): with a save this build can read, CONTINUE (with the day, the section and who is
+  left) and NEW RUN, which asks first. Without one, a tap starts a new run.
+- **The end**: when nobody is left (`Game.runs` moves) the save is deleted; the run that starts in its place is
+  written from its first safe point.
+- **The file** (`SaveStore`): `run.json` in the app's private storage, written to `run.json.tmp`, forced to storage
+  and renamed over the old one, so a write cut short leaves the last save whole.
+- **The format** (`engine/.../Save.kt`): one JSON object with a version (`"v"`) and a section for each part of the
+  run: the day and section, the party (every stat, wound, bite, lost limb, alignment and approval), the bag and
+  stash, the camp, supplies, cameras, the journal, the street (its seed, then what has been done to the houses and
+  rooms), every household with its ties, the deeds and warning signs, trails, the outlook, the morning log, and the
+  state of the dice the street is rolled with. Whatever a save lacks reads as in a new game and unknown members are
+  passed over; a string that is not a save, or comes from a later version, is reported unusable and never throws.
+  To add a field: write it in `Save.write` (or the `save()` of the class that keeps it private) and read it back with
+  a default in `Save.read` (or that class's `load()`). The version goes up only when an old field changes meaning.
+- **Not kept**: the trip under way (the walk, the house being visited and its clock, a fight), the room of the base
+  being looked at (a run taken up opens in the living room), and the cards already read (`Tutorial` keeps those in
+  its preferences across runs).
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

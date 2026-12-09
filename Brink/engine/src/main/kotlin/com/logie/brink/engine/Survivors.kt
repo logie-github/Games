@@ -33,7 +33,9 @@ class Survivor(val modelId: String, val adult: Boolean, var arms: Arms, val look
 }
 
 /** A family (or what is left of one) and what they carry. */
-class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>) {
+class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>,
+           /** The name a saved household already went by; left out, it comes from whoever is first. */
+           named: String? = null) {
     val members: MutableList<Survivor> = members.toMutableList()
     var mood = Mood.WARY
     /** Taken to the base without a hand raised: they will never turn on the player there. */
@@ -54,7 +56,7 @@ class Band(val id: Int, members: List<Survivor>, val loot: MutableList<ItemType>
     val adults get() = members.filter { it.adult }
     val kids get() = members.filter { !it.adult }
     /** The family's name, and how they are spoken of. */
-    val surname: String = Survivors.SURNAMES[Math.floorMod(members.firstOrNull()?.lookSeed ?: 0, Survivors.SURNAMES.size)]
+    val surname: String = named ?: Survivors.SURNAMES[Math.floorMod(members.firstOrNull()?.lookSeed ?: 0, Survivors.SURNAMES.size)]
     val title get() = if (members.size == 1) surname else "The $surname family"
     val summary: String get() { val a = adults.size; val k = kids.size
         return (if (a == 1) "1 adult" else "$a adults") + when (k) { 0 -> ""; 1 -> ", 1 child"; else -> ", $k children" } }
@@ -189,9 +191,12 @@ object Survivors {
 /** Every band of survivors in the neighbourhood: the families still at home, and the ones met and on the move. */
 class Bands {
     /** By house id; null once the family has left or was never there. */
-    internal val home = HashMap<Int, Band?>()
+    internal val home = LinkedHashMap<Int, Band?>()
     val roaming = ArrayList<Band>()
     private var nextId = 1
+    /** The next id to give out, then the days left on each place where the dead lie, for [Save]; and back in. */
+    internal fun save(): List<Int> = listOf(nextId) + scenes
+    internal fun load(v: List<Int>) { if (v.isEmpty()) return; nextId = v[0].coerceAtLeast(1); scenes.clear(); scenes.addAll(v.drop(1)) }
     fun clear() { home.clear(); roaming.clear(); captives.clear(); residents.clear(); reputation = 50; leak = 0f; wealth = 0; alarm = 0; scenes.clear(); dealings.clear() }
     /** What is remembered across households: recent deeds, warning signs, and whoever is at the door asking. */
     val dealings = Dealings()

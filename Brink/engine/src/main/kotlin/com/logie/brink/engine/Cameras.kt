@@ -298,6 +298,24 @@ class Cameras(private val game: Game) {
         return lines
     }
 
+    /** All of the above for [Save], as plain values; whoever is set to the monitors by their place in the party. */
+    internal fun save(): Map<String, Any?> = linkedMapOf(
+        "out" to out.sorted(), "sentries" to sentries.map { game.party.indexOf(it) }.filter { it >= 0 }.sorted(), "looked" to looked.sorted(),
+        "trap" to trap?.let { listOf(it.camera, it.size, it.spotted) }, "passer" to passer?.who, "sighted" to sighted.sorted(), "lying" to lying.toList(),
+        "flare" to lit?.let { listOf(it.house, it.until, it.bearing, it.metres, it.armed) }, "missed" to missed.toList(),
+        "up" to up.map { listOf(it.name, it.house, it.x, it.y, it.metres) })
+    /** Puts back what [save] gave, once the party is in place. Whatever [m] lacks is as in a new game. */
+    internal fun load(m: Map<*, *>) {
+        fun ints(k: String) = m.list(k).mapNotNull { it.num()?.toInt() }
+        reset(); out += ints("out").filter { it in 1..BASE }; sentries += ints("sentries").mapNotNull { game.party.getOrNull(it) }; looked += ints("looked"); lying += ints("lying")
+        sighted += m.list("sighted").filterIsInstance<String>(); missed += m.list("missed").filterIsInstance<String>()
+        trap = m.list("trap").takeIf { it.size >= 3 }?.let { t -> Ambush(t[0].num()?.toInt() ?: YARD, t[1].num()?.toInt() ?: 2).also { it.spotted = t[2] == true } }
+        passer = m.str("passer")?.let { who -> SEEN[who]?.let { Passer(who, it) } }
+        lit = m.list("flare").takeIf { it.size >= 5 && it[0] is Number }?.let { f -> Flare(f[0].num()!!.toInt(), f[1].num()?.toInt() ?: 0, f[2] as? String ?: "north", f[3].num()?.toInt() ?: 10, f[4] == true) }
+        for (x in m.list("up")) { val c = x as? List<*> ?: continue; val name = c.getOrNull(0) as? String ?: continue; if (c.size < 5) continue
+            up.add(PlacedCamera(name, c[1].num()?.toInt() ?: continue, c[2].num()?.toFloat() ?: 0f, c[3].num()?.toFloat() ?: 0f, c[4].num()?.toFloat() ?: 0f)) }
+    }
+
     internal fun reset() { out.clear(); sentries.clear(); looked.clear(); trap = null; passer = null; sighted.clear(); lying.clear(); lit = null; missed.clear(); up.clear() }
 
     companion object {

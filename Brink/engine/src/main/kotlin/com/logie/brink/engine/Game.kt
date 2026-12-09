@@ -154,6 +154,10 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
         return done
     }
     fun canRaise(s: Stat) = points > 0 && stats[s.ordinal] < Growth.MAX_STAT
+    /** Level, experience, unspent points and the raw stats in [Stat] order, for [Save]; and back in, as far as [v] goes. */
+    internal fun save(): List<Int> = listOf(level, xp, points) + stats.toList()
+    internal fun load(v: List<Int>) { if (v.size < 3) return; level = v[0].coerceIn(1, Growth.MAX_LEVEL); xp = v[1].coerceAtLeast(0); points = v[2].coerceAtLeast(0)
+        for (i in stats.indices) v.getOrNull(3 + i)?.let { stats[i] = it.coerceIn(1, Growth.MAX_STAT) } }
     /** Puts one point into [s]; false when there is none to spend or the stat is at its top. Stamina's extra health
      *  is there at once. */
     fun raise(s: Stat): Boolean {
@@ -273,7 +277,7 @@ object AreaMap {
 
 /** Everything the player carries between screens. */
 /** A game. It starts with one person, Leon; with [full] all six are there from the first day. */
-class Game(private val full: Boolean = false) {
+class Game(private var full: Boolean = false) {
     val house = House()
     /** The houses on the map: generated from a seed, kept until [newGame]. */
     var neighborhood: Neighborhood = Neighborhood.empty()
@@ -518,6 +522,7 @@ class Game(private val full: Boolean = false) {
         }
     }
     private fun restart() {
+        runs++
         party.clear(); party.addAll((if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
         strangers.clear(); if (!full) strangers.addAll(Growth.all.drop(1)); dropped = null
         camp.reset(); supplies.reset(); cams.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
@@ -687,7 +692,7 @@ class Game(private val full: Boolean = false) {
     }
     /** Whoever was out there is dead or driven off. */
     fun dealt() { lurker = null; prints?.noted = true }
-    private val sky = kotlin.random.Random(kotlin.random.Random.nextLong())
+    private val sky = Dice(kotlin.random.Random.nextLong())
     /** What it is like outside this section of the day; the cameras show it. */
     var outlook = Outlook.calm
     /** What it was like when the trip now under way set out. */
@@ -739,6 +744,28 @@ class Game(private val full: Boolean = false) {
     }
     /** An hour lying down: a little health back for everybody and a day off every wound, with nothing from the stash, and a section gone. */
     fun nap(): Boolean { if (!canAct) return false; for (p in party) { p.health += NAP; p.mend(Supplies.NAP_MEND) }; return spend() }
+
+    /** How many times it has started over with nobody left: when this moves, the run that was is finished. */
+    var runs = 0
+        private set
+    /** The night is over and what the morning brings to the door is not settled yet. Whoever shows the game sets and
+     *  clears it; a run loaded with it set is taken up at that point, so that a morning cannot be dodged by leaving. */
+    var waking = false
+    /** The private parts of the run for [Save], as plain values: who leads and who is along by their place in the party, the prints out front by their place in [trails]. */
+    internal fun save(): Map<String, Any?> = linkedMapOf("full" to full, "waking" to waking, "morality" to morality, "lead" to party.indexOf(player), "second" to (companion?.let { party.indexOf(it) } ?: -1),
+        "waits" to waits.toSortedMap(), "snowed" to snowed, "prints" to (prints?.let { trails.indexOf(it) } ?: -1), "herd" to herd, "drawn" to drawn, "lurker" to lurker?.name,
+        "unseen" to unseen.toList(), "sky" to sky.state.toString(), "dropped" to dropped?.let { d -> listOf<Any?>(d.first) + d.second.map { it.id } })
+    /** Puts back what [save] gave, once the party and the trails are in place. Whatever [m] lacks stays as it is. */
+    internal fun load(m: Map<*, *>) {
+        full = m.bool("full", full); waking = m.bool("waking"); morality = m.int("morality", morality).coerceIn(-100, 100)
+        player = party.getOrNull(m.int("lead", 0)) ?: party[0]; companion = party.getOrNull(m.int("second", -1))?.takeIf { it !== player }
+        (m["waits"] as? Map<*, *>)?.let { w -> waits.clear(); for ((k, v) in w) if (k is String && v is Number) waits[k] = v.toInt() }
+        snowed = m.bool("snowed", snowed); prints = trails.getOrNull(m.int("prints", -1)); herd = m.int("herd", herd); drawn = m.int("drawn", drawn)
+        lurker = m.str("lurker")?.let { n -> Lurk.values().firstOrNull { it.name == n } }
+        (m["unseen"] as? List<*>)?.let { unseen.clear(); unseen.addAll(it.filterIsInstance<String>()) }
+        sky.state = m.long("sky", sky.state)
+        dropped = (m["dropped"] as? List<*>)?.let { d -> (d.firstOrNull() as? Number)?.let { h -> h.toInt() to d.drop(1).mapNotNull { Save.item(it as? String) } } }
+    }
 
     companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15; const val TREAT_DAYS = 3; const val SCAR = 0.35f; const val ESCAPE = 0.6f
         const val SCOUT = 0.03f; const val SCOUT_KNOWN = 0.15f; const val TAIL = 0.08f; const val TAIL_KNOWN = 0.2f; const val TAILED = 8f; const val PASSERS = 0.07f; const val LIT = 1.5f; const val DARK = 0.33f }

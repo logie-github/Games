@@ -226,6 +226,24 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     /** Whether any room of [house] has been looked into yet. */
     fun looked(house: MapHouse) = lurkers.keys.any { it.startsWith("${house.id}/") }
 
+    /** What the houses hold that is state and not the seed's doing, for [Save]: every private map and set here under its own name. */
+    internal fun save(): Map<String, Any?> = linkedMapOf(
+        "stashes" to stashes.toSortedMap().mapValues { e -> e.value.map { it.id } }, "lurkers" to lurkers.toSortedMap().mapValues { it.value.toList() }, "waves" to waves.toSortedMap(),
+        "cleared" to cleared.sorted(), "bodies" to bodies.toSortedMap().mapValues { e -> e.value.map { b -> listOf(b.model, b.human, b.look, b.x, b.y, b.day) } },
+        "rerolls" to rerolls.toSortedMap(), "quests" to quests.toSortedMap().entries.associate { "${it.key}" to it.value?.name }, "finished" to finished.sorted())
+    /** Puts back what [save] gave, over a neighbourhood just rolled from its seed. Whatever [m] lacks is left to be rolled when it is first needed. */
+    internal fun load(m: Map<*, *>) {
+        for ((k, v) in m.obj("stashes")) if (k is String && v is List<*>) stashes[k] = v.mapNotNull { Save.item(it as? String) }.toMutableList()
+        for ((k, v) in m.obj("lurkers")) if (k is String && v is List<*>) lurkers[k] = v.filterIsInstance<String>().toMutableList()
+        for ((k, v) in m.obj("waves")) if (k is String && v is Number) waves[k] = v.toInt()
+        for ((k, v) in m.obj("rerolls")) if (k is String && v is Number) rerolls[k] = v.toInt()
+        cleared += m.list("cleared").filterIsInstance<String>(); finished += m.list("finished").mapNotNull { it.num()?.toInt() }
+        for ((k, v) in m.obj("bodies")) if (k is String && v is List<*>) bodies[k] = v.mapNotNull { x -> val b = x as? List<*>; val model = b?.getOrNull(0) as? String
+            if (b == null || model == null || b.size < 6) null else Body(model, b[1] == true, b[2].num()?.toInt() ?: 0, b[3].num()?.toFloat() ?: 0f, b[4].num()?.toFloat() ?: 0f, b[5].num()?.toInt() ?: 0) }.toMutableList()
+        for ((k, v) in m.obj("quests")) { val id = (k as? String)?.toIntOrNull() ?: continue
+            if (v == null) quests[id] = null else Quest.values().firstOrNull { it.name == v }?.let { quests[id] = it } }
+    }
+
     fun reroll(newSeed: Long) { seed = newSeed; plans.clear(); stashes.clear(); lurkers.clear(); bodies.clear(); rerolls.clear(); bands.clear(); waves.clear(); cleared.clear(); quests.clear(); finished.clear(); opened.clear(); unlocked.clear() }
 
     /** The house whose roof is under [p] (map pixels), if any. */
