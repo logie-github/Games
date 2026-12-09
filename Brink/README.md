@@ -522,7 +522,8 @@ it is read; the base screen does not state it.
   the crowd), the escape check (8 points per step) and the chance of a wound (8 points per step).
 - **Rain** (`Rain`: clear, drizzle, rain, storm), rolled each morning and inclined to stay. `RainFx` draws a grey-blue
   wash and streaks over the cameras and the road map. Road events fall to 80/50/20%, each member of a household not yet
-  visited is 5/15/25 points likelier to be at home, and from rain up a trip takes two sections (`Game.arrive`).
+  visited is 5/15/25 points likelier to be at home, and from rain up a trip takes two sections (`Game.arrive`), as it
+  does in heavy snowfall or deep snow.
 - **Armed people passing** (12% a section, less in rain): three figures on the cameras who walk at the nearest zombie
   and put it down; the bodies lie 45 seconds. `Game.depart` while they are about sets `Bands.watched`, which makes that
   night's raid by strangers 1.5x as likely.
@@ -542,8 +543,9 @@ The cameras also follow the game's section of the day now, and print the reading
 - **Morning log** (`Game.log`): what the cameras caught overnight, written as it happened, shown on the camera screen
   in the morning.
 - **Noise** (`Game.loud`): a fight won with a gun out pushes the street one step worse for four sections.
-- **Fog** (10% of dry days): the cameras show nothing and give no reading; being seen leaving or followed is half as
-  likely. **Cold snap** (10% of days): half again as many meals are needed and wounds do not mend that night.
+- **Fog** (a dry day's chance by the season, 10% in mild weather): the cameras show nothing and give no reading; being
+  seen leaving or followed is half as likely. **Cold snap** (in the cold seasons only): half again as many meals are
+  needed that night, and without a fire nothing mends (see "Snow and seasons").
 - **Storm**: static fades in and out over the feeds. **Night**: near black until `Upgrade.OPTICS` is built, then
   brighter with a green cast (no colour).
 - **Back yard**: `Simulation.closed` keeps the dead out of the fenced yard until the barricades are breached.
@@ -582,6 +584,51 @@ The base readout shows the days left. The bandaged stump is not drawn on the fig
   scout. The wounded can be carried in (a healing item; they become a resident), robbed, or left. Refugees can be
   given a place, traded with, sent on, or let in and then robbed, killed or kept to work. Each choice goes through
   `Game.deed`, so the companions judge it.
+
+## Snow and seasons
+
+`Seasons.kt` (engine). None of it happens in `Game(true)`, which stays mild; `Game.extremes` gates it with fog and herds.
+
+- **Seasons** (`Season.of(day)`): a year of 30 days that goes round. Mild (days 1 to 10): rain as before, fog 10% of
+  dry days. Turning cold (11 to 16): cold snaps 25% of days, fog 5%, snow 8% a section on dry days. Snow (17 to 25):
+  cold snaps 40% of days, snow 18% a section, no rain and no fog. Thaw (26 to 30): rain, fog 20%, no cold and no snow.
+  A cold snap is a dry day.
+- **Tint**: every season has a colour and a strength (mild warm gold 6%, turning cold amber 9%, snow cold blue 12%,
+  thaw grey-green 7%), multiplied by the section of the day: morning 1, afternoon 1.1, night 0.8, midnight 0.6
+  (`Season.wash(hour)`, `Seasons.LIGHT`). `RainFx.draw` lays it over the exterior cameras and the road map.
+- **Snow falling** (`Snow`: none, light, heavy; `Outlook.snow`), rolled each section (`Seasons.fall`): once falling it
+  goes on as it was 40% of the time, and new snow is heavy 30% of the time. `RainFx.snow` draws the flakes, near ones
+  larger and faster, heavy snow driven sideways.
+- **Snow lying** (`Cover`: none, dusting, covered; `Outlook.cover`, from `Camp.depth` 0..6): a section of light snow
+  adds 1 and of heavy 2, and from 4 the ground is covered. It melts by the night (`Seasons.melt`): 1 step in the cold
+  seasons, 2 in the thaw, 3 in mild weather, and not at all after a day on which it snowed or on a night of hard cold.
+  The cameras show it for now as a white wash over the lower half of the picture (`RainFx.lying`).
+- **Travel**: a dusting and light snow change nothing; heavy snowfall or covered ground makes a trip two sections, as
+  rain does (`Outlook.sections`). It costs time only.
+- **Trails** (`Game.trails`, each a `Trail` with `kind`, `spot`, `age`): marks left on lying snow. `Marks.OWN` from the
+  door to the street on every `Game.depart`; `Marks.STRANGER` for a scout (up to the door), a tail, the wounded,
+  refugees and armed people passing (along the street); `Marks.DEAD` drag-marks, with the way they went, whenever
+  the street is at "many" or worse; `Marks.BLOOD`. A trail is fresh, a few hours old after a section, nearly gone
+  after four sections or one section of light snow on it, and gone after eight sections, a second fall of light
+  snow, any heavy snow, or the melt. `Spot` gives the area and the cameras a trail at the base lies under, for the
+  footprints to be drawn later; for now `Game.tracks()` is printed on the camera screen.
+- **Your own tracks**: while one shows, a scout each section and a tail after a trip are 1.5x as likely
+  (`Seasons.TRACKED`, `Game.scoutChance`, `Game.tailChance`). Coming home over snow is a choice (`Game.arrive(hide)`):
+  walk straight in, which leaves a fresh trail, or take the long way and brush it out, which takes one more section
+  (it has to be there to spend: `Game.canHide`) and leaves none.
+- **Other people's tracks**: prints nobody at the base saw made (no watch, and the log missed them) are in the next
+  morning's log as footprints to the door or along the front, if they are still in the snow by then.
+- **At another house**: arriving over snow, a line says what the door shows (`Prints`): untouched snow when nobody is
+  in, prints in and none out when somebody is, prints both ways when only part of a household not yet met is at home.
+- **The dead**: while snow lies they fight at 85% of their speed in a dusting and 70% in deep snow (`Cover.drag`,
+  copies made in `Game.fight`; people are not slowed), and a clean break in `Game.escape` is 10 points likelier.
+- **Blood**: a fight won out of doors over snow (on the road, or out front) leaves a red patch: 6 on `Bands.alarm` at
+  once and 2 more each night it shows, until it melts or is snowed over like a trail (it does not go with time).
+- **Fire** (`Camp.fire`, Camp > Work): matters on nights of cold snap or snow, falling or lying (`Outlook.chill`). On:
+  rest and mending as usual, and the smoke adds 2 to what is known of the base. Off: no smoke, rest heals half,
+  wounds do not mend, and each companion loses 2 approval. A chip on the base screen says which while it matters.
+
+Snow does not come indoors, and nothing here spoils food or wears weapons.
 
 ## Controls
 

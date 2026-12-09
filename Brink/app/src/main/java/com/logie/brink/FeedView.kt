@@ -89,6 +89,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     var optics = false
     /** What the cameras caught overnight, shown under the reading in the morning. */
     var log: List<String> = emptyList()
+    /** What the cameras make of the marks in the snow about the house, shown under the reading. */
+    var tracks: List<String> = emptyList()
+    /** The marks themselves, each with whose they are, how old, and the area and cameras they lie in. They are not
+     *  drawn yet: the footprints, drag-marks and blood go on the plates when that art is in. */
+    var trails: List<com.logie.brink.engine.Trail> = emptyList()
     /** Whether the street can be made out; when not, the reading says so. */
     var vague = false
     /** Somebody standing out front with an interest in the house; tapping them sends the player out of the front door
@@ -533,7 +538,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
         if (!interior) {
             if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
-            RainFx.draw(canvas, feedRect, outlook.rain, now)
+            RainFx.lying(canvas, feedRect, outlook.cover)                       // a hint of snow on the ground until the plates have their own
+            RainFx.draw(canvas, feedRect, outlook.rain, now)                    // the season's tint, snow coming down, rain
             if (outlook.cold) { fill.color = 0x30C8E0FF; canvas.drawRect(feedRect, fill) }
             if (outlook.fog) { fill.color = 0xD8B8BCC4.toInt(); canvas.drawRect(feedRect, fill) }
             // night: brighter with a cast of green once the optics are in, close to black before
@@ -661,8 +667,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         // what the street says about going out, read off the picture for whoever is watching
         if (!interior) { hud.textSize = u * 0.85f
-            val lines = outlook.read(vague, scanner) + (if (stalker != null) listOf(lurkLine) else emptyList()) + log.map { "Overnight: $it" }
-            lines.forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed") || line == lurkLine) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
+            val lines = outlook.read(vague, scanner) + (if (outlook.fog) emptyList() else tracks) + (if (stalker != null) listOf(lurkLine) else emptyList()) + log.map { "Overnight: $it" }
+            lines.forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed") || line.startsWith("Blood") || line == lurkLine) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
                 canvas.drawText(line.uppercase(), feedRect.left + u, feedRect.top + u * (4.4f + i * 1.25f), hud) }
             hud.color = 0xFFE8E6F0.toInt() }
         hud.clearShadowLayer()

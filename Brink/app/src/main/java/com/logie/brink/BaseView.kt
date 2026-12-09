@@ -337,7 +337,8 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
             1 to all.count { it.kind == com.logie.brink.engine.ItemKind.AMMO }.toString(),
             2 to all.count { it.kind == com.logie.brink.engine.ItemKind.PART }.toString(),
             3 to (game.party.size + (b.residents + b.captives).sumOf { it.members.size }).toString(),
-            4 to if (game.camp.hungry) "HUNGRY" else "FED") + listOfNotNull(game.bitten?.let { 5 to "${it.growth.name.uppercase()} BITTEN: ${it.bitten!!.second} D" })
+            4 to if (game.camp.hungry) "HUNGRY" else "FED") + listOfNotNull(game.bitten?.let { 5 to "${it.growth.name.uppercase()} BITTEN: ${it.bitten!!.second} D" },
+                if (game.outlook.chill) 6 to (if (game.camp.fire) "FIRE" else "NO FIRE") else null)
         var x = u * 1f; val y = u * 4.3f; val h = u * 1.3f
         text.textSize = u * 0.7f; text.typeface = Ui.typeBold; text.textAlign = Paint.Align.LEFT
         for ((icon, label) in chips) {
@@ -345,7 +346,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
             val r = RectF(x, y, x + w, y + h)
             fill.color = 0xC0141B22.toInt(); c.drawRoundRect(r, h / 2f, h / 2f, fill)
             val cx = x + h * 0.55f; val cy = y + h / 2f; val s = h * 0.26f
-            val hot = (icon == 4 && game.camp.hungry) || icon == 5
+            val hot = (icon == 4 && game.camp.hungry) || icon == 5 || (icon == 6 && !game.camp.fire)
             fill.color = if (hot) Ui.DANGER else Ui.GOLD; stroke.color = fill.color; stroke.strokeWidth = u * 0.09f
             when (icon) {
                 0 -> { c.drawCircle(cx - s * 0.15f, cy + s * 0.1f, s * 0.9f, fill); c.drawLine(cx + s * 0.2f, cy - s * 0.7f, cx + s * 0.8f, cy - s * 1.2f, stroke) }                 // something to eat
@@ -353,6 +354,7 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
                 2 -> { c.drawCircle(cx, cy, s * 0.8f, stroke); for (k in 0 until 6) { val a = k * 1.0472f; c.drawLine(cx + kotlin.math.cos(a) * s * 0.8f, cy + kotlin.math.sin(a) * s * 0.8f, cx + kotlin.math.cos(a) * s * 1.25f, cy + kotlin.math.sin(a) * s * 1.25f, stroke) } }   // a cog
                 3 -> { c.drawCircle(cx, cy - s * 0.55f, s * 0.5f, fill); c.drawRoundRect(cx - s * 0.9f, cy + s * 0.1f, cx + s * 0.9f, cy + s * 1.2f, s * 0.5f, s * 0.5f, fill) }  // somebody
                 5 -> { c.drawLine(cx - s, cy, cx + s, cy, stroke); c.drawLine(cx, cy - s, cx, cy + s, stroke) }
+                6 -> { c.drawCircle(cx, cy + s * 0.35f, s * 0.75f, if (hot) stroke else fill); c.drawLine(cx, cy - s * 0.2f, cx, cy - s * 1.2f, stroke) }                              // a fire: lit, or only the grate
                 else -> { c.drawArc(cx - s, cy - s * 1.1f, cx + s, cy + s * 0.9f, 0f, 180f, true, if (hot) stroke else fill) }                                                  // a bowl
             }
             text.color = if (hot) Ui.DANGER else Ui.FG
