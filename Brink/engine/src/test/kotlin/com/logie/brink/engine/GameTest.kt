@@ -134,7 +134,7 @@ class ItemCatalogTest {
         // enough is known of the place that a section seldom passes without somebody looking it over
         var g = Game(); var tries = 0
         g.neighborhood.bands.leak = 100f
-        while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay(); g.spend() }
+        while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay() else g.spend() }
         org.junit.jupiter.api.Assertions.assertEquals(Game.Lurk.SCOUT, g.lurker)
         // warned off, they are gone and nothing follows
         org.junit.jupiter.api.Assertions.assertTrue(g.warn(always))
@@ -142,7 +142,7 @@ class ItemCatalogTest {
         org.junit.jupiter.api.Assertions.assertEquals(0, g.neighborhood.bands.cased)
         // left alone, they go back with what they saw, and the morning's log may have it
         g = Game(); g.neighborhood.bands.leak = 100f; tries = 0
-        while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay(); g.spend() }
+        while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay() else g.spend() }
         if (g.canAct) g.spend() else g.newDay()
         org.junit.jupiter.api.Assertions.assertEquals(2, g.neighborhood.bands.cased)
         org.junit.jupiter.api.Assertions.assertNotNull(g.neighborhood.bands.raid(always, 1f, listOf("a")))
@@ -153,5 +153,34 @@ class ItemCatalogTest {
         org.junit.jupiter.api.Assertions.assertTrue(Outlook(Rain.CLEAR, Dead.SWARM, true).read(vague = true).none { it.startsWith("Armed") })
         // nothing wanders into a closed yard
         org.junit.jupiter.api.Assertions.assertTrue(Upgrade.values().contains(Upgrade.OPTICS) && Job.values().contains(Job.WATCH))
+    }
+
+    @Test fun theOthersJudgeWhatIsDoneAndABiteCostsALimb() {
+        val g = Game(true)
+        val brad = g.party.first { it.growth.id == "brad" }; val vera = g.party.first { it.growth.id == "briefcase_woman" }; val jill = g.party.first { it.growth.id == "jill" }
+        g.deed(Deed.KILL)
+        // Brad holds it against you, Vera thinks the better of you, and neither of them changes
+        org.junit.jupiter.api.Assertions.assertTrue(brad.approval < Morals.APPROVAL && vera.approval > Morals.APPROVAL)
+        org.junit.jupiter.api.Assertions.assertEquals(70, brad.align); org.junit.jupiter.api.Assertions.assertEquals(-70, vera.align)
+        // Jill is pulled toward it
+        org.junit.jupiter.api.Assertions.assertTrue(jill.align < 30)
+        org.junit.jupiter.api.Assertions.assertTrue(g.morality < 0)
+        // enough of it and Brad goes in the night
+        repeat(8) { g.deed(Deed.KILL) }
+        org.junit.jupiter.api.Assertions.assertTrue(brad.approval <= Morals.LEAVES)
+        g.newDay()
+        org.junit.jupiter.api.Assertions.assertFalse(brad in g.party)
+        // a bite: off with it, or dead in two days
+        val always = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
+        org.junit.jupiter.api.Assertions.assertNull(g.bite(false, always))
+        val limb = g.bite(true, always)!!
+        val p = g.player; val before = Stat.values().map { p.stat(it) }
+        g.stash.add(Items.herb)
+        org.junit.jupiter.api.Assertions.assertSame(p, g.amputate())
+        org.junit.jupiter.api.Assertions.assertTrue(limb in p.lost && p.bitten == null)
+        org.junit.jupiter.api.Assertions.assertTrue(Stat.values().indices.any { p.stat(Stat.values()[it]) < before[it] })
+        val h = Game(true); h.bite(true, always); val who = h.player
+        h.newDay(); org.junit.jupiter.api.Assertions.assertTrue(who in h.party)
+        h.newDay(); org.junit.jupiter.api.Assertions.assertFalse(who in h.party)
     }
 }

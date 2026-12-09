@@ -138,11 +138,12 @@ class MainActivity : Activity() {
         houseRooms.onBump = { id ->
             // everything in the room joins in: one meeting, however many there are (the fight has room for four)
             val pack = (listOf(id) + (visit.zombies - id)).take(4)
+            val hpBefore = game.player.health
             val fight = BattleView(this, game, game.fight(pack.map { z -> Zombies.enemy(Zombies.kindOf(zombieModels.first { it.id == z }), z, visit.wave) }), BattleView.Stage.of(this, visit.room.art.id)) { result ->
                 if (result == BattleState.LOST) { houseRooms.onBump = null; houseRooms.onMeet = null; fallen(); busy = null; show(baseLayer) }
                 else {
                     if (result == BattleState.WON) {
-                        game.scarred(kotlin.random.Random.Default)
+                        game.scarred(kotlin.random.Random.Default); game.bite(game.player.health < hpBefore, kotlin.random.Random.Default)
                         // they stay where they fell
                         for (z in pack) { houseRooms.zombieSpot(z)?.let { p -> visit.fell(z, false, 0, p.x, p.y, game.camp.day) }; visit.killed(z); houseRooms.removeZombie(z) }
                         houseRooms.setBodies(visit.bodies)
@@ -441,13 +442,16 @@ class MainActivity : Activity() {
                     else tell(baseLayer, ups[i].label, if (!game.canAct) "It is too late to start on that." else "That cannot be built now: it takes parts from the stash.") { campMenu() }
                 }
                 1 -> ask(baseLayer, "Work", listOf("Each of these takes a section of the day."),
-                    listOf("Cook a meal (1 food)", "Treat wounds (1 healing item)", "Nap", if (camp.breached) "Mend the barricades (1 part)" else "Barricades are sound", "Back")) { i ->
+                    listOf("Cook a meal (1 food)", "Treat wounds (1 healing item)", "Nap", if (camp.breached) "Mend the barricades (1 part)" else "Barricades are sound", game.bitten?.let { "Take off ${it.growth.name}'s ${it.bitten!!.first.label} (1 healing item)" } ?: "Nobody is bitten", "Back")) { i ->
                     when (i) {
                         0 -> if (game.cook()) worked("Cooked", "A hot meal for tonight: one thing fewer will be eaten, and everybody sleeps the better for it.")
                             else tell(baseLayer, "Cook", if (camp.cooked) "There is already a meal for tonight." else if (!game.canAct) "It is too late to cook." else "There is nothing in the stash to cook.") { campMenu() }
                         1 -> if (game.treat()) worked("Treated", "Everybody's wounds are seen to.")
                             else tell(baseLayer, "Treat wounds", if (!game.canAct) "It is too late for that." else "Nobody is hurt, or there is nothing in the stash to treat them with.") { campMenu() }
                         2 -> if (game.nap()) worked("Nap", "An hour lying down. Everybody is a little better for it.") else campMenu()
+                        4 -> { val who = game.bitten
+                            if (who == null) campMenu() else if (game.amputate() != null) worked("Done", "It is done with what there was, on the kitchen table. ${who.growth.name} will live.")
+                            else tell(baseLayer, "The bite", if (!game.canAct) "It is too late for that tonight." else "There is nothing in the stash to dress it with.") { campMenu() } }
                         3 -> if (game.repair()) worked("Mended", "The barricades are sound again.")
                             else tell(baseLayer, "Barricades", if (!camp.breached) "There is nothing to mend." else if (!game.canAct) "It is too late for that." else "Mending them takes a part from the stash.") { campMenu() }
                         else -> campMenu()

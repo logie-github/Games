@@ -262,7 +262,7 @@ class Bands {
      * come to think well of the player, some come back armed (see [Survivors.prepare]), the rest stay unsure.
      */
     fun release(b: Band, rnd: Random, bag: Inventory): Parting {
-        rep(2); leave(b); if (rnd.nextFloat() < 0.5f) learn(b)
+        onDeed?.invoke(Deed.RELEASE); rep(2); leave(b); if (rnd.nextFloat() < 0.5f) learn(b)
         if (b !in roaming) roaming.add(b)
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         if (b.mood != Mood.HOSTILE && rnd.nextFloat() < Survivors.GIFT) repeat(1 + rnd.nextInt(2)) { hand(b, bag, given, left) }
@@ -283,6 +283,7 @@ class Bands {
      *  on the move. Null (and nothing changes) when there is nothing to give. */
     fun give(b: Band, bag: Inventory): ItemType? {
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal } ?: return null
+        onDeed?.invoke(Deed.GIVE)
         val item = bag.slots[slot]!!
         bag.remove(slot); b.loot.add(item); b.mood = Mood.FRIENDLY; learn(b); wealth += 3
         leave(b); if (b !in roaming) roaming.add(b)
@@ -341,6 +342,7 @@ class Bands {
     fun exploit(b: Band, rnd: Random, bag: Inventory, player: Player, who: List<Survivor> = b.adults, resist: Boolean? = null,
                 /** A perfect hand: something better comes with it, from wherever they had it hidden. */
                 bonus: Boolean = false): Parting? {
+        onDeed?.invoke(Deed.ROB)
         if (resist ?: (rnd.nextFloat() < Survivors.EXPLOIT_FIGHT)) { provoked(b); return null }
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         // Adults are robbed of their share of what the band carries, and the player eats and rests on it; a child
@@ -365,6 +367,7 @@ class Bands {
     fun degrade(b: Band, rnd: Random, bag: Inventory, who: List<Survivor> = b.adults, resist: Boolean? = null,
                 /** A perfect hand: they drop two things as they run. */
                 bonus: Boolean = false): Parting? {
+        onDeed?.invoke(Deed.DEGRADE)
         if (resist ?: (rnd.nextFloat() < Survivors.DEGRADE_FIGHT)) { provoked(b); return null }
         for (m in who) m.broken++
         rep(-4)
@@ -378,7 +381,10 @@ class Bands {
 
     /** A fight with [who] of the band's adults was won. When that was all of them the band is finished; otherwise
      *  the ones fought are gone from it and the rest hold it against the player. True when the band is finished. */
+    /** Told of anything done to people that others will judge. */
+    var onDeed: ((Deed) -> Unit)? = null
     fun felled(b: Band, who: List<Survivor>): Boolean {
+        onDeed?.invoke(if (b.mood == Mood.HOSTILE) Deed.KILL_HOSTILE else Deed.KILL)
         if (who.containsAll(b.adults)) { beaten(b); return true }
         // the ones left saw it, and will say so
         b.members.removeAll(who); provoked(b); rep(-5); alarm += 5; return false
@@ -388,6 +394,7 @@ class Bands {
      *  family when all its adults were fought, otherwise the ones fought, as a band of their own. True when the
      *  whole band went. */
     fun capture(b: Band, who: List<Survivor> = b.adults, cowed: Boolean = false): Boolean {
+        onDeed?.invoke(Deed.CAPTURE)
         if (who.containsAll(b.adults)) {
             leave(b); roaming.remove(b); residents.remove(b); if (b !in captives) captives.add(b); b.sour(-100); b.mood = Mood.HOSTILE; b.cowed = cowed
             return true
@@ -432,6 +439,7 @@ class Bands {
     /** Friendly: Recruit. They move into the base. */
     fun recruit(b: Band): Boolean {
         if (!recruitable(b)) return false
+        onDeed?.invoke(Deed.SHELTER)
         rep(5); leave(b); roaming.remove(b); if (b !in residents) residents.add(b); b.mood = Mood.FRIENDLY
         return true
     }

@@ -135,7 +135,14 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
         private set
     /** What is wrong that a night's sleep does not mend, and the days each has left. */
     val wounds = HashMap<Wound, Int>()
-    fun stat(s: Stat) = (stats[s.ordinal] - wounds.keys.filter { it.stat == s }.sumOf { it.by }).coerceAtLeast(1)
+    fun stat(s: Stat) = (stats[s.ordinal] - wounds.keys.filter { it.stat == s }.sumOf { it.by } - lost.sumOf { it.costs[s] ?: 0 }).coerceAtLeast(1)
+    /** Where this one stands (-100..100) and what they think of how they are led (0..100). */
+    var align = Morals.start[growth.id] ?: 0
+    var approval = Morals.APPROVAL
+    /** Days left to live with a bite, and where it is; null when not bitten. */
+    var bitten: Pair<Limb, Int>? = null
+    /** What has been cut off; it shows as a bandaged stump from then on. */
+    val lost = HashSet<Limb>()
     /** Takes [w], if not already carrying it. */
     fun wound(w: Wound) { wounds[w] = Wound.DAYS; health = health }
     /** A day gone: returns what has mended. */
@@ -268,6 +275,7 @@ class Game(private val full: Boolean = false) {
     val house = House()
     /** The houses on the map: generated from a seed, kept until [newGame]. */
     var neighborhood: Neighborhood = Neighborhood.empty()
+        set(v) { field = v; v.bands.onDeed = { deed(it) } }
     /** The walk planned on the map, if any. */
     var trip: Trip? = null
         private set
@@ -319,6 +327,48 @@ class Game(private val full: Boolean = false) {
     /** [who] of the [strangers] joins the party. */
     fun join(who: Growth): Player? { if (!strangers.remove(who)) return null; return Player(who.name.uppercase(), who).also { party.add(it) } }
     val camp = Camp()
+    /** How the one who leads has behaved, -100..100. */
+    var morality = 0
+        private set
+    /** Something was done that the others will judge: those it sits well with think better of whoever leads, the rest
+     *  worse, and all but the two who never change drift a little toward it. Giving things away while the base is
+     *  hungry pleases nobody. */
+    fun deed(d: Deed) {
+        morality = (morality + d.weight).coerceIn(-100, 100)
+        for (p in party) {
+            if (p === player) continue
+            var by = Math.round(d.weight * p.align / 100f * Morals.FELT)
+            if (d.weight > 0 && camp.hungry) by -= 2
+            val was = p.approval; p.approval = (p.approval + by).coerceIn(0, 100)
+            if (p.growth.id !in Morals.fixed) p.align = (p.align + Math.round(d.weight * Morals.DRIFT)).coerceIn(-100, 100)
+            if (by >= 2) notices.add("${p.growth.name} approves.") else if (by <= -2) notices.add("${p.growth.name} disapproves.")
+            if (was > Morals.SOUR && p.approval <= Morals.SOUR) notices.add("${p.growth.name} has started keeping to the other side of the room. Much more of this and they will go.")
+        }
+    }
+    init { neighborhood.bands.onDeed = { deed(it) } }
+    /** After a fight with the dead that drew blood: seldom, and far more seldom with a weapon in the hand, teeth got through. */
+    fun bite(hurt: Boolean, rnd: kotlin.random.Random): Limb? {
+        val p = player
+        if (!hurt || p.bitten != null) return null
+        if (rnd.nextFloat() >= (if (inventory.equipped?.kind == ItemKind.WEAPON) Morals.BITE_ARMED else Morals.BITE_BARE)) return null
+        val limb = Limb.values().filter { it !in p.lost }.randomOrNull(rnd) ?: return null
+        p.bitten = limb to Morals.BITE_DAYS
+        notices.add("${p.growth.name} is bitten, on the ${limb.label}. It comes off within ${Morals.BITE_DAYS} days or the fever takes them.")
+        return limb
+    }
+    /** Whoever is bitten, first of all. */
+    val bitten get() = party.firstOrNull { it.bitten != null }
+    /** Takes the limb off to save the rest: a section of the day and something from the stash to dress it with. */
+    fun amputate(): Player? {
+        val p = bitten ?: return null
+        if (!canAct) return null
+        val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal } ?: return null
+        stash.removeAt(i)
+        val limb = p.bitten!!.first; p.bitten = null; p.lost.add(limb); p.health = (p.health - Morals.CUT).coerceAtLeast(1)
+        for (o in party) o.approval = (o.approval - Morals.SHOCK).coerceAtLeast(0)
+        notices.add("${p.growth.name}'s ${limb.label} is gone, and the stump is bound. " + limb.costs.entries.joinToString(", ") { "${it.key.label} -${it.value}" } + ", for good.")
+        spend(); return p
+    }
     /** The day from which each stranger who was met and left where they were can be met again. */
     private val waits = HashMap<String, Int>()
     /** Whoever of the [strangers] turns up [where] today, if anybody does. */
@@ -336,7 +386,7 @@ class Game(private val full: Boolean = false) {
         if (offer.hurt > 0) player.health = (player.health - offer.hurt).coerceAtLeast(1)
         if (offer.leak > 0f) neighborhood.bands.noise(offer.leak)
         val who = strangers.firstOrNull { it.id == r.who } ?: return null
-        if (offer.gone) strangers.remove(who)
+        if (offer.gone) { strangers.remove(who); deed(Deed.ABANDON) } else if (offer.joins) deed(Deed.HELP)
         waits[r.who] = camp.day + Recruits.WAIT
         return if (offer.joins) join(who) else null
     }
@@ -378,6 +428,14 @@ class Game(private val full: Boolean = false) {
         turn(wet, extremes && wet == Rain.CLEAR && sky.nextFloat() < Outlook.FOG, extremes && sky.nextFloat() < Outlook.COLD)
         log.addAll(0, unseen); unseen.clear()
         neighborhood.shelter = outlook.home
+        // a bite runs its course, and those who have had enough go in the night with what they can carry
+        for (p in party.toList()) {
+            p.bitten?.let { (limb, days) -> if (days <= 1) { p.bitten = null; lose(p); out.add("The fever from the bite took ${p.growth.name} in the night.") } else p.bitten = limb to days - 1 }
+            if (p in party && p !== player && p.approval <= Morals.LEAVES) {
+                party.remove(p); val took = stash.take(2); stash.removeAll(took.toSet())
+                out.add("${p.growth.name} is gone, and did not say goodbye." + if (took.isNotEmpty()) " So is " + took.joinToString(" and ") { "the ${it.name}" } + "." else "")
+            }
+        }
         if (!outlook.cold) for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
         val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0

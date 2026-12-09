@@ -551,6 +551,21 @@ The cameras also follow the game's section of the day now, and print the reading
 Food spoilage is not in the game and is not planned. `art/streets`, `art/streets_ransacked` and `art/streets_bloody` hold street views
 supplied for later use (road walks and placed cameras); they are not in the build yet.
 
+## Morality, approval and bites
+
+`Morals.kt`. Each of the six has an alignment (-100..100): Leon 0, Jill 30, Claire 30, Ben 0, and two that never
+move, Brad 70 and Vera -70. `Game.deed(Deed)` is called (through `Bands.onDeed`) when a household is killed, robbed,
+degraded, captured, released, given to or taken in, and when one of the five is helped or abandoned. Leon's own
+`morality` moves by the deed's weight; every companion's `approval` (starts 50) moves by `weight * align / 100 * 0.6`,
+so the good hold cruelty against whoever leads and the others hold charity against them; giving while the base is
+hungry costs 2 more with everybody. All but Brad and Vera drift 30% of the weight toward what they watch. At 25 a
+companion says so; at 10 or under they leave in the night with two things from the stash.
+
+A fight with the dead that cost health can leave a bite (`Game.bite`): 8% bare-handed, 2.5% with a weapon equipped.
+The bitten have two days. Camp > Work > "Take off ..." (`Game.amputate`) costs a section and a healing item, takes the
+hand (strength -3, agility -1) or foot (agility -3, stamina -1) for good, 30 health, and 8 approval from everybody.
+The base readout shows the days left. The bandaged stump is not drawn on the figure yet.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
