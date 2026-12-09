@@ -474,7 +474,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val ax = sprites.anchorX; val ay = sprites.anchorY
         val src = floatArrayOf(ax, ay, ax, ay - body, ax + body, ay)
         // the dead lie along the floor: the body runs across the picture, seen from above and so foreshortened
-        val dst = if (dead) floatArrayOf(foot.x, foot.y, foot.x + len * 0.95f, foot.y, foot.x, foot.y + len * 0.42f)
+        val dst = if (dead) floatArrayOf(foot.x, foot.y, foot.x + len * 0.78f, foot.y - len * 0.06f, foot.x + len * 0.05f, foot.y + len * 0.7f)
             else floatArrayOf(foot.x, foot.y, head.x, head.y, foot.x - up.y, foot.y + up.x)
         spriteMatrix.setPolyToPoly(src, 0, dst, 0, 3)
         val halfW = len * 0.2f

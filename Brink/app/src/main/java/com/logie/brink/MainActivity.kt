@@ -112,8 +112,8 @@ class MainActivity : Activity() {
         lateinit var menu: HouseView
         menu = HouseView(this, visit, game, pick = { f, done ->
                 lateinit var bar: TimingView
-                val p = game.player; val zone = (0.2f + 0.006f * (p.stat(com.logie.brink.engine.Stat.AGILITY) - 5)) * (if (p.has(com.logie.brink.engine.Perk.LIGHT_FINGERS)) 1.3f else 1f)
-                bar = TimingView(this, "Pick the lock: ${f.name}", zone.coerceIn(Nerve.MIN, Nerve.MAX), Nerve.gold(p)) { hit, perfect -> layer.removeView(bar); busy = layer; done(hit, perfect) }
+                val p = game.player; val zone = 0.2f * Nerve.wits(p) * (if (p.has(com.logie.brink.engine.Perk.LIGHT_FINGERS)) 1.3f else 1f)
+                bar = TimingView(this, "Pick the lock: ${f.name}", zone.coerceIn(Nerve.MIN, Nerve.MAX), Nerve.gold(p), Nerve.SWEEP * Nerve.poise(p)) { hit, perfect -> layer.removeView(bar); busy = layer; done(hit, perfect) }
                 layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
             }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setBodies(visit.bodies); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) { houseRooms.onBump = null; houseRooms.onMeet = null; home() }
@@ -145,6 +145,7 @@ class MainActivity : Activity() {
         houseRooms.onMeet = { approached ->
             val band = visit.band
             val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default
+            bands.spirit = game.player.stat(com.logie.brink.engine.Stat.SPIRIT)
             fun back(calm: Float) { houseRooms.resume(calm); menu.closePanel(); busy = layer; show(layer) }
             fun away(band: Band) { visit.gone(band); houseRooms.setPeople(emptyList()) }
             fun walkAway() { houseRooms.standDown(); back(4f) }
@@ -190,7 +191,7 @@ class MainActivity : Activity() {
                 /** The steady hand that settles a hostile choice short of a fight: [then] hears whether they gave way. */
                 fun nerve(act: Nerve.Act, label: String, targets: List<com.logie.brink.engine.Survivor>, then: (hit: Boolean, perfect: Boolean) -> Unit) {
                     lateinit var bar: TimingView
-                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets, bands.reputation), Nerve.gold(game.player)) { hit, perfect -> layer.removeView(bar); then(hit, perfect) }
+                    bar = TimingView(this, label, Nerve.zone(act, game.player, targets, bands.reputation), Nerve.gold(game.player), Nerve.SWEEP * Nerve.poise(game.player)) { hit, perfect -> layer.removeView(bar); then(hit, perfect) }
                     layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
                 }
                 lateinit var converse: (List<String>, Float?) -> Unit

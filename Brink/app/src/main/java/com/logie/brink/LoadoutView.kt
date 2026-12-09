@@ -61,10 +61,10 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
             r.set(left + col * (pw + gap), y + row * (ph + gap), left + col * (pw + gap) + pw, y + row * (ph + gap) + ph) }
         y = people.last().bottom + u * 1.5f
         // the bag and the stash share a cell size: eight across
-        val cell = min((cw - gap * 7) / 8f, u * 3.2f)
+        val cell = min((cw - gap * 7) / 8f, u * 2.3f)
         bagY = y
-        bag.forEachIndexed { i, r -> r.set(left + i * (cell + gap), y, left + i * (cell + gap) + cell, y + cell) }
-        y += cell + u * 1.5f
+        bag.forEachIndexed { i, r -> r.set(left + (i % 8) * (cell + gap), y + (i / 8) * (cell + gap), left + (i % 8) * (cell + gap) + cell, y + (i / 8) * (cell + gap) + cell) }
+        y += ((bag.size + 7) / 8) * (cell + gap) + u * 1.2f
         stashY = y
         val bottom = h - u * 3.6f
         val rows = (((bottom - y) + gap) / (cell + gap)).toInt().coerceAtLeast(1)
@@ -121,7 +121,7 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
             // head and shoulders on the left of the card
             val hs = min(r.height() - u * 0.6f, r.width() * 0.45f)
             dst.set(r.left + u * 0.3f, r.top + u * 0.3f, r.left + u * 0.3f + hs, r.top + u * 0.3f + hs)
-            fill.color = 0xFF10120F.toInt(); c.drawRect(dst, fill)
+            fill.color = 0xFF141B22.toInt(); c.drawRect(dst, fill)
             val body = humans.bodyPx("low"); humans.frame(0, false, 0f, src)
             val side = body * 0.38f; val cx = src.left + humans.anchorX; val topY = src.top + humans.anchorY - body * 1.03f
             src.set((cx - side / 2).toInt(), topY.toInt(), (cx + side / 2).toInt(), (topY + side).toInt())

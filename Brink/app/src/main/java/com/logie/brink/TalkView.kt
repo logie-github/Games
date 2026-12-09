@@ -91,7 +91,7 @@ class TalkView(context: Context, private val face: PromptView.Face, private val 
         val now = SystemClock.uptimeMillis(); if (lineStart == 0L) lineStart = now
         Ui.sheet(c, box, u)
         // the face, bobbing while the words are still coming
-        fill.color = 0xFF10120F.toInt(); c.drawRect(head, fill)
+        fill.color = 0xFF141B22.toInt(); c.drawRect(head, fill)
         val s = face.sprites; val body = s.bodyPx("low")
         s.frame(0, false, 0f, src)
         val side = body * 0.38f; val fx = src.left + s.anchorX; val topY = src.top + s.anchorY - body * 1.03f
@@ -102,7 +102,7 @@ class TalkView(context: Context, private val face: PromptView.Face, private val 
         dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
         c.drawBitmap(s.atlas(face.model, "low", face.look), src, dst, pixels)
         c.restore()
-        stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF6E7468.toInt(); c.drawRect(head, stroke)
+        stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF3D4B57.toInt(); c.drawRect(head, stroke)
 
         val left = head.right + u * 0.9f
         text.textAlign = Paint.Align.LEFT; text.typeface = Ui.typeBold; text.color = Ui.FG; text.textSize = u * 1.05f
@@ -115,11 +115,11 @@ class TalkView(context: Context, private val face: PromptView.Face, private val 
             if (shownGauge < 0f) shownGauge = level.toFloat()
             shownGauge += (level - shownGauge) * 0.08f
             val gw = u * 6f; val g = RectF(box.right - u * 0.9f - gw, box.top + u * 1.05f, box.right - u * 0.9f, box.top + u * 1.45f)
-            fill.color = 0xFF10120F.toInt(); c.drawRect(g, fill)
+            fill.color = 0xFF141B22.toInt(); c.drawRect(g, fill)
             val k = (shownGauge / 100f).coerceIn(0f, 1f)
             fill.color = if (word == "HOSTILE" || k < 0.2f) Ui.DANGER else if (k < 0.6f) Ui.GOLD else Ui.PICK
             c.drawRect(g.left, g.top, g.left + gw * k, g.bottom, fill)
-            stroke.strokeWidth = u * 0.05f; stroke.color = 0xFF6E7468.toInt(); c.drawRect(g, stroke)
+            stroke.strokeWidth = u * 0.05f; stroke.color = 0xFF3D4B57.toInt(); c.drawRect(g, stroke)
             val moving = level - shownGauge
             text.textAlign = Paint.Align.RIGHT; text.textSize = u * 0.6f
             text.color = if (moving > 0.5f) Ui.PICK else if (moving < -0.5f) Ui.DANGER else Ui.DIM

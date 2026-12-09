@@ -32,7 +32,7 @@ class StartView(context: Context, private var permadeath: Boolean = false, priva
     private val rating = asset("brand/esrb_m.png")
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Ui.typeBold; textAlign = Paint.Align.CENTER }
     /** The logo is drawn white: its own red would sink into the red picture. */
     private val white = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = android.graphics.PorterDuffColorFilter(0xFFFFFFFF.toInt(), android.graphics.PorterDuff.Mode.SRC_IN) }
     private val vignette = Paint()

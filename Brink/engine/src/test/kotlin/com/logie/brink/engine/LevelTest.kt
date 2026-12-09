@@ -13,7 +13,7 @@ class LevelTest {
 
     @Test fun theCurveRisesWithTheSquareAndStopsAtTwenty() {
         for (g in Growth.all) {
-            assertEquals(20, g.base.sum(), g.id)
+            assertEquals(20, g.base.take(4).sum(), g.id)
             val steps = (1 until Growth.MAX_LEVEL).map { g.total(it + 1) - g.total(it) }
             assertTrue(steps.zipWithNext().all { (a, b) -> b > a }, g.id)
             val p = Player("t", g); p.gain(1_000_000)
@@ -29,7 +29,7 @@ class LevelTest {
         assertEquals(100, p.maxHealth); assertEquals(0, p.damageBonus); assertEquals(0, p.armour); assertEquals(0, p.speedBonus)
         assertTrue(!p.raise(Stat.STRENGTH))
         assertEquals(1, p.gain(16)); assertEquals(2, p.level); assertEquals(5, p.points)
-        assertTrue(p.raise(Stat.STAMINA)); assertEquals(102, p.maxHealth); assertEquals(52, p.health); assertEquals(4, p.points)
+        assertTrue(p.raise(Stat.STAMINA)); assertEquals(104, p.maxHealth); assertEquals(54, p.health); assertEquals(4, p.points)
         p.gain(1_000_000)
         while (p.raise(Stat.STRENGTH)) {}
         assertEquals(75, p.stat(Stat.STRENGTH)); assertEquals(14, p.damageBonus); assertEquals(24, p.points)
@@ -38,7 +38,7 @@ class LevelTest {
         assertTrue(p.critChance > 0.19f && p.healing > 1.2f && p.learning > 1.1f)
         assertEquals(49, p.heals(Items.herb))
         val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.AGILITY)) {}; while (q.raise(Stat.STAMINA)) {}
-        assertEquals(75, q.stat(Stat.AGILITY)); assertEquals(14, q.speedBonus); assertTrue(q.dodge > 0.3f); assertEquals(30, q.stat(Stat.STAMINA)); assertEquals(150, q.maxHealth)
+        assertEquals(75, q.stat(Stat.AGILITY)); assertEquals(14, q.speedBonus); assertTrue(q.dodge > 0.3f); assertEquals(30, q.stat(Stat.STAMINA)); assertEquals(200, q.maxHealth)
     }
 
     @Test fun harderZombiesAndBiggerFightsPayMore() {
@@ -95,18 +95,23 @@ class LevelTest {
         val n = g.stash.size; val k = g.inventory.slots.indexOf(Items.knife)
         g.inventory.toggleEquip(k); g.unpack(k); assertNull(g.inventory.equipped); assertSame(Items.knife, g.stash.last())
         assertTrue(g.pack(g.stash.size - 1)); assertEquals(n, g.stash.size)
-        assertEquals(7, g.carry)                                                                  // Ben: strength 7
-        while (g.pack(0)) {}; assertEquals(7, g.inventory.count); assertTrue(g.stash.isNotEmpty())
-        g.lead(g.party[5], g.party[1]); assertEquals(6, g.carry); assertEquals(6, g.inventory.count)   // Vera carries 5, and one for Jill along
-        assertSame(g.party[1], g.companion); g.lead(g.party[5]); assertNull(g.companion); assertEquals(5, g.inventory.count)
+        assertEquals(21, g.carry)                                                                 // Ben: strength 7
+        while (g.pack(0)) {}; assertTrue(g.inventory.count <= 21)
+        g.lead(g.party[5], g.party[1]); assertEquals(18, g.carry); assertTrue(g.inventory.count <= 18)   // Vera carries 15, and three for Jill along
+        assertSame(g.party[1], g.companion); g.lead(g.party[5]); assertNull(g.companion); assertEquals(15, g.carry); assertTrue(g.inventory.count <= 15)
+        // stamina is health, intellect widens the meters, agility slows them, spirit softens people
+        assertEquals(Player.MAX_HEALTH + 8, Player("b", Growth.of("ben")).maxHealth)
+        val vera = Player("v", Growth.of("briefcase_woman")); assertTrue(Nerve.wits(vera) > 1f && Nerve.poise(Player("j", Growth.of("jill"))) > 1f)
+        assertTrue(Nerve.swingZone(1.5f, 0).second > Nerve.swingZone(1f, 0).second)
+        val bs = Bands(); bs.spirit = 30; assertTrue(bs.warmth() > 1f && bs.grudge() < 1f)
         g.party[0].health = 10; g.party[5].health = 10; g.rest(); assertEquals(30, g.party[0].health); assertEquals(10, g.party[5].health)
         assertTrue((g.stash + g.inventory.slots.filterNotNull()).all { it.sprite != null })
-        // the zone: wider for the quick, narrower against guns, narrowest for Enslave; children put up nothing
+        // the zone: wider for the sharp, narrower against guns, narrowest for Enslave; children put up nothing
         val p = Player("t"); val bat = listOf(Survivor("a", true, Arms.BAT, 1)); val gun = listOf(Survivor("a", true, Arms.SHOTGUN, 1)); val kid = listOf(Survivor("k", false, Arms.FISTS, 1))
         val z = Nerve.zone(Nerve.Act.EXPLOIT, p, bat)
         assertTrue(z > Nerve.zone(Nerve.Act.EXPLOIT, p, gun) && z > Nerve.zone(Nerve.Act.DEGRADE, p, bat) && Nerve.zone(Nerve.Act.DEGRADE, p, bat) > Nerve.zone(Nerve.Act.ENSLAVE, p, bat))
         assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, p, kid) > z)
-        val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.AGILITY)) {}
+        val q = Player("q"); q.gain(1_000_000); while (q.raise(Stat.INTELLECT)) {}
         assertTrue(Nerve.zone(Nerve.Act.EXPLOIT, q, bat) > z); assertTrue(Nerve.zone(Nerve.Act.ENSLAVE, q, kid) <= Nerve.MAX); assertTrue(Nerve.zone(Nerve.Act.ENSLAVE, p, gun) >= Nerve.MIN)
         assertEquals(0f, Nerve.marker(0f)); assertEquals(1f, Nerve.marker(Nerve.SWEEP), 0.001f); assertEquals(0.5f, Nerve.marker(Nerve.SWEEP * 1.5f), 0.001f)
         assertTrue(Nerve.hit(0.5f, 0.4f, 0.2f) && !Nerve.hit(0.7f, 0.4f, 0.2f)); assertTrue(Nerve.perfect(0.5f, 0.4f, 0.2f) && !Nerve.perfect(0.42f, 0.4f, 0.2f)); assertTrue(Nerve.over(Nerve.SWEEP * Nerve.SWEEPS) && !Nerve.over(1f))

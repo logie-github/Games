@@ -51,16 +51,17 @@ enum class Condition { FINE, CAUTION, DANGER }
 
 /** The four things a character is made of. Each starts low and is raised with the points every level brings. */
 enum class Stat(val label: String, val effect: String) {
-    INTELLECT("Intellect", "Critical hits, healing, experience"),
-    AGILITY("Agility", "Turn order, dodging, running"),
+    INTELLECT("Intellect", "Wider green and gold on every meter, critical hits, healing"),
+    AGILITY("Agility", "A slower marker on every meter, turn order, dodging"),
     STRENGTH("Strength", "Damage of every blow"),
-    STAMINA("Stamina", "Health, and blows shrugged off"),
+    STAMINA("Stamina", "Health (4 a point), and blows shrugged off"),
+    SPIRIT("Spirit", "People warm to you faster, and hold less against you"),
 }
 
 /**
  * How a playable character grows, after the manner of Final Fantasy VII: everybody levels on the same shape of curve
  * (the experience for a level rises with its square) but each at their own [rate], and each starts from their own
- * [base] stats (intellect, agility, strength, stamina). Level 20 is the top.
+ * [base] stats (intellect, agility, strength, stamina, spirit). Level 20 is the top.
  */
 class Growth(val id: String, val rate: Float, val base: List<Int>, val name: String = id.replaceFirstChar { it.uppercase() }) {
     /** Experience in all needed to be at [level]. */
@@ -73,12 +74,12 @@ class Growth(val id: String, val rate: Float, val base: List<Int>, val name: Str
         const val MAX_STAT = 75
         /** The playable characters (the humans set): 20 points each to begin with, laid out differently. */
         val all = listOf(
-            Growth("leon", 1.00f, listOf(5, 5, 5, 5)),               // the all-rounder
-            Growth("jill", 0.95f, listOf(5, 7, 4, 4)),               // quick
-            Growth("claire", 0.90f, listOf(6, 6, 4, 4)),             // learns fastest
-            Growth("brad", 1.05f, listOf(4, 5, 5, 6)),               // steady
-            Growth("ben", 1.15f, listOf(3, 3, 7, 7)),                // the heavy hitter, slow to level
-            Growth("briefcase_woman", 1.00f, listOf(8, 5, 3, 4), "Vera"),    // the sharpest
+            Growth("leon", 1.00f, listOf(5, 5, 5, 5, 5)),            // the all-rounder
+            Growth("jill", 0.95f, listOf(5, 7, 4, 4, 5)),               // quick
+            Growth("claire", 0.90f, listOf(6, 6, 4, 4, 6)),             // learns fastest
+            Growth("brad", 1.05f, listOf(4, 5, 5, 6, 6)),               // steady
+            Growth("ben", 1.15f, listOf(3, 3, 7, 7, 3)),                // the heavy hitter, slow to level
+            Growth("briefcase_woman", 1.00f, listOf(8, 5, 3, 4, 7), "Vera"),    // the sharpest
         )
         fun of(id: String) = all.firstOrNull { it.id == id } ?: all[0]
     }
@@ -99,7 +100,7 @@ enum class Perk(val owner: String, val level: Int, val label: String, val effect
     SCAVENGER("claire", 15, "Scavenger", "The fallen drop things twice as often"),
     INSPIRE("claire", 20, "Inspire", "Whoever is along earns full experience"),
     THICK_SKIN("brad", 5, "Thick Skin", "+1 armour"),
-    PACK_MULE("brad", 10, "Pack Mule", "One more bag slot"),
+    PACK_MULE("brad", 10, "Pack Mule", "Three more bag slots"),
     GUARD("brad", 15, "Guard", "Defend takes three quarters off a blow"),
     UNBREAKABLE("brad", 20, "Unbreakable", "+30 health"),
     HEAVY_HANDS("ben", 5, "Heavy Hands", "+2 damage"),
@@ -138,7 +139,7 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     }
 
     // What the stats come to. Every stat counts from 5, an ordinary person's.
-    val maxHealth get() = MAX_HEALTH + 2 * (stat(Stat.STAMINA) - 5) + perk(Perk.UNBREAKABLE, 30f).toInt()
+    val maxHealth get() = MAX_HEALTH + STAMINA_HEALTH * (stat(Stat.STAMINA) - 5) + perk(Perk.UNBREAKABLE, 30f).toInt()
     /** Added to every blow. */
     val damageBonus get() = Math.floorDiv(stat(Stat.STRENGTH) - 5, 5) + perk(Perk.HEAVY_HANDS, 2f).toInt()
     /** Taken off every blow received. */
@@ -150,8 +151,8 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     val critChance get() = (0.10f + 0.004f * (stat(Stat.INTELLECT) - 5)).coerceAtLeast(0.02f) + perk(Perk.STEADY, 0.10f)
     /** How much a healing item restores, and how much experience a fight pays, against the plain amounts. */
     val healing get() = 1f + 0.01f * (stat(Stat.INTELLECT) - 5) + perk(Perk.MEDIC, 0.30f)
-    /** How many of the bag's slots this one can fill: four, and one more for every two points of strength, up to eight. */
-    val carry get() = (4 + stat(Stat.STRENGTH) / 2 + perk(Perk.PACK_MULE, 1f).toInt()).coerceIn(4, 8)
+    /** How many of the bag's slots this one can fill: twelve, and three more for every two points of strength, up to twenty-four. */
+    val carry get() = (12 + 3 * (stat(Stat.STRENGTH) / 2) + perk(Perk.PACK_MULE, 3f).toInt()).coerceIn(12, 24)
     val learning get() = 1f + 0.005f * (stat(Stat.INTELLECT) - 5) + perk(Perk.QUICK_STUDY, 0.15f)
     fun heals(item: ItemType) = (item.heal * healing).toInt()
     /** Experience still needed for the next level; 0 at the top. */
@@ -170,15 +171,15 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     var health = maxHealth
         set(v) { field = v.coerceIn(0, maxHealth) }
     val condition get() = when {
-        health >= 67 -> Condition.FINE
-        health >= 34 -> Condition.CAUTION
+        health * 3 >= maxHealth * 2 -> Condition.FINE
+        health * 3 >= maxHealth -> Condition.CAUTION
         else -> Condition.DANGER
     }
-    companion object { const val MAX_HEALTH = 100 }
+    companion object { const val MAX_HEALTH = 100; const val STAMINA_HEALTH = 4 }
 }
 
 /** A fixed number of slots; the equipped item stays in its slot and is only marked. */
-class Inventory(val capacity: Int = 8) {
+class Inventory(val capacity: Int = 24) {
     val slots = arrayOfNulls<ItemType>(capacity)
     /** Slot index of the equipped item, or -1. */
     var equippedSlot = -1
@@ -354,7 +355,7 @@ class Game {
         while (inventory.count > carry) unpack(inventory.slots.indices.lastOrNull { inventory.slots[it] != null && it != inventory.equippedSlot } ?: inventory.slots.indexOfLast { it != null })
     }
     /** How much of the bag can be filled: by the leader's strength, and one slot more with somebody along. */
-    val carry: Int get() = minOf(inventory.capacity, player.carry + if (companion != null) 1 else 0)
+    val carry: Int get() = minOf(inventory.capacity, player.carry + if (companion != null) 3 else 0)
     /** The ones who stayed at the base get some of their health back; called on every return. */
     fun rest() { for (p in party) if (p !== player && p !== companion) p.health += REST }
     /** A fight for whoever is out: the leader, and the companion while they are on their feet. */

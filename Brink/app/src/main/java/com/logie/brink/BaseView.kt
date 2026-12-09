@@ -333,18 +333,18 @@ class BaseView(context: Context, game: Game, private val onOpenCameras: () -> Un
         const val PLATE_W = 1448f
         const val PLATE_H = 1086f
         const val SHADE = 0x99000000.toInt()
-        const val SHEET = 0xF6040404.toInt()
+        const val SHEET = 0xF2151C24.toInt()
         const val PUSH = 0.28f
         const val FADE_OUT = 260f   // milliseconds
         const val GROW = 170f
         const val FADE_HOLD = 120f
         const val FADE_IN = 300f
-        const val BG = 0xFF050505.toInt()
-        const val FG = 0xFFD8D4C4.toInt()
-        const val DIM = 0xFF8C8A7C.toInt()
-        const val FAINT = 0xFF55564E.toInt()
-        const val PANEL = 0xD8000000.toInt()
-        const val PANEL_DOWN = 0xF01E2A1A.toInt()
-        const val EDGE_COLOR = 0xFF6E7468.toInt()
+        const val BG = 0xFF0C1116.toInt()
+        const val FG = 0xFFEDF1F4.toInt()
+        const val DIM = 0xFF93A1AD.toInt()
+        const val FAINT = 0xFF55626D.toInt()
+        const val PANEL = 0xE01A232C.toInt()
+        const val PANEL_DOWN = 0xF0274253.toInt()
+        const val EDGE_COLOR = 0xFF3D4B57.toInt()
     }
 }

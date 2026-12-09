@@ -71,8 +71,8 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
 
     private fun tabRect(i: Int) = RectF(rTabs.left + rTabs.width() / 4 * i, rTabs.top, rTabs.left + rTabs.width() / 4 * (i + 1), rTabs.bottom)
     private fun slotRect(i: Int): RectF {
-        val pad = 22f; val w = (rInv.width() - pad * 2) / 2; val h = (rInv.height() - pad * 2) / 4
-        val x = rInv.left + pad + (i % 2) * w; val y = rInv.top + pad + (i / 2) * h
+        val pad = 14f; val w = (rInv.width() - pad * 2) / 4; val h = (rInv.height() - pad * 2) / 6
+        val x = rInv.left + pad + (i % 4) * w; val y = rInv.top + pad + (i / 4) * h
         return RectF(x, y, x + w, y + h)
     }
 
@@ -270,9 +270,11 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
     }
 
     private fun panel(c: Canvas, r: RectF, inner: Int = SCREEN) {
-        fill.color = FRAME; c.drawRect(r, fill)
-        fill.color = FRAME_HI; c.drawRect(r.left, r.top, r.right, r.top + 4f, fill)
-        fill.color = inner; c.drawRect(r.left + 14f, r.top + 14f, r.right - 14f, r.bottom - 14f, fill)
+        // a slate card: a soft shadow, a rounded body, a hairline edge and a short amber rule at its top left
+        fill.color = 0x66000000; c.drawRoundRect(r.left, r.top + 6f, r.right, r.bottom + 6f, 22f, 22f, fill)
+        fill.color = inner; c.drawRoundRect(r, 22f, 22f, fill)
+        line.color = FRAME; line.strokeWidth = 2f; c.drawRoundRect(r, 22f, 22f, line)
+        fill.color = FRAME_HI; c.drawRoundRect(r.left + 24f, r.top + 8f, r.left + 96f, r.top + 13f, 3f, 3f, fill)
     }
 
     private fun drawPlayer(c: Canvas) {
@@ -356,10 +358,10 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
             if (i in shut) { fill.color = 0x66000000; c.drawRect(r, fill); line.color = FRAME; c.drawLine(r.left, r.top, r.right, r.bottom, line); c.drawLine(r.right, r.top, r.left, r.bottom, line) }
             if (i == selected) { fill.color = if (combining) 0xFF3A3420.toInt() else PANEL_HI; c.drawRect(r, fill) }
             if (item != null) {
-                drawIcon(c, item, RectF(r.left + 34f, r.top + 12f, r.right - 34f, r.bottom - 40f), fill, line)
-                text.textSize = 20f; text.color = FG; text.textAlign = Paint.Align.CENTER
-                c.drawText(short(item), r.centerX(), r.bottom - 12f, text)
-                if (bag.equippedSlot == i) { bold.textSize = 22f; bold.color = 0xFF35E04A.toInt(); bold.textAlign = Paint.Align.LEFT; c.drawText("E", r.left + 10f, r.top + 28f, bold) }
+                drawIcon(c, item, RectF(r.left + 14f, r.top + 8f, r.right - 14f, r.bottom - 26f), fill, line)
+                text.textSize = 13f; text.color = FG; text.textAlign = Paint.Align.CENTER
+                c.drawText(if (item.name.length > 11) item.name.take(10) + "." else item.name, r.centerX(), r.bottom - 8f, text)
+                if (bag.equippedSlot == i) { bold.textSize = 18f; bold.color = 0xFF35E04A.toInt(); bold.textAlign = Paint.Align.LEFT; c.drawText("E", r.left + 6f, r.top + 20f, bold) }
             }
             if (i == selected) { line.color = FG; line.strokeWidth = 4f; c.drawRect(r, line) }
         }
@@ -509,12 +511,12 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         c.drawText(if (plan != null) plan.summary else "${game.house.rooms.size} rooms", card.left + 34f, card.top + 102f, text)
         val trip = game.trip?.takeIf { it.house === h } ?: preview?.takeIf { it.house === h }
         if (!h.base) {
-            text.color = if (trip != null) 0xFFE9C77E.toInt() else 0xFFE07070.toInt()
+            text.color = if (trip != null) 0xFFF2B544.toInt() else 0xFFE07070.toInt()
             c.drawText(if (trip != null) "${trip.metres.toInt()} m   ${trip.duration} on foot" else "No way there from here", card.left + 34f, card.top + 140f, text)
         }
         if (!h.base) {
             val q = game.neighborhood.quest(h); val done = game.neighborhood.questDone(h)
-            if (q != null) { text.textAlign = Paint.Align.RIGHT; text.color = if (done) DIM else 0xFFE9C77E.toInt(); text.textSize = 22f
+            if (q != null) { text.textAlign = Paint.Align.RIGHT; text.color = if (done) DIM else 0xFFF2B544.toInt(); text.textSize = 22f
                 c.drawText(if (done) "Done: ${q.label.lowercase()}" else "! ${q.label}", card.right - 34f, card.top + 62f, text); text.textAlign = Paint.Align.LEFT; text.textSize = 25f }
         }
         val area = RectF(card.left + 30f, card.top + 168f, card.right - 30f, card.bottom - 124f)
@@ -571,14 +573,14 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
     private companion object {
         const val MAP_MAX_ZOOM = 8f
         const val ROUTE = 0xFFFF9A3C.toInt()
-        const val BG = 0xFF050505.toInt()
-        const val FG = 0xFFD8D4C4.toInt()
-        const val DIM = 0xFF8C8A7C.toInt()
-        const val FAINT = 0xFF55564E.toInt()
-        const val FRAME = 0xFF3A3D38.toInt()
-        const val FRAME_HI = 0xFF8A9084.toInt()
-        const val SCREEN = 0xFF060806.toInt()
-        const val PANEL_HI = 0xFF1C2418.toInt()
+        const val BG = 0xFF0C1116.toInt()
+        const val FG = 0xFFEDF1F4.toInt()
+        const val DIM = 0xFF93A1AD.toInt()
+        const val FAINT = 0xFF55626D.toInt()
+        const val FRAME = 0xFF2A3540.toInt()
+        const val FRAME_HI = 0xFFF2B544.toInt()
+        const val SCREEN = 0xFF121920.toInt()
+        const val PANEL_HI = 0xFF22394A.toInt()
     }
 }
 
@@ -605,7 +607,7 @@ object ItemIcons {
             "house_key" -> { c.rotate(-40f, cx, cy)
                 line.color = 0xFFC9A227.toInt(); line.strokeWidth = s * 0.07f; c.drawCircle(cx - 0.25f * s, cy, 0.14f * s, line)
                 box(-0.11f, -0.035f, 0.45f, 0.035f, 0xFFC9A227); box(0.3f, 0f, 0.36f, 0.14f, 0xFFC9A227); box(0.4f, 0f, 0.45f, 0.11f, 0xFFC9A227) }
-            else -> box(-0.25f, -0.25f, 0.25f, 0.25f, 0xFF8C8A7C)
+            else -> box(-0.25f, -0.25f, 0.25f, 0.25f, 0xFF93A1AD)
         }
         c.restore()
     }

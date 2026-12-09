@@ -66,11 +66,11 @@ class PlanPainter {
     }
 
     private companion object {
-        const val OUTER = 0xFFE9C77E.toInt()
+        const val OUTER = 0xFFF2B544.toInt()
         const val OUTER_GLOW = 0x33E9C77E
         const val INNER = 0xFFB08F52.toInt()
         const val WINDOW = 0xFF8FD3FF.toInt()
-        const val DOOR = 0xFFE9C77E.toInt()
+        const val DOOR = 0xFFF2B544.toInt()
         const val GARAGE = 0xFFB08F52.toInt()
         const val ENTRY = 0xFFFF8A4C.toInt()
         const val LABEL = 0xFF9C8452.toInt()

@@ -380,6 +380,15 @@ rooms of a house, the fighter in a battle, and the person standing in whichever 
 Every item has a picture from `assets/items`; the earlier drawn ones (batteries, bandage, canned food, candy) are gone.
 The flashlight works as found, and the green herb is the common medicine and food.
 
+Stats: stamina is health (4 a point over 5); intellect widens the green and gold on every meter (`Nerve.wits`, up to
+1.6 times); agility slows the marker on every meter (`Nerve.poise`, up to 1.8 times as long a crossing); spirit, a
+fifth stat, makes kindness count for more with people and wrongs for less (`Bands.warmth`, `Bands.grudge`). The bag
+has 24 slots: 12 open to anybody, 3 more for every two points of strength, 3 more with somebody along.
+
+The menus share one look (`Ui`): slate cards with rounded corners and a soft shadow, a short amber rule at the top of
+a sheet, pill buttons edged teal while pressed, condensed sans lettering; amber for what matters, teal for what is
+picked, coral for danger.
+
 Meeting people runs in a box along the bottom of the screen (`TalkView`): the speaker's face, their name and a line
 about who they were (`Survivor.name`, `Survivor.trait`; colour only), a bar for how they feel about the player that
 slides when it changes, and their words coming out a letter at a time (a tap finishes the line, the next tap goes

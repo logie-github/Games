@@ -87,7 +87,7 @@ class PromptView(context: Context, private val title: String, private val lines:
 
     /** The speaker's head and shoulders, cut from their standing frame facing the lens, rising and falling as they talk. */
     private fun drawHead(canvas: Canvas, f: Face) {
-        fill.color = 0xFF10120F.toInt(); canvas.drawRect(head, fill)
+        fill.color = 0xFF141B22.toInt(); canvas.drawRect(head, fill)
         val s = f.sprites; val body = s.bodyPx("low")
         s.frame(0, false, 0f, src)
         // the top 38% of the body, a square around the head
@@ -104,8 +104,8 @@ class PromptView(context: Context, private val title: String, private val lines:
     }
 
     private companion object {
-        const val FG = 0xFFD8D4C4.toInt()
-        const val DIM = 0xFFA8A696.toInt()
-        const val EDGE = 0xFF6E7468.toInt()
+        const val FG = 0xFFEDF1F4.toInt()
+        const val DIM = 0xFFB3BEC7.toInt()
+        const val EDGE = 0xFF3D4B57.toInt()
     }
 }

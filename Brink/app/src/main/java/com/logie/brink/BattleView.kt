@@ -122,7 +122,10 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private var swingTarget = 0
     private fun startSwing(target: Int, now: Long) { swingTarget = target; swingStart = now; this.target = target }
     private fun swingT(now: Long) = (now - swingStart) / 1000f
-    private fun swingAt(now: Long) = Nerve.marker(swingT(now), Nerve.SWING)
+    // agility slows the marker, intellect widens the zone
+    private val sweep get() = Nerve.SWING * Nerve.poise(game.player)
+    private val wits get() = Nerve.wits(game.player)
+    private fun swingAt(now: Long) = Nerve.marker(swingT(now), sweep)
     /** Whoever a plain tap goes for: the last one struck while it stands, else the first standing. */
     private fun mark() = if (target in battle.living) target else battle.living.first()
     // the stop: the zone flashes what the blow was worth and the bar snaps shut before it lands
@@ -130,7 +133,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     private var swingGrade = 0
     private var swingHeld = 0f
     private var swingBounce = 0
-    private fun stopSwing(grade: Int, now: Long) { if (swingStop != 0L) return; swingStop = now; swingGrade = grade; swingHeld = swingAt(now); swingBounce = Nerve.bounce(swingT(now), Nerve.SWING) }
+    private fun stopSwing(grade: Int, now: Long) { if (swingStop != 0L) return; swingStop = now; swingGrade = grade; swingHeld = swingAt(now); swingBounce = Nerve.bounce(swingT(now), sweep) }
     private var goldBlow = false
     private var freezeLeft = 0L
     private var shakeStart = 0L
@@ -270,7 +273,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val x = e.x; val y = e.y
         val now = SystemClock.uptimeMillis()
         when {
-            swingStart != 0L -> stopSwing(Nerve.swing(swingAt(now), Nerve.bounce(swingT(now), Nerve.SWING)), now)
+            swingStart != 0L -> stopSwing(Nerve.swing(swingAt(now), Nerve.bounce(swingT(now), sweep), wits), now)
             event != null || queue.isNotEmpty() -> {                      // a tap speeds the story along
                 event?.let { eventStart = min(eventStart, now - duration(it) + 120L) }
             }
@@ -317,7 +320,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                 if (battle.state == BattleState.COMMAND) {
                     if (menu == Menu.NONE) { menu = Menu.COMMAND; cmd = 0 }
                     // the clock runs while the commands are up, and waits in the target and item lists and through a swing
-                    if (swingStart != 0L) { if (swingStop != 0L) { if (now - swingStop >= SNAP) finishSwing(swingGrade) } else if (Nerve.swingOver(swingT(now))) stopSwing(0, now) }
+                    if (swingStart != 0L) { if (swingStop != 0L) { if (now - swingStop >= SNAP) finishSwing(swingGrade) } else if (swingT(now) >= sweep * 2f * Nerve.BOUNCES) stopSwing(0, now) }
                     else if (menu == Menu.COMMAND) queue.addAll(battle.tick(dt))
                 }
                 else { ended = true; endedAt = now }
@@ -355,8 +358,8 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val stopped = swingStop != 0L; val since = (now - swingStop).toFloat()
         if (stopped) { val shut = ((since - SNAP * 0.55f) / (SNAP * 0.45f)).coerceIn(0f, 1f); val mid = bar.centerY(); val half = bar.height() / 2f * (1f - shut); bar.top = mid - half; bar.bottom = mid + half }
         if (bar.height() < 1f) return
-        fill.color = 0xFF10120F.toInt(); c.drawRect(bar, fill)
-        val (zs, zw) = Nerve.shrunk(Nerve.SWING_START, Nerve.SWING_WIDTH, if (stopped) swingBounce else Nerve.bounce(swingT(now), Nerve.SWING))
+        fill.color = 0xFF141B22.toInt(); c.drawRect(bar, fill)
+        val (zs, zw) = Nerve.swingZone(wits, if (stopped) swingBounce else Nerve.bounce(swingT(now), sweep))
         val lit = stopped && (since / 45f).toInt() % 2 == 0
         fill.color = if (!stopped) Ui.PICK else if (swingGrade == 0) (if (lit) Ui.DANGER else 0xFF5A2A24.toInt()) else if (swingGrade == 1 && lit) 0xFFB8F0A0.toInt() else Ui.PICK
         if (stopped && swingGrade == 0) c.drawRect(bar, fill) else c.drawRect(bar.left + w * zs, bar.top, bar.left + w * (zs + zw), bar.bottom, fill)
@@ -370,7 +373,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         text.clearShadowLayer()
         // a pointer over the one the blow is meant for
         val r = enemyRects[swingTarget]
-        if (!r.isEmpty) { path.reset(); path.moveTo(r.centerX(), r.top - u * 0.1f); path.lineTo(r.centerX() - u * 0.6f, r.top - u * 1.1f); path.lineTo(r.centerX() + u * 0.6f, r.top - u * 1.1f); path.close(); fill.color = 0xFF8FB87A.toInt(); c.drawPath(path, fill) }
+        if (!r.isEmpty) { path.reset(); path.moveTo(r.centerX(), r.top - u * 0.1f); path.lineTo(r.centerX() - u * 0.6f, r.top - u * 1.1f); path.lineTo(r.centerX() + u * 0.6f, r.top - u * 1.1f); path.close(); fill.color = 0xFF3FC8B4.toInt(); c.drawPath(path, fill) }
     }
 
     /** 0 to 1 and back over [ms], starting at [eventStart]. */
@@ -478,7 +481,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
             val y = wz.top + pad * 0.6f + row * rowH
             nameRects[i].set(wz.left, y, wz.right, y + rowH)
             val marked = alive.size > 1 && menu == Menu.COMMAND && battle.ready && mark() == i
-            text.color = if (marked) 0xFF8FB87A.toInt() else Ui.FG
+            text.color = if (marked) 0xFF3FC8B4.toInt() else Ui.FG
             c.drawText((if (marked) "► " else "  ") + label(i), wz.left + pad, y + rowH * 0.7f, text)
         }
         // --- the commands
@@ -492,7 +495,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                         val r = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + i * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (i + 1) * h)
                         rowRects.add(r)
                         val disabled = !battle.ready || (i == 2 && battle.usableItems.isEmpty())
-                        text.color = if (disabled) 0xFF55564E.toInt() else if (i == cmd) 0xFF8FB87A.toInt() else Ui.FG
+                        text.color = if (disabled) 0xFF55626D.toInt() else if (i == cmd) 0xFF3FC8B4.toInt() else Ui.FG
                         c.drawText((if (i == cmd) "► " else "  ") + n, wc.left + pad, r.centerY() + u * 0.3f, text)
                     }
                 }
@@ -506,7 +509,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
                         c.drawText(game.inventory.slots[slot]?.name ?: "", wc.left + pad, r.centerY() + u * 0.28f, text)
                     }
                     val back = RectF(wc.left + pad * 0.4f, wc.top + pad * 0.5f + items.size.coerceAtMost(3) * h, wc.right - pad * 0.4f, wc.top + pad * 0.5f + (items.size.coerceAtMost(3) + 1) * h)
-                    rowRects.add(back); text.color = 0xFF8C8A7C.toInt(); text.textSize = u * 0.8f
+                    rowRects.add(back); text.color = 0xFF93A1AD.toInt(); text.textSize = u * 0.8f
                     c.drawText("Back", wc.left + pad, back.centerY() + u * 0.28f, text); text.textSize = u * 0.9f
                 }
                 Menu.NONE -> {}
@@ -516,30 +519,30 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val wp = windowRects[2]; window(c, wp)
         text.color = Ui.FG; text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.95f
         c.drawText(game.player.name, wp.left + pad, wp.top + pad * 1.5f, text)
-        text.textAlign = Paint.Align.RIGHT; text.color = 0xFF8C8A7C.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.5f, text); text.textAlign = Paint.Align.LEFT
-        text.textSize = u * 0.8f; text.color = 0xFF8C8A7C.toInt()
+        text.textAlign = Paint.Align.RIGHT; text.color = 0xFF93A1AD.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.5f, text); text.textAlign = Paint.Align.LEFT
+        text.textSize = u * 0.8f; text.color = 0xFF93A1AD.toInt()
         c.drawText("HP", wp.left + pad, wp.top + pad * 2.9f, text)
         text.textAlign = Paint.Align.RIGHT; text.color = Ui.FG
         val hp = shownPlayer.toInt().coerceIn(0, game.player.maxHealth)
         c.drawText("$hp / ${game.player.maxHealth}", wp.right - pad, wp.top + pad * 2.9f, text)
         val bar = RectF(wp.left + pad, wp.top + pad * 3.4f, wp.right - pad, wp.top + pad * 3.4f + u * 0.5f)
-        fill.color = 0xFF10120F.toInt(); c.drawRect(bar, fill)
+        fill.color = 0xFF141B22.toInt(); c.drawRect(bar, fill)
         val frac = (shownPlayer / game.player.maxHealth).coerceIn(0f, 1f)
         fill.color = if (frac > 0.5f) 0xFF60E070.toInt() else if (frac > 0.25f) 0xFFE8C040.toInt() else 0xFFE05050.toInt()
         c.drawRect(bar.left, bar.top, bar.left + bar.width() * frac, bar.bottom, fill)
         // the gauge: gold when a command can be given
-        fill.color = 0xFF10120F.toInt(); c.drawRect(bar.left, bar.bottom + u * 0.15f, bar.right, bar.bottom + u * 0.4f, fill)
-        fill.color = if (battle.ready) Ui.GOLD else 0xFF6E7468.toInt(); c.drawRect(bar.left, bar.bottom + u * 0.15f, bar.left + bar.width() * battle.gauge.coerceIn(0f, 1f), bar.bottom + u * 0.4f, fill)
-        text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF8FB87A.toInt()
+        fill.color = 0xFF141B22.toInt(); c.drawRect(bar.left, bar.bottom + u * 0.15f, bar.right, bar.bottom + u * 0.4f, fill)
+        fill.color = if (battle.ready) Ui.GOLD else 0xFF3D4B57.toInt(); c.drawRect(bar.left, bar.bottom + u * 0.15f, bar.left + bar.width() * battle.gauge.coerceIn(0f, 1f), bar.bottom + u * 0.4f, fill)
+        text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.7f; text.color = 0xFF3FC8B4.toInt()
         if (battle.guarding) c.drawText("Bracing", wp.left + pad, bar.bottom + u * 1.1f, text)
-        ally?.let { a -> text.textAlign = Paint.Align.RIGHT; text.color = if (shownAlly <= 0) 0xFFE05050.toInt() else 0xFF8C8A7C.toInt()
+        ally?.let { a -> text.textAlign = Paint.Align.RIGHT; text.color = if (shownAlly <= 0) 0xFFE05050.toInt() else 0xFF93A1AD.toInt()
             c.drawText(if (shownAlly <= 0) "${a.name} DOWN" else "${a.name} $shownAlly/${a.maxHealth}", wp.right - pad, bar.bottom + u * 1.1f, text); text.textAlign = Paint.Align.LEFT }
 
         // a pointer over the chosen zombie
         if (menu == Menu.COMMAND && event == null && !ended && swingStart == 0L && battle.ready && battle.living.size > 1) {
             val r = enemyRects[mark()]
             path.reset(); path.moveTo(r.centerX(), r.top - u * 0.1f); path.lineTo(r.centerX() - u * 0.6f, r.top - u * 1.1f); path.lineTo(r.centerX() + u * 0.6f, r.top - u * 1.1f); path.close()
-            fill.color = 0xFF8FB87A.toInt(); c.drawPath(path, fill)
+            fill.color = 0xFF3FC8B4.toInt(); c.drawPath(path, fill)
         }
     }
 

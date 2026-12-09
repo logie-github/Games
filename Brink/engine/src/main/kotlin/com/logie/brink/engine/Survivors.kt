@@ -179,6 +179,12 @@ class Bands {
     var reputation = 50
         set(v) { field = v.coerceIn(0, 100) }
     private fun rep(by: Int) { reputation += by }
+    /** The spirit of whoever is doing the talking; set before a meeting. Kindness lands harder and wrongs are held less
+     *  against them the more of it they have. */
+    var spirit = 5
+    fun warmth() = (1f + 0.02f * (spirit - 5)).coerceIn(0.8f, 2f)
+    fun grudge() = (1f - 0.012f * (spirit - 5)).coerceIn(0.4f, 1.1f)
+    private fun feel(b: Band, by: Int, who: List<Survivor> = b.members) = b.sour(Math.round(by * if (by >= 0) warmth() else grudge()), who)
 
     internal fun family(houseId: Int, roll: () -> Triple<List<Survivor>, List<ItemType>, Int>?): Band? {
         if (!home.containsKey(houseId)) home[houseId] = roll()?.let { (m, l, room) -> Band(nextId++, m, l.toMutableList()).also { it.houseId = houseId; it.roomId = room
@@ -274,7 +280,7 @@ class Bands {
             player.health += player.maxHealth / 2
             if (bonus) Survivors.prize(rnd).let { if (bag.add(it)) given.add(it) else left.add(it) }
         }
-        b.sour(-75, who); toRoad(b)
+        feel(b, -75, who); toRoad(b)
         if (rnd.nextFloat() < 0.35f) { b.mood = Mood.HOSTILE; Survivors.prepare(b, rnd) } else b.mood = Mood.WARY
         return Parting(given, left)
     }
@@ -290,7 +296,7 @@ class Bands {
         if (resist ?: (rnd.nextFloat() < Survivors.DEGRADE_FIGHT)) { provoked(b); return null }
         for (m in who) m.broken++
         rep(-4)
-        b.sour(-40, who)
+        feel(b, -40, who)
         val given = ArrayList<ItemType>(); val left = ArrayList<ItemType>()
         hand(b, bag, given, left); if (bonus) hand(b, bag, given, left)
         toRoad(b)
@@ -327,7 +333,7 @@ class Bands {
     }
 
     /** Friendly: Talk. They think 25 better of the player; the unsure come round half the time. */
-    fun talk(b: Band, rnd: Random) { rep(1); b.sour(Survivors.TALK); if (b.mood == Mood.WARY && rnd.nextFloat() < 0.5f) b.mood = Mood.FRIENDLY }
+    fun talk(b: Band, rnd: Random) { rep(1); feel(b, Survivors.TALK); if (b.mood == Mood.WARY && rnd.nextFloat() < 0.5f) b.mood = Mood.FRIENDLY }
 
     /** What changed hands in a Share: [gave] from the player to them, or [got] from them to the player ([left] when
      *  the bag had no room for it). */
@@ -342,7 +348,7 @@ class Bands {
         val theirs = b.loot.firstOrNull { it === Items.herb } ?: b.loot.firstOrNull()
         val slot = bag.slots.indices.filter { bag.slots[it]?.kind == ItemKind.HEAL }.minByOrNull { bag.slots[it]!!.heal }
         val give = if (slot == null) false else if (theirs == null) true else if (haggle) false else rnd.nextBoolean()
-        b.mood = Mood.FRIENDLY; b.sour(Survivors.SHARE); rep(3)
+        b.mood = Mood.FRIENDLY; feel(b, Survivors.SHARE); rep(3)
         if (give) { val mine = bag.slots[slot!!]!!; bag.remove(slot); b.loot.add(mine); return Shared(mine, null, null) }
         if (theirs == null) return Shared(null, null, null)
         if (!bag.add(theirs)) return Shared(null, null, theirs)
@@ -412,11 +418,15 @@ object Nerve {
     /** The zone's width as a share of the bar. Children put up nothing. */
     fun zone(act: Act, player: Player, who: List<Survivor>, reputation: Int = 50): Float {
         val arms = who.filter { it.adult }.maxOfOrNull { it.arms.ordinal } ?: -2
-        val w = 0.24f + 0.004f * (player.stat(Stat.AGILITY) - 5) + 0.003f * (player.stat(Stat.INTELLECT) - 5) - 0.03f * arms
+        val w = 0.24f * wits(player) - 0.03f * arms
         val knack = 1f + (if (player.has(Perk.LIGHT_FINGERS)) 0.2f else 0f) + (if (player.has(Perk.INTIMIDATE)) 0.25f else 0f)
         val fear = 1f + ((50 - reputation) / 50f).coerceAtLeast(0f) * 0.25f
         return (w * act.ease * knack * fear).coerceIn(MIN, MAX)
     }
+    /** What intellect does to every meter: the green and gold are this much wider (1 at an ordinary 5, up to 1.6). */
+    fun wits(player: Player) = (1f + 0.012f * (player.stat(Stat.INTELLECT) - 5)).coerceIn(0.9f, 1.6f)
+    /** What agility does to every meter: the marker takes this much longer to cross (1 at an ordinary 5, up to 1.8). */
+    fun poise(player: Player) = (1f + 0.016f * (player.stat(Stat.AGILITY) - 5)).coerceIn(0.9f, 1.8f)
     /** Where the marker is (0..1 along the bar) [t] seconds in: back and forth. */
     fun marker(t: Float, sweep: Float = SWEEP): Float { val p = (t / sweep) % 2f; return if (p <= 1f) p else 2f - p }
     fun over(t: Float) = t >= SWEEP * SWEEPS
@@ -432,5 +442,10 @@ object Nerve {
     fun swingOver(t: Float) = t >= SWING * 2f * BOUNCES
     const val SWING_START = 0.52f
     const val SWING_WIDTH = 0.36f
-    fun swing(at: Float, bounce: Int = 0): Int { val (s, w) = shrunk(SWING_START, SWING_WIDTH, bounce); return if (!hit(at, s, w)) 0 else if (perfect(at, s, w)) 2 else 1 }
+    /** The swing's zone for somebody with [wits] (see [wits]) on [bounce]: wider about the same middle, inside the bar. */
+    fun swingZone(wits: Float, bounce: Int): Pair<Float, Float> {
+        val w = (SWING_WIDTH * wits).coerceAtMost(0.58f); val start = (SWING_START + SWING_WIDTH / 2f - w / 2f).coerceAtMost(0.98f - w)
+        return shrunk(start, w, bounce)
+    }
+    fun swing(at: Float, bounce: Int = 0, wits: Float = 1f): Int { val (s, w) = swingZone(wits, bounce); return if (!hit(at, s, w)) 0 else if (perfect(at, s, w)) 2 else 1 }
 }

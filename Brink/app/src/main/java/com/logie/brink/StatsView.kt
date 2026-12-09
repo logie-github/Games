@@ -46,7 +46,7 @@ class StatsView(context: Context, private val player: Player, private val onBack
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(0xFF050505.toInt())
+        c.drawColor(0xFF0C1116.toInt())
         text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.7f; text.typeface = Ui.title
         c.drawText(player.name, left, u * 2.6f, text); text.typeface = Ui.type
         text.textSize = u * 0.9f; text.color = DIM
@@ -60,11 +60,11 @@ class StatsView(context: Context, private val player: Player, private val onBack
             text.color = DIM; text.textSize = u * 0.65f; fit(c, s.effect, left, y + u * 0.45f)
             // the bar, out of the most a stat can be
             val bl = left + u * 11f; val br = right - u * 6f
-            fill.color = 0xFF10120F.toInt(); c.drawRect(bl, y - u * 1.0f, br, y - u * 0.3f, fill)
-            fill.color = if (v >= Growth.MAX_STAT) GOLD else 0xFF8FB87A.toInt(); c.drawRect(bl, y - u * 1.0f, bl + (br - bl) * v / Growth.MAX_STAT, y - u * 0.3f, fill)
+            fill.color = 0xFF141B22.toInt(); c.drawRect(bl, y - u * 1.0f, br, y - u * 0.3f, fill)
+            fill.color = if (v >= Growth.MAX_STAT) GOLD else 0xFF3FC8B4.toInt(); c.drawRect(bl, y - u * 1.0f, bl + (br - bl) * v / Growth.MAX_STAT, y - u * 0.3f, fill)
             text.textAlign = Paint.Align.RIGHT; text.color = FG; text.textSize = u * 1.1f; c.drawText("$v", right - u * 3f, y - u * 0.25f, text)
             val r = plus[i]; val can = player.canRaise(s)
-            Ui.panel(c, r, u, pressed === r && can); stroke.color = if (can) FG else 0xFF55564E.toInt()
+            Ui.panel(c, r, u, pressed === r && can); stroke.color = if (can) FG else 0xFF55626D.toInt()
             text.textAlign = Paint.Align.CENTER; text.color = stroke.color; c.drawText("+", r.centerX(), r.centerY() + u * 0.38f, text)
         }
         text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = u * 0.75f
@@ -73,7 +73,7 @@ class StatsView(context: Context, private val player: Player, private val onBack
         fit(c, "DODGE ${pc(player.dodge)}   CRITICAL ${pc(player.critChance)}   HEALING ${pc(player.healing)}   EXP ${pc(player.learning)}", left, y + u * 1.1f)
         // what the levels have taught, and what is still to come
         com.logie.brink.engine.Perk.of(player.growth.id).forEachIndexed { i, p ->
-            text.color = if (player.has(p)) GOLD else 0xFF55564E.toInt(); text.textSize = u * 0.7f
+            text.color = if (player.has(p)) GOLD else 0xFF55626D.toInt(); text.textSize = u * 0.7f
             fit(c, "LV ${p.level}  ${p.label.uppercase()}: ${p.effect}", left, y + u * (2.2f + i * 0.9f))
         }
         text.textSize = u * 1.05f; text.color = if (pressed === backRect) FG else DIM
@@ -90,8 +90,8 @@ class StatsView(context: Context, private val player: Player, private val onBack
     private fun pc(v: Float) = "${Math.round(v * 100)}%"
 
     private companion object {
-        const val FG = 0xFFD8D4C4.toInt()
-        const val DIM = 0xFF8C8A7C.toInt()
+        const val FG = 0xFFEDF1F4.toInt()
+        const val DIM = 0xFF93A1AD.toInt()
         const val GOLD = 0xFFC8B060.toInt()
     }
 }
