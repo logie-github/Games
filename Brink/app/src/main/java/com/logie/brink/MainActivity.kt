@@ -110,6 +110,8 @@ class MainActivity : Activity() {
         if (visit == null) { busy = null; show(baseLayer); return }
         // at night the houses are worse: something is already up and about in the first room
         if (game.camp.hour == com.logie.brink.engine.Hour.NIGHT) visit.din(1f)
+        // the visit's clock, the light there is to work by, and the signs it leaves
+        val clock = com.logie.brink.engine.HouseClock(game, visit, npcIds)
         val layer = FrameLayout(this)
         (houseRooms.parent as? ViewGroup)?.removeView(houseRooms)
         layer.addView(houseRooms, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -121,11 +123,33 @@ class MainActivity : Activity() {
                 layer.addView(bar, FrameLayout.LayoutParams(MATCH, MATCH)); busy = bar
             }, onNoise = { houseRooms.setZombies(visit.zombies) }, onRoomChanged = { houseRooms.select(it); houseRooms.setBodies(visit.bodies); houseRooms.setZombies(visit.zombies); houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) },
             walkTo = { f, done -> f.stand?.let { houseRooms.walkTo(it, done) } ?: done() }) {
+                fun go() {
+                // whatever signs are left may be put down to you; nobody says so at the time
+                clock.leave()
                 // nothing is safe to turn your back on: leaving with something still up in the room may cost
                 val hit = game.escape(visit.zombies.size, kotlin.random.Random.Default)
                 val out = { houseRooms.onBump = null; houseRooms.onMeet = null; if (game.player.health <= 0) { fallen(); busy = null; show(baseLayer) } else home(layer) }
                 if (hit > 0) tell(layer, "Getting out", if (game.player.health <= 0) "It gets hold of you in the doorway, and does not let go." else "It gets a hand on you in the doorway before you are through. You tear loose, hurt.") { out() } else out()
+                }
+                // with the room quiet there is time to hide what was done here, at the clock's cost
+                fun cover() {
+                    val options = listOfNotNull(if (clock.canHideBodies) "Hide the bodies (takes time)" else null, if (clock.canCloseUp) "Shut everything and relock (takes time)" else null, "Leave it as it is")
+                    ask(layer, "Before you go", clock.describe() + (if (clock.over) "You have already been here too long." else "Hiding the signs takes time, and the clock is running."), options) { pick ->
+                        val what = options.getOrNull(pick) ?: ""
+                        val said = if (what.startsWith("Hide")) clock.hideBodies() else if (what.startsWith("Shut")) clock.closeUp() else null
+                        if (said == null) go()
+                        else { houseRooms.setBodies(visit.bodies)
+                            tell(layer, "Before you go", said.joinToString(" ")) {
+                                busy = layer
+                                if (visit.zombies.isEmpty() && visit.band == null) { if (clock.canHideBodies || clock.canCloseUp) cover() else go() }
+                            } }
+                    }
+                }
+                if (visit.zombies.isEmpty() && (clock.canHideBodies || clock.canCloseUp)) cover() else go()
             }
+        clock.onDead = { houseRooms.setZombies(visit.zombies) }
+        clock.onPeople = { houseRooms.setPeople(visit.band?.members.orEmpty(), visit.band?.approaches == true) }
+        menu.clock = clock
         layer.addView(menu, FrameLayout.LayoutParams(MATCH, MATCH))
         val back = game.reclaim(house)
         // one of the five may be on the way here or inside
@@ -152,7 +176,7 @@ class MainActivity : Activity() {
                     }
                     // a fight is loud, and may leave the house clear
                     val came = visit.din(HouseVisit.FIGHT); if (came) houseRooms.setZombies(visit.zombies)
-                    val said = listOfNotNull(if (result == BattleState.WON) visit.cleared(game) else null, if (came) "The noise has brought another one in." else null)
+                    val said = listOfNotNull(if (result == BattleState.WON) visit.cleared(game) else null, if (came) "The noise has brought another one in." else null) + clock.fought()
                     houseRooms.resume(if (result == BattleState.WON) 0.5f else 4f)
                     menu.closePanel(); busy = layer; show(layer)
                     if (said.isNotEmpty()) ask(layer, "House ${house.number}", said, listOf("OK")) { busy = layer }
@@ -193,6 +217,7 @@ class MainActivity : Activity() {
                                     houseRooms.setBodies(visit.bodies) }
                                 val all = if (captured) bands.capture(band, targets) else bands.felled(band, targets)
                                 if (all) away(band) else houseRooms.setPeople(band.members, false)
+                                clock.fought(if (captured) 0 else targets.count { it.adult })
                                 back(0.5f)
                                 if (captured) note(say(Dialogue.broken), if (targets.size == 1 && !all) "They are marched to the base and put to work. The rest will not forget it." else "They are marched to the base and put to work.") { back(0.5f) }
                             }
@@ -338,6 +363,8 @@ class MainActivity : Activity() {
         } else comeIn(false)
     }
     private fun comeIn(hide: Boolean) {
+        // raiders may have come while the party was out: it is told with the rest on the way in
+        com.logie.brink.engine.Raids.away(game, kotlin.random.Random.Default, npcIds)?.let { game.notices.addAll(it.lines) }
         game.arrive(hide)                                         // the trip was a section of the day, or two in rain or deep snow; one more for the long way
         curtain(game.camp.hour.label.uppercase(), "Day ${game.camp.day}") {
             busy = null; show(baseLayer); syncHero(); syncTime()
@@ -420,9 +447,10 @@ class MainActivity : Activity() {
             when (i) {
                 0 -> { val ok = game.warn(rnd); syncTime()
                     tell(baseLayer, "Out front", if (ok) "They go, and do not look back. You do not think you will see them again." else "They hear you out, and go. You do not think that is the end of it.") { busy = null } }
-                1 -> { val band = game.neighborhood.bands.loner(rnd, npcIds)
+                1 -> { val band = game.neighborhood.bands.loner(rnd, npcIds); val had = shotsLeft()
                     val view = BattleView(this, game, game.fight(band.enemies(), spoils = band.loot, where = com.logie.brink.engine.Spot.STREET)) { result ->
                         busy = null; show(baseLayer)
+                        if (shotsLeft() < had) game.supplies.gunfire(game)
                         if (result == BattleState.WON) { game.dealt(); game.neighborhood.bands.heard(rnd); syncTime(); tell(baseLayer, "Out front", "Whatever they came to learn, nobody will hear it from them. The body is on your own street.") { busy = null } }
                         else if (result == BattleState.LOST) fallen() else syncTime()
                     }
@@ -444,19 +472,36 @@ class MainActivity : Activity() {
         if (raiders != null) {
             Tutorial.show(this, com.logie.brink.engine.Topic.RAID)
             report()
-            ask(baseLayer, "At the door", listOf("Somebody is forcing the door. It is people you let go, back with ${raiders.armed}."), listOf("Defend the base")) {
-                val view = BattleView(this, game, game.fight(raiders.enemies(), spoils = raiders.loot)) { result ->
-                    busy = null; show(baseLayer)
-                    if (result == BattleState.WON) { bands.beaten(raiders); tell(baseLayer, "Driven off", "They will not be back.") { busy = null } }
-                    else {
-                        game.breach()
-                        val taken = bands.plunder(raiders, game.inventory, rnd)
-                        if (result == BattleState.LOST) fallen()
-                        tell(baseLayer, "They got in", if (taken.isEmpty()) "They found nothing worth taking, and left." else "They took " + taken.joinToString(" and ") { "the ${it.name}" } + ", and left.") { busy = null }
+            // what they are after and what each answer risks is said before the choice
+            val raids = com.logie.brink.engine.Raids
+            fun over(r: com.logie.brink.engine.Raids.Result, more: List<String> = emptyList()) { syncTime(); tell(baseLayer, r.title, (r.lines + more).joinToString(" ")) { busy = null } }
+            fun door() {
+                val can = raids.canPay(game)
+                ask(baseLayer, "At the door", listOf("Somebody is forcing the door.") + raids.stakes(game, raiders),
+                    listOf("Fight", "Hide", "Surrender", if (can) "Pay them off (${raids.price(game)} things)" else "Pay them off (not enough)")) { pick ->
+                    when (pick) {
+                        1 -> over(raids.hide(game, raiders, rnd))
+                        2 -> over(raids.surrender(game, raiders, rnd))
+                        3 -> { val r = raids.pay(game, raiders, rnd); if (r == null) door() else over(r) }
+                        else -> {
+                            val had = shotsLeft()
+                            val view = BattleView(this, game, game.fight(raiders.enemies(), spoils = raiders.loot.toList())) { result ->
+                                busy = null; show(baseLayer)
+                                if (shotsLeft() < had) game.supplies.gunfire(game)
+                                if (result == BattleState.WON) over(raids.won(game, raiders))
+                                else {
+                                    val r = raids.lost(game, raiders, rnd)
+                                    val taken = bands.plunder(raiders, game.inventory, rnd)
+                                    if (result == BattleState.LOST) fallen()
+                                    over(r, if (taken.isEmpty()) emptyList() else listOf("From the bag: " + taken.joinToString(" and ") { "the ${it.name}" } + "."))
+                                }
+                            }
+                            busy = view; show(view)
+                        }
                     }
                 }
-                busy = view; show(view)
             }
+            door()
             return
         }
         // People held at the base may turn on the player; otherwise whoever lives there has been busy.
@@ -464,8 +509,10 @@ class MainActivity : Activity() {
         if (rebels != null) {
             report()
             ask(baseLayer, "Revolt", listOf("${rebels.title}, the people you put to work, have got loose and are waiting for you."), listOf("Put it down")) {
+                val had = shotsLeft()
                 val view = BattleView(this, game, game.fight(rebels.enemies(), spoils = emptyList())) { result ->
                     busy = null; show(baseLayer)
+                    if (shotsLeft() < had) game.supplies.gunfire(game)
                     if (result == BattleState.WON) tell(baseLayer, "Put down", "They are back at work.") { busy = null }
                     else { bands.escaped(rebels, rnd); val taken = bands.plunder(rebels, game.inventory, rnd); if (result == BattleState.LOST) fallen()
                         tell(baseLayer, "They got away", if (taken.isEmpty()) "They are out, and they will be back." else "They are out with " + taken.joinToString(" and ") { "the ${it.name}" } + ", and they will be back.") { busy = null } }
@@ -474,12 +521,15 @@ class MainActivity : Activity() {
             }
             return
         }
-        val made = bands.produce(rnd, game.inventory)
+        // with morale low less gets made
+        val made = if (rnd.nextFloat() < game.supplies.output) bands.produce(rnd, game.inventory) else null
         val gift = bands.visit(rnd, game.inventory)
         val lines = game.notices.toList().also { game.notices.clear() } + listOfNotNull(made?.let { handed(it.given, it.left, "The people at the base have for you: ", "") }, gift?.let { handed(it.given, it.left, "People you were kind to came by and left: ", "") })
         if (lines.isNotEmpty()) ask(baseLayer, "Day ${game.camp.day}", lines, listOf("OK")) { busy = null }
     }
 
+    /** Rounds in the bag for the gun in hand; 0 with no gun out. Fewer after a fight means shots were fired. */
+    private fun shotsLeft(): Int = com.logie.brink.engine.Items.gun(game.inventory.equipped)?.let { game.inventory.rounds(it) } ?: 0
     private fun syncHero() { rooms.hero = game.player.growth.id; houseRooms.hero = game.player.growth.id }
     /** Somebody fell: home hurt, or under permadeath gone, with whoever is next in front. */
     private fun fallen() { game.collapse(); syncHero(); baseLayer.post { report() } }
@@ -497,8 +547,9 @@ class MainActivity : Activity() {
         val left = com.logie.brink.engine.Hour.MIDNIGHT.ordinal - camp.hour.ordinal
         ask(baseLayer, "Camp: ${camp.hour.label.lowercase()}, day ${camp.day}", listOf(
             if (left > 0) "$left of the day's sections left. Building, cooking, repairs, the bench, treating wounds, a nap and a trip out each take one." else "Midnight: only sleep is left.",
-            "Parts in the stash: ${camp.parts(game.stash)}. Food in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day)." + if (camp.cooked) " A meal is cooked for tonight." else "",
-            "Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "") + " Season: ${game.season.label.lowercase()}." +
+            "Parts in the stash: ${camp.parts(game.stash)}. " + (if (game.supplies.rationed) "Food: ${game.supplies.portions(game.stash)} portions for $mouths mouths a day (${game.supplies.days(game.stash, mouths)} days). Medicine: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.HEAL }}."
+                else "Things to eat in the stash: ${game.stash.count { it.kind == com.logie.brink.engine.ItemKind.FOOD || it.kind == com.logie.brink.engine.ItemKind.HEAL }}, for $mouths mouths (one thing feeds six a day).") + if (camp.cooked) " A meal is cooked for tonight." else "",
+            "Morale ${game.supplies.morale} (${game.supplies.mood.lowercase()}). Reputation ${b.reputation}." + (if (camp.breached) " The barricades are forced and need mending." else "") + " Season: ${game.season.label.lowercase()}." +
                 (if (game.outlook.chill) (if (camp.fire) " A fire will be lit tonight, and its smoke seen." else " No fire tonight: the house will be cold.") else "")),
             listOf("Build", "Work", if (camp.hour == com.logie.brink.engine.Hour.NIGHT) "Go to bed" else if (left > 0) "Sleep until morning" else "Sleep", "Jobs", "Journal", "People", "Help", "Close")) { pick ->
             when (pick) {
@@ -511,11 +562,11 @@ class MainActivity : Activity() {
                 1 -> ask(baseLayer, "Work", listOf("Each of these takes a section of the day."),
                     listOf("Cook a meal (1 food)", "Treat wounds (1 healing item)", "Nap", if (camp.breached) "Mend the barricades (1 part)" else "Barricades are sound", game.bitten?.let { "Take off ${it.growth.name}'s ${it.bitten!!.first.label} (1 healing item)" } ?: "Nobody is bitten", if (camp.pile > 0) "Brace the fence (1 part)" else "The fence is clear", if (camp.lights) "Lights: ON after dark" else "Lights: OFF after dark", if (camp.fire) "Fire: ON on cold nights" else "Fire: OFF on cold nights", "Back")) { i ->
                     when (i) {
-                        0 -> if (game.cook()) worked("Cooked", "A hot meal for tonight: one thing fewer will be eaten, and everybody sleeps the better for it.")
+                        0 -> if (game.cook()) worked("Cooked", "A hot meal for tonight: it goes further than the same food cold, and everybody sleeps the better for it. The smell of it carries.")
                             else tell(baseLayer, "Cook", if (camp.cooked) "There is already a meal for tonight." else if (!game.canAct) "It is too late to cook." else "There is nothing in the stash to cook.") { campMenu() }
                         1 -> if (game.treat()) worked("Treated", "Everybody's wounds are seen to.")
                             else tell(baseLayer, "Treat wounds", if (!game.canAct) "It is too late for that." else "Nobody is hurt, or there is nothing in the stash to treat them with.") { campMenu() }
-                        2 -> if (game.nap()) worked("Nap", "An hour lying down. Everybody is a little better for it.") else campMenu()
+                        2 -> if (game.nap()) worked("Nap", "An hour lying down. Everybody is a little better for it, and wounds are a day nearer mended.") else campMenu()
                         4 -> { val who = game.bitten
                             if (who == null) campMenu() else if (game.amputate() != null) worked("Done", "It is done with what there was, on the kitchen table. ${who.growth.name} will live.")
                             else tell(baseLayer, "The bite", if (!game.canAct) "It is too late for that tonight." else "There is nothing in the stash to dress it with.") { campMenu() } }

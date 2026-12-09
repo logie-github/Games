@@ -189,6 +189,9 @@ class Neighborhood(val houses: List<MapHouse>, val nav: MapNav?, seed: Long) {
     private val rerolls = HashMap<String, Int>()
     fun bodies(house: MapHouse, roomId: Int): List<Body> = bodies["${house.id}/$roomId"] ?: emptyList()
     fun fell(house: MapHouse, roomId: Int, body: Body) { bodies.getOrPut("${house.id}/$roomId") { ArrayList() }.add(body) }
+    /** The people lying dead in a room are dragged out of sight (the dead that walked are left); returns how many. */
+    fun hide(house: MapHouse, roomId: Int): Int { val list = bodies["${house.id}/$roomId"] ?: return 0
+        val n = list.count { it.human }; list.removeAll { it.human }; if (list.isEmpty()) bodies.remove("${house.id}/$roomId"); return n }
     /** A new [day]: the dead that have lain their days are gone, and their rooms, if empty, are open to be found again. */
     fun dawn(day: Int) {
         val it = bodies.entries.iterator()

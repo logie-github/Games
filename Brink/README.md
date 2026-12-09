@@ -650,6 +650,65 @@ the card's key; cards asked for together queue up, and wait while a `Curtain` is
   with marks at 25 and 10 (`Morals.SOUR`, `Morals.LEAVES`), wounds and a bite with the days left, and limbs lost.
   Whoever leads is not judged and has no bar. How the leader has behaved (`Game.morality`) is under the title.
 
+## Supplies, morale, the house clock and raids
+
+`Supplies.kt`, `HouseClock.kt` and `Raids.kt` (engine). The food, hunger and approval rules are on in the game that
+starts with Leon alone (`Supplies.rationed`); `Game(true)` keeps the older rule of one thing to eat for every six.
+Nothing spoils and nothing wears out. Where this section differs from an earlier one, this one holds.
+
+- **Food and medicine are separate.** Food is `ItemKind.FOOD` (Tinned Food, Dried Food); medicine is `ItemKind.HEAL`
+  and is no longer eaten. The base readout has a chip each for food, medicine, rounds, batteries, parts and people,
+  FED or HUNGRY, and morale as a word and a number; the row wraps when it runs out of width. Leon starts with two food
+  items and a set of batteries in the stash.
+- **Eating** (`Supplies.supper`): each person at the base eats one portion a night (half again as many in a hard
+  cold). A food item is 2 portions and what is left of an opened one is kept (`Supplies.open`). A cooked meal takes one
+  food item and puts 3 portions on the table. Kitchens hold food: fridges, ovens, pantries, freezers, coolers, cupboards
+  and grocery bags are seven parts in ten food or more.
+- **Hunger**: any shortfall and everybody is hungry. The first night takes 1 off strength and agility; from the second
+  it is 2 off each and 10 health a night, never the last point. Each hungry night everybody who is led thinks 3 the
+  less of whoever leads. One full supper clears it.
+- **Ammunition is rare.** Of what is found: drawers 1 in 12 (was 3 in 12), wardrobes and closets 2 in 16 (was 7 in
+  11), boxes and the rest 1 in 16 (was 5 in 14), tool chests 1 in 15, kitchens and medicine cabinets none; the
+  bloodstained list 4 in 23 (was 8 in 22). What households carry and scavengers bring in is 1 in 27.
+- **Healing without medicine**: a night's rest is never worth less than 8, however late and cold; a nap gives 10
+  health and takes a day off every wound for nothing. Treating with medicine takes three days off and heals more.
+- **The house clock** (`HouseClock`): a search, a change of room and a lock are 1 tick each, a fight 2, shutting up 2,
+  hiding the dead 3. A visit has 18. Past that every tick has a 10% chance of trouble, 3 points more for each tick
+  over, up to 50%: another of the dead comes in, or (35% of the time, once a visit) the people of the house come home,
+  hostile when more than three things are gone or their dead are on the floor. The bar is under the noise bar.
+- **Light and batteries**: a house is dark at night and midnight, and one in five is shuttered and dark at any hour.
+  In the dark a flashlight or lantern in the bag burns one tick of battery per tick of the clock; a set of batteries is
+  18 ticks, the flashlight starts with 9, and a set in the bag goes in by itself. With no light a search takes 2
+  ticks, finds half of what is there (the rest stays), and 15% of the time costs 5 health. A second bar shows the
+  battery in a dark house. Batteries are found in drawers, tool chests and wardrobes.
+- **Morale** (`Supplies.morale`, 0 to 100, starts 60): each night it drifts 2 toward 50 plus 3 for each level of sound
+  barricades and of the infirmary; a full supper +1, a cooked meal +4, a hungry night -8 (-12 from the second), a cold
+  night with no fire -6, a death -15, a fight won +1, raiders driven off +6, a raid that got in -10. Under 30 scavengers
+  and the people set to work produce 0.6 of the usual and companions leave at approval 20 instead of 10; under 15 they
+  lose 2 approval a night. From 75 work is 1.2 of the usual.
+- **Light and noise at the base** (added to `Bands.leak` beside the nightly 1.5 for lights): hammering (building,
+  mending, bracing) 1.5 at any hour, cooking 1, any work done at night with the lights on 1 more, each level of night
+  optics or camera scanner 0.5 a night, and shots fired at the base 4, with the street drawn as by any gunfire.
+- **Covering tracks**: a visit leaves signs: things left open 1 (2 from six), each forced lock 1, more than three
+  things carried off 2, each fight that left people dead 3. Leave asks first: hide the bodies (also takes them off the
+  list of places where the dead may be found), or shut everything and relock; both cost clock. Taking three things or
+  fewer leaves no sign. On the way out each sign is 15% (half in fog, 90% at most) toward the visit being put down to
+  the player: alarm +3 a sign (20 at most), reputation -2 (-4 from three signs), leak +1 a sign, the house's own
+  household hostile and knowing more, and with dead left lying an even chance of `Bands.watched` that night.
+- **Raid stakes** (`Raids`): raiders take a share of the stash rounded up, food and ammunition first, then medicine,
+  never keys. Fight and win: they are finished. Fight and lose or run: 60%, the barricades forced, one of those at
+  home hurt 20 (never killed), each resident household 25% to be marched off, each captive band 50% to go with them,
+  and two things from the bag as before. Hide: unfound at 50%, +10 a barricade level, +10 with the lights off, -5 for
+  each other person in the house (15% to 85%), they take 25% and force the barricades; found, it is the lost fight
+  with 25 off somebody. Surrender: 50%, nobody hurt, nothing forced, captives go free, wealth -10. Pay off: 30% of the
+  food, ammunition and medicine (2 at least), they leave, wealth +10.
+- **Raids while away** (`Raids.away`, called on the way home): half a night's chance. Nobody home: 60% of the stash
+  less 12 points a barricade level (20% at least), barricades forced. Somebody home: held at 50% plus 15 points for
+  each point of defence over their force (10% to 90%); defence is 1 for each of the party at home, a half for each
+  adult living there by choice, 1 for each household on guard and 1 a barricade level; force is 1 an adult and a half
+  for each step of their best weapon. Held, nothing goes and one defender may lose 15. Not held, 40% goes, everybody
+  of the party at home loses 20 and a household may be marched off. It is told with the day's notices on arrival.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
