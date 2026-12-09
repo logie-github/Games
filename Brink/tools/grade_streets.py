@@ -564,6 +564,14 @@ def surfaces(f, an):
         asphalt &= even
     asphalt = ndi.binary_closing(asphalt, iterations=3) & asph_c
     asphalt = ndi.binary_opening(asphalt, iterations=3)
+    # the grey bumper or sill of a car next to the road is as even as the road, but only a short strip
+    # of it, between the body above and the shadow below: road in the near ground runs further down
+    runs, k = ndi.label(asphalt, structure=[[0, 1, 0], [0, 1, 0], [0, 1, 0]])
+    if k:
+        tall = np.concatenate([[0], ndi.sum(asphalt, runs, range(1, k + 1))])[runs]
+        near = np.arange(h)[:, None] - hz
+        asphalt &= ~((tall < np.minimum(0.08 * near, 40)) & (near > 60))
+        asphalt = ndi.binary_opening(asphalt, iterations=2)
     holes = ndi.binary_fill_holes(asphalt) & ~asphalt & ~blood        # patches and drain covers; a car is bigger
     lab, n = ndi.label(holes)
     if n: asphalt |= np.isin(lab, 1 + np.nonzero(ndi.sum(holes, lab, range(1, n + 1)) < 1500)[0])
