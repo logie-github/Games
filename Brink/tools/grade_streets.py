@@ -50,6 +50,7 @@ TOD = {
 }
 GLASS = {"morning": (74, 82, 96), "day": (72, 90, 114), "overcast": (82, 88, 98), "midnight": (15, 18, 29)}   # an unlit pane
 LENS = {"morning": (150, 152, 156), "day": (176, 180, 184), "overcast": (158, 160, 164)}   # a street lamp that is off
+HORIZON = 0.457                          # the eye-level line of every plate, as a fraction of its height (the tree line hides it)
 WARM = np.array((1.0, 0.72, 0.34))       # colour of the lantern / window light
 HOT = np.array((255.0, 228.0, 156.0))    # a street-lamp lens that is on
 
@@ -73,6 +74,7 @@ def sky_mask(f):
     # trim and sky stops it); a patch that touches nothing counts only away from roofs, among the trees.
     limit = np.nonzero(m.any(1))[0].max() + 90
     roofs = ndi.uniform_filter(((b - g > 4) & (l < 78)).astype(float), 15)
+    near_roof = ndi.uniform_filter(((b - g > 4) & (l < 78)).astype(float), 41)
     for _ in range(14):
         wgt = ndi.gaussian_filter(m.astype(float), 7)
         ext = np.stack([ndi.gaussian_filter(f[..., c] * m, 7) for c in range(3)], -1) / np.maximum(wgt, 1e-3)[..., None]
@@ -82,6 +84,9 @@ def sky_mask(f):
         touch = ndi.binary_propagation(m, mask=m | ndi.binary_erosion(add, iterations=1)) & ~m
         touch = ndi.binary_dilation(touch, iterations=2) & add
         add = touch | (add & (roofs < 0.2))
+        # a strip too thin to be open sky, beside a roof, is the trim itself however it was reached
+        wide = ndi.binary_dilation(ndi.binary_opening(m | add, iterations=12), iterations=14)
+        add &= wide | (near_roof < 0.05)
         if add.sum() < 30: break
         m |= add
     holes = ndi.binary_fill_holes(m) & ~m      # lamp glow and specks inside the sky; real objects are bigger
@@ -99,29 +104,10 @@ def sky_mask(f):
     alpha = np.where(m, 1.0, np.where(band, edge, 0.0))
     return alpha, m, ext
 
-def pole_foot(f, sky_hard, x, y, horizon):
-    """Row where the pole of the lamp head at (x, y) meets the ground, or None: the pole is the thin
-    column of not-sky under the head, followed down by its colour once it leaves the sky."""
-    h, w = sky_hard.shape
-    y0, y1 = int(y) + 12, int(horizon) - 8
-    if y1 - y0 < 20: return None
-    x0, x1 = max(int(x) - 90, 8), min(int(x) + 90, w - 8)
-    thin = ~sky_hard[y0:y1, x0:x1] & sky_hard[y0:y1, x0 - 8:x1 - 8] & sky_hard[y0:y1, x0 + 8:x1 + 8]
-    count = thin.sum(0)
-    if count.max() < 0.5 * (y1 - y0): return None
-    cols = np.nonzero(count >= 0.8 * count.max())[0]; px = x0 + int(np.median(cols))
-    colour = np.median(f[y0:y1, px][thin[:, px - x0]], 0)
-    miss, foot = 0, y1
-    for yy in range(y1, h):
-        if np.abs(f[yy, px - 1:px + 2] - colour).sum(-1).min() < 34: miss, foot = 0, yy
-        else:
-            miss += 1
-            if miss > 6: break
-    return foot if foot > horizon + 4 else None
-
 def lamp_heads(f, sky_hard):
-    """(mask of street-lamp lenses, [(x, y, ground y under it)]). A head is a small block standing in
-    the sky on a thin pole (lit or not), or, far off, just a warm speck against the sky."""
+    """(mask of street-lamp lenses, [(x, y, ground y under it)]). A lens is a warm bright patch standing
+    in the sky; a lamp drawn unlit is a small block in the sky at the end of an arm, off its pole. One
+    head per pole: the lit one if there is one, else the block furthest out along the arm."""
     h, w = sky_hard.shape
     heads = np.zeros((h, w), bool); lamp_list = []
     if not sky_hard.any(): return heads, lamp_list
@@ -129,26 +115,51 @@ def lamp_heads(f, sky_hard):
     horizon = np.nonzero(sky_hard.any(1))[0].max()
     warm = (r - b > 24) & (l > 115) & (g > 0.70 * r) & ~sky_hard
     block = ndi.binary_opening(~sky_hard, structure=np.ones((5, 11), bool))       # poles and arms are thinner
-    speck = ndi.binary_opening(warm & ndi.binary_dilation(sky_hard, iterations=14), iterations=1)
-    lab, n = ndi.label(block | speck)
-    for i, sl in enumerate(ndi.find_objects(lab), 1):
-        m = lab[sl] == i; area = m.sum()
-        hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
-        if not 8 <= area <= 2600 or ww < 1.3 * hh or sl[0].stop > horizon - 30: continue
-        y0, y1 = max(sl[0].start - 13, 0), min(sl[0].stop + 13, h); x0, x1 = max(sl[1].start - 13, 0), min(sl[1].stop + 13, w)
-        blob = lab[y0:y1, x0:x1] == i
-        ring = ndi.binary_dilation(blob, iterations=12) & ~ndi.binary_dilation(blob, iterations=4)
-        if sky_hard[y0:y1, x0:x1][ring].mean() < 0.55: continue
-        lens = ndi.binary_dilation(blob, iterations=3) & warm[y0:y1, x0:x1]
-        if lens.sum() < 8:      # unlit: the lens is the underside of the block
-            yy = np.nonzero(blob)[0]
-            lens = blob & (np.arange(y1 - y0)[:, None] >= np.percentile(yy, 55)) & ndi.binary_erosion(blob, iterations=1, border_value=1)
-            if lens.sum() < 6: lens = blob
-        ys, xs = np.nonzero(lens); y = y0 + ys.mean(); x = x0 + xs.mean()
-        heads[y0:y1, x0:x1] |= lens
-        foot = pole_foot(f, sky_hard, x, y, horizon)
-        lamp_list.append((float(x), float(y), float(foot if foot else min(horizon + 0.5 * (horizon - y), h - 1))))
+    found = []      # (lit, x, y, pole x or None, window, lens mask)
+    for lit, cand in ((True, ndi.binary_opening(warm, iterations=1)), (False, block)):
+        lab, n = ndi.label(cand)
+        for i, sl in enumerate(ndi.find_objects(lab), 1):
+            hh, ww = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+            if sl[0].stop > horizon - 12 or ww > 260 or hh > 90: continue
+            y0, y1 = max(sl[0].start - 15, 0), min(sl[0].stop + 15, h); x0, x1 = max(sl[1].start - 15, 0), min(sl[1].stop + 15, w)
+            blob = lab[y0:y1, x0:x1] == i; area = blob.sum()
+            if not (6 if lit else 30) <= area <= 9000 or ww < (1.0 if lit else 1.3) * hh: continue
+            ring = ndi.binary_dilation(blob, iterations=14) & ~ndi.binary_dilation(blob, iterations=4)
+            if sky_hard[y0:y1, x0:x1][ring].mean() < (0.42 if lit else 0.55): continue
+            if lit: lens = blob
+            else:       # the lens is the underside of the block
+                yy = np.nonzero(blob)[0]
+                lens = blob & (np.arange(y1 - y0)[:, None] >= np.percentile(yy, 55)) & ndi.binary_erosion(blob, iterations=1, border_value=1)
+                if lens.sum() < 6: lens = blob
+            ys, xs = np.nonzero(lens); y = y0 + ys.mean(); x = x0 + xs.mean()
+            found.append([lit, x, y, pole_x(sky_hard, x, y, horizon), (slice(y0, y1), slice(x0, x1)), lens])
+    used = [False] * len(found)
+    for i, a in enumerate(found):
+        if used[i]: continue
+        group = [j for j, c in enumerate(found) if not used[j] and abs(c[1] - a[1]) < 110 and abs(c[2] - a[2]) < 0.45 * (horizon - min(c[2], a[2])) + 12]
+        for j in group: used[j] = True
+        lit = [j for j in group if found[j][0]]
+        if lit: best = min(lit, key=lambda j: found[j][2])
+        else:
+            off = lambda j: abs(found[j][1] - found[j][3]) if found[j][3] is not None else -1
+            best = max(group, key=off)
+            if off(best) < 9: continue           # every block sits on the pole: collars and caps, no head
+        _, x, y, px, win, lens = found[best]
+        heads[win] |= lens
+        # the foot of a pole of ordinary height, seen from eye height, lies this far under the true horizon
+        lamp_list.append((float(x), float(y), float(min(HORIZON * h + 0.35 * (HORIZON * h - y), h - 1))))
     return heads, lamp_list
+
+def pole_x(sky_hard, x, y, horizon):
+    """Column of the pole under the lamp head at (x, y): the thin column of not-sky below it, or None."""
+    h, w = sky_hard.shape
+    y0, y1 = int(y) + 12, int(horizon) - 8
+    if y1 - y0 < 12: return None
+    x0, x1 = max(int(x) - 100, 8), min(int(x) + 100, w - 8)
+    thin = ~sky_hard[y0:y1, x0:x1] & sky_hard[y0:y1, x0 - 8:x1 - 8] & sky_hard[y0:y1, x0 + 8:x1 + 8]
+    count = thin.sum(0)
+    if count.max() < 0.4 * (y1 - y0): return None
+    return x0 + float(np.median(np.nonzero(count >= 0.8 * count.max())[0]))
 
 def house_lights(f, sky_hard, heads):
     """Hard mask of the lit panes and lanterns."""
@@ -175,6 +186,39 @@ def house_lights(f, sky_hard, heads):
         s = np.zeros((y1 - y0, x1 - x0), bool); s[sl[0].start - y0:sl[0].stop - y0, sl[1].start - x0:sl[1].stop - x0] = seed
         grown = ndi.binary_propagation(s, mask=s | (loose[win] & (l[win] > 0.5 * np.median(l[sl][seed]))))
         core[win] |= ndi.binary_opening(grown, iterations=1) | s
+    # a pane paler or dimmer than its neighbour (net curtain, lamp further off) is still plainly warm
+    # and bright: a bright window takes in such glass next to it, across a glazing bar, out to about
+    # its own size on each side. Siding and trim are greyer than this, grass and tail-lights darker.
+    cand = (((l > 92) & (rb > 28) & (ratio > 0.6) & (ratio < 0.99)) | ((l > 185) & (rb > 12) & (g >= b))) & ~sky_hard
+    cand &= ~ndi.binary_dilation(heads, iterations=6)
+    cand = ndi.binary_opening(cand, iterations=1)
+    windows = np.zeros((h, w), bool)
+    # far down the street a lit window is a few dim pixels: any small sharp warm patch above the ground
+    lab, n = ndi.label(cand & ~ndi.binary_dilation(core, iterations=6))
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        m = lab[sl] == i; area = m.sum()
+        if not 10 <= area <= 500 or sl[0].stop > HORIZON * h + 45 or np.median(l[sl][m]) < 112: continue
+        if area > 0.45 * m.size and sharp(rb[sl], m): core[sl] |= m
+    lab, n = ndi.label(ndi.binary_closing(core, iterations=3))
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        seed = (lab[sl] == i) & core[sl]
+        if seed.sum() < 8: continue
+        box = [sl[0].start, sl[0].stop, sl[1].start, sl[1].stop]
+        for _ in range(3):
+            hh, ww = box[1] - box[0], box[3] - box[2]
+            py, px = max(10, int(0.9 * hh)), max(10, int(0.9 * ww))
+            y0, y1 = max(box[0] - py, 0), min(box[1] + py, h); x0, x1 = max(box[2] - px, 0), min(box[3] + px, w)
+            win = (slice(y0, y1), slice(x0, x1))
+            s = np.zeros((y1 - y0, x1 - x0), bool); s[sl[0].start - y0:sl[0].stop - y0, sl[1].start - x0:sl[1].stop - x0] = seed
+            c = cand[win]
+            grown = ndi.binary_propagation((ndi.binary_dilation(s, iterations=max(4, min(9, ww // 3))) & c) | s, mask=c | s)
+            ys, xs = np.nonzero(grown)
+            new = [y0 + ys.min(), y0 + ys.max() + 1, x0 + xs.min(), x0 + xs.max() + 1]
+            if new == box: break
+            box = new
+        fill = grown.sum() / ((box[1] - box[0]) * (box[3] - box[2]))
+        if fill > 0.5 and sharp(rb[win], grown) and not blown(l[win], grown) and grown.sum() < 40000:
+            core[win] |= grown; windows[win] |= grown
     # the other sash: a window with a curtain over one half shows that half only faintly warm. It is
     # the block of the same size straight above, below or beside the bright one, warmer than what flanks
     # it (shutters or wall) and than what lies beyond it (wall again). Done twice, for a dim half and
@@ -198,8 +242,8 @@ def house_lights(f, sky_hard, heads):
                     med = np.median(RB[t])
                     if med < 12 or np.median(L[t]) < 85 or med - np.median(side) < 9 or med - np.median(RB[c0:c1, x0:x1]) < 7: continue
                     E[t] |= ndi.binary_opening((RB[t] > max(10, med - 12)) & (L[t] > 80) & ~S[t], iterations=1)
-        core = core | extra
-    return core
+        core = core | extra; windows |= extra
+    return core, windows
 
 def blown(l, m):
     """Whether the patch has a small white-hot centre: the glass of a lantern in the wall it lights."""
@@ -213,7 +257,7 @@ def sharp(rb, m):
     outer = ndi.binary_dilation(m, iterations=4) & ~ndi.binary_dilation(m, iterations=1)
     return outer.any() and np.median(rb[inner]) - np.median(rb[outer]) > 28
 
-def glow(f, core, sky_hard):
+def glow(f, core, sky_hard, windows):
     """(reach of each light over the walls around it 0..1, how much warm light each pixel carries,
     mask of the lights small enough to be lanterns). The second is worked out from colour: next to a
     lantern the wall is redder than the same wall further off, and the lantern light that explains the
@@ -232,7 +276,7 @@ def glow(f, core, sky_hard):
         sub[sl[0].start - y0:sl[0].stop - y0, sl[1].start - x0:sl[1].stop - x0] = m
         d = ndi.distance_transform_edt(~sub)
         win = (slice(y0, y1), slice(x0, x1))
-        lantern = area < 60 or not sharp(rb[win], sub) or blown(lum(f[win]), sub)
+        lantern = (windows[win] & sub).sum() < 0.5 * area and (area >= 24 or blown(lum(f[win]), sub)) and (not sharp(rb[win], sub) or blown(lum(f[win]), sub))
         field[win] = np.maximum(field[win], (1.0 if lantern else 0.4) * np.exp(-d / reach))
         if not lantern: continue
         lanterns[win] |= sub
@@ -294,12 +338,15 @@ def sky_paint(f, hard, name, seed):
 def analyse(f):
     sky = sky_mask(f)
     heads, lamp_list = lamp_heads(f, sky[1])
-    core = house_lights(f, sky[1], heads)
-    field, amount, lanterns, bulbs = glow(f, core, sky[1])
+    core, windows = house_lights(f, sky[1], heads)
+    field, amount, lanterns, bulbs = glow(f, core, sky[1], windows)
     panes = np.clip(ndi.gaussian_filter((core & ~lanterns).astype(float), 0.7) * 1.3, 0, 1)
     horizon = int(np.nonzero(sky[1].any(1))[0].max()) if sky[1].any() else int(0.4 * f.shape[0])
-    return {"sky": sky, "heads": heads, "lamps": lamp_list, "core": core, "panes": panes, "lanterns": lanterns, "bulbs": bulbs,
-            "field": field, "amount": amount, "boxes": groups(core, core.shape), "horizon": horizon}
+    an = {"sky": sky, "heads": heads, "lamps": lamp_list, "core": core, "panes": panes, "lanterns": lanterns, "bulbs": bulbs,
+          "field": field, "amount": amount, "boxes": groups(core, core.shape), "horizon": horizon}
+    an["sf"] = sf = surfaces(f, an)
+    an["ground"] = ndi.gaussian_filter(ndi.binary_closing(sf["grass"] | sf["concrete"] | sf["asphalt"], iterations=4).astype(float), 2.5)
+    return an
 
 def grade(f, name, an, seed=0, lit=False):
     """The plate at one time of day (float RGB, unclipped). Midnight has every house dark; lit=True gives
@@ -312,6 +359,7 @@ def grade(f, name, an, seed=0, lit=False):
         l = (0.213 * x[..., 0] + 0.715 * x[..., 1] + 0.072 * x[..., 2])[..., None]
         return (l + (x - l) * sat) * np.array(sc) + np.array(off)
     l = lum(f)
+    halo = None
     if lit:
         graded = lin(f) * (1 + 1.5 * field[..., None] * WARM * np.array((1.9, 1.5, 0.9)))
     else:
@@ -328,13 +376,24 @@ def grade(f, name, an, seed=0, lit=False):
         if name != "midnight":      # a lamp lens goes pale grey
             hl = np.clip(l / max(np.percentile(l[heads], 60), 1.0), 0.6, 1.15)[..., None] if heads.any() else 1.0
             graded = np.where(heads[..., None], np.array(LENS[name]) * (0.70 + 0.35 * hl), graded)
+            # the housing round a lit lens is lit too, and the glow hangs in the sky under it
+            near = ndi.binary_dilation(heads, iterations=11) & ~heads & ~hard & (f[..., 0] - f[..., 2] > 8) & (l > 80)
+            if near.any():
+                grey = lum(graded)[..., None] * np.array((0.62, 0.64, 0.68))
+                graded = np.where(near[..., None], grey, graded)
+                halo = np.zeros((h, w), bool)
+                for k in range(1, 13): halo[k:] |= heads[:-k]
+                halo &= near
     if name == "midnight":
         # blood would go black under the blue grade: it keeps its red, only darker
         src = f if lit else off_plate
         red = (smooth(src[..., 0] / np.maximum(src[..., 1], 1), 1.5, 2.1) * smooth(src[..., 0], 40, 60) * (1 - panes))[..., None]
+        red = red * (1 - smooth(src[..., 0], 150, 190))[..., None]       # tail-lights and indicators are brighter than blood: they go dark
         graded = graded * (1 - red) + (src * np.array((0.82, 0.50, 0.55))) * red
     if hard.any():
-        graded = graded + alpha[..., None] * (sky_paint(f, hard, name, seed) - lin(ext))
+        sp = sky_paint(f, hard, name, seed)
+        graded = graded + alpha[..., None] * (sp - lin(ext))
+        if halo is not None: graded = np.where(halo[..., None], sp, graded)
     if lit:
         s = np.clip(ndi.gaussian_filter(core.astype(float), 0.7) * 1.3, 0, 1)[..., None]
         graded = graded * (1 - s) + np.clip(f * np.array((1.06, 1.03, 0.96)) + 8, 0, 255) * s
@@ -347,8 +406,8 @@ def grade(f, name, an, seed=0, lit=False):
             tall = gy - y
             rx, ry = 0.42 * tall + 6, 0.12 * tall + 2
             pools = np.maximum(pools, np.exp(-(((xx - x) / rx) ** 2 + ((yy - gy) / np.where(yy < gy, 0.5 * ry, ry)) ** 2)))
-        pools *= 1 - alpha
-        graded = graded * (1 + 1.8 * pools[..., None] * WARM * np.array((1.9, 1.5, 0.9))) + pools[..., None] * np.array((14.0, 9.0, 2.0))
+        pools *= an["ground"]              # light pools on the ground, not on the fence or wall behind it
+        graded = graded * (1 + 1.25 * pools[..., None] * WARM * np.array((1.9, 1.5, 0.9))) + pools[..., None] * np.array((10.0, 6.5, 1.5))
         hs = ndi.gaussian_filter(heads.astype(float), 0.6)[..., None]
         graded = graded * (1 - hs) + HOT * hs
         bloom = ndi.gaussian_filter(heads.astype(float), 5) * 0.9 + ndi.gaussian_filter(heads.astype(float), 22) * 1.8
@@ -415,12 +474,12 @@ def rain(a, hz, seed=0):
 
 def frost(f_day, f, an):
     """Day plate with a light frost on grass, shrubs and roofs (baked: it needs to know where they are)."""
-    sf = surfaces(f, an); l = lum(f)
+    sf = an["sf"]; l = lum(f)
     fine = l - ndi.gaussian_filter(l, 3)
     rng = np.random.default_rng(5)
     speck = np.kron(rng.random((f.shape[0] // 2 + 1, f.shape[1] // 2 + 1)), np.ones((2, 2)))[:f.shape[0], :f.shape[1]]
-    amt = ndi.gaussian_filter(sf["grass"].astype(float), 1) * (0.20 + 0.26 * smooth(fine, -3, 5) + 0.12 * (speck > 0.72))
-    amt = np.maximum(amt, ndi.gaussian_filter(sf["roof"].astype(float), 1.5) * (0.20 + 0.22 * smooth(fine, -2, 4) + 0.10 * (speck > 0.6)))
+    amt = sf["grass"] * (0.20 + 0.15 * (speck > 0.45) + 0.15 * (speck > 0.82)) * smooth(fine, -14, -4)
+    amt = np.maximum(amt, sf["roof"] * (0.14 + 0.10 * (speck > 0.55)))
     return f_day * (1 - amt[..., None]) + np.array((214.0, 224.0, 236.0)) * amt[..., None]
 
 # ---- snow. One layer per plate, painted in the evening plate's own light, so that the game can draw it
@@ -428,7 +487,7 @@ def frost(f_day, f, an):
 # ---- a light dusting already lies and 170 where only heavy snow does: remapping alpha picks the depth.
 
 SNOW_LIT, SNOW_SHADE = np.array((178.0, 163.0, 194.0)), np.array((126.0, 117.0, 160.0))
-FOCAL, EYE = 0.85, 1.6      # focal length as a fraction of the plate width, eye height in metres
+FOCAL, EYE = 0.85, 2.0      # focal length as a fraction of the plate width, eye height in metres
 # sample trails: plate -> (horizon row, [fresh trail, older trail]) as points on the ground in plate pixels
 TRAILS = {
     "street_01": (490, [[(330, 1075), (420, 900), (300, 835), (40, 815)], [(600, 1040), (800, 770), (955, 615)]]),
@@ -578,7 +637,7 @@ def depth_alpha(layer, level):
 def snow_cells(name, a, f, an, imgs, seed):
     h, w = a.shape[:2]
     hz_true, trails = TRAILS.get(name, (an["horizon"], [[(w * 0.45, h - 20), (w * 0.5, an["horizon"] + 0.35 * (h - an["horizon"]))]] * 2))
-    sf = surfaces(f, an); layer = snow_layer(f, an, sf)
+    sf = an["sf"]; layer = snow_layer(f, an, sf)
     lying = (layer[..., 3] > 0).astype(float)
     dust, heavy = depth_alpha(layer, "dust"), depth_alpha(layer, "heavy")
     hz = an["horizon"] / h

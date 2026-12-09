@@ -295,11 +295,11 @@ class Game(private val full: Boolean = false) {
         p.wound(w); notices.add("${p.growth.name} came out of that with ${w.label}: ${w.stat.label} is down until it mends."); return w
     }
     /** Getting out of a room with [threats] still on their feet. There is no safe way: quick feet make it likelier, more
-     *  of them and a bad ankle less. Returns the health lost, 0 for a clean break; a bad one may leave a [Wound]. */
+     *  of them and a bad ankle less, and snow on the ground slows whatever comes after. Returns the health lost, 0 for a clean break; a bad one may leave a [Wound]. */
     fun escape(threats: Int, rnd: kotlin.random.Random): Int {
         if (threats <= 0) return 0
         val p = player
-        val clean = (ESCAPE + 0.03f * (p.stat(Stat.AGILITY) - 5) - 0.08f * (threats - 1) + 0.08f * (left ?: outlook).luck).coerceIn(0.2f, 0.95f)
+        val clean = (ESCAPE + 0.03f * (p.stat(Stat.AGILITY) - 5) - 0.08f * (threats - 1) + 0.08f * (left ?: outlook).luck + (if (outlook.cover != Cover.NONE) Seasons.SLOWED else 0f)).coerceIn(0.2f, 0.95f)
         if (rnd.nextFloat() < clean) return 0
         val hit = 10 + 5 * threats.coerceAtMost(4)
         p.health -= hit
@@ -424,10 +424,22 @@ class Game(private val full: Boolean = false) {
                 Dead.MANY -> "The dead go by the front of the house in numbers, most of the night."; Dead.SWARM -> "The street in front of the house is full of the dead until first light." })
         } else log.add("Fog sits on the street all night. The cameras show nothing.")
         if (night.rain.ordinal >= Rain.RAIN.ordinal) log.add("Rain falls until first light.")
+        if (night.snow != Snow.NONE) log.add(if (night.snow == Snow.HEAVY) "Snow comes down thick until first light." else "A little snow falls in the night.")
         if (camp.lights) neighborhood.bands.noise(LIT)
+        // a night that wants a fire: lit, the smoke stands over the house; unlit, nobody mends and nobody is pleased
+        val unheated = night.chill && !camp.fire
+        if (night.chill && camp.fire) { neighborhood.bands.noise(Seasons.SMOKE); log.add("Smoke stands over the chimney all night.") }
+        if (unheated) { for (p in party) if (p !== player) p.approval = (p.approval - Seasons.UNHEATED).coerceAtLeast(0)
+            out.add(if (party.size > 1) "No fire was lit. The house was bitterly cold, nobody mended, and the others hold it against you." else "No fire was lit. The house was bitterly cold, and nothing mended.") }
+        // blood left on the snow is there for anybody to find, every night it shows
+        neighborhood.bands.alarm += Seasons.BLOOD_NIGHT * trails.count { it.kind == Marks.BLOOD }
+        // what lies melts a little on a night without snowfall or hard cold
+        camp.depth = Seasons.melt(camp.depth, season, night.cold, snowed || night.snow != Snow.NONE); snowed = false
         if (extremes && herd == 0 && sky.nextFloat() < Outlook.HERD) { herd = Outlook.HERD_SECTIONS; log.add("The dead come down the street in a body that takes the whole road, and keep coming.") }
-        val wet = Outlook.weather(sky, night.rain)
-        turn(wet, extremes && wet == Rain.CLEAR && sky.nextFloat() < Outlook.FOG, extremes && sky.nextFloat() < Outlook.COLD)
+        // the day's weather by the season: rain and fog in the mild parts, cold snaps in the cold ones, and in the snow stretch nothing falls as rain
+        val s = season; val rolled = Outlook.weather(sky, night.rain); val cold = extremes && sky.nextFloat() < s.cold
+        val wet = if (s.wet && !cold) rolled else Rain.CLEAR
+        turn(wet, extremes && wet == Rain.CLEAR && sky.nextFloat() < s.fog, cold)
         log.addAll(0, unseen); unseen.clear()
         neighborhood.shelter = outlook.home
         // a bite runs its course, and those who have had enough go in the night with what they can carry
@@ -438,12 +450,12 @@ class Game(private val full: Boolean = false) {
                 out.add("${p.growth.name} is gone, and did not say goodbye." + if (took.isNotEmpty()) " So is " + took.joinToString(" and ") { "the ${it.name}" } + "." else "")
             }
         }
-        if (!outlook.cold) for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
+        if (!unheated) for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
-        val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0
+        val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) / (if (unheated) 2 else 1) + if (meal) MEAL else 0
         for (p in party) p.health += heal
         val mouths = party.size + people.sumOf { it.members.size }
-        val eaters = if (outlook.cold) mouths * 3 / 2 else mouths
+        val eaters = if (night.cold) mouths * 3 / 2 else mouths
         val need = ((eaters + Camp.FED - 1) / Camp.FED - if (meal) 1 else 0).coerceAtLeast(0); var short = 0
         repeat(need) {
             val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal }
@@ -491,7 +503,7 @@ class Game(private val full: Boolean = false) {
     private fun restart() {
         party.clear(); party.addAll((if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
         strangers.clear(); if (!full) strangers.addAll(Growth.all.drop(1)); dropped = null
-        camp.reset(); record.reset(); stash.clear(); for (i in inventory.slots.indices) inventory.remove(i)
+        camp.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
         inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
         newGame()
     }
@@ -513,10 +525,24 @@ class Game(private val full: Boolean = false) {
     val carry: Int get() = minOf(inventory.capacity, player.carry + if (companion != null) 3 else 0)
     /** The ones who stayed at the base get some of their health back; called on every return. */
     fun rest() { for (p in party) if (p !== player && p !== companion) p.health += REST }
-    /** A fight for whoever is out: the leader, and the companion while they are on their feet. */
-    fun fight(enemies: List<Enemy>, spoils: List<ItemType>? = null): Battle { aftermath(); return make(enemies, spoils) }
-    private fun make(enemies: List<Enemy>, spoils: List<ItemType>?): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
-        .also { it.onWin = { dead, perfect -> record.kills += dead; record.perfect += perfect; feats() } }
+    /** A fight for whoever is out: the leader, and the companion while they are on their feet. While snow lies the
+     *  dead in it are slower (the fight is with copies of them). [where] is given for a fight out of doors: won over
+     *  snow, it leaves blood there. */
+    fun fight(enemies: List<Enemy>, spoils: List<ItemType>? = null, where: Spot? = null): Battle {
+        aftermath(); val drag = outlook.cover.drag
+        return make(if (drag < 1f) enemies.map { e -> if (e.human) e else Enemy(e.modelId, e.name, e.maxHp, e.atk, (e.speed * drag).toInt().coerceAtLeast(1), e.defense, e.human, e.lookSeed, e.verb, e.xp).also { it.hp = e.hp } } else enemies, spoils, where)
+    }
+    private fun make(enemies: List<Enemy>, spoils: List<ItemType>?, where: Spot?): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
+        .also { it.onWin = { dead, perfect -> record.kills += dead; record.perfect += perfect; feats(); if (where != null) bloodied(where) } }
+    /** A fight was won out of doors at [where]: over snow it leaves a red patch until that melts or is snowed over,
+     *  and the neighbourhood takes more alarm at it than at a fight nobody can see the marks of. False on bare ground. */
+    fun bloodied(where: Spot): Boolean {
+        if (outlook.cover == Cover.NONE) return false
+        trails.removeAll { it.kind == Marks.BLOOD && it.spot == where }; trails.add(Trail(Marks.BLOOD, where))
+        neighborhood.bands.alarm += Seasons.BLOOD
+        notices.add("The snow where it happened is red. Until it melts or is snowed over, anybody who comes by will know there was a fight.")
+        return true
+    }
     val inventory = Inventory().apply {
         add(Items.knife); add(Items.flashlight); add(Items.herb); add(Items.antiseptic); add(Items.painkillers); add(Items.houseKey)
         limit = { carry }; bench = { if (canAct) camp.level(Upgrade.WORKSHOP) else 0 }; worked = { spend() }
@@ -537,8 +563,30 @@ class Game(private val full: Boolean = false) {
     val canAct get() = camp.hour != Hour.MIDNIGHT
     /** Uses up a section of the day; false at midnight, when there is none left. */
     fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; turn(outlook.rain, outlook.fog, outlook.cold); return true }
-    /** Whether fog and cold snaps come at all (not in the full-party game the tests use). */
+    /** Whether fog, cold snaps, seasons and snow come at all (not in the full-party game the tests use, where it stays mild). */
     var extremes = !full
+    /** The part of the year it is. */
+    val season get() = if (extremes) Season.of(camp.day) else Season.MILD
+    /** Snow fell at some time today, so nothing melts tonight. */
+    private var snowed = false
+    /** Marks in the snow, at the base and on the road: the cameras report the ones at the base, and they are kept
+     *  with kind, age and place so that they can be drawn. */
+    val trails = ArrayList<Trail>()
+    /** The household's own tracks lead to the door for anybody to follow. */
+    val tracked get() = trails.any { it.kind == Marks.OWN }
+    /** What the cameras make of the marks about the house. */
+    fun tracks(): List<String> = trails.filter { it.spot != Spot.ROAD }.map { it.read() }
+    /** Leaves marks of [kind] at [spot], in place of any of the same kind there already; nothing on bare ground. */
+    private fun mark(kind: Marks, spot: Spot, up: Boolean = true, noted: Boolean = true): Trail? {
+        if (outlook.cover == Cover.NONE) return null
+        trails.removeAll { it.kind == kind && it.spot == spot }
+        return Trail(kind, spot, up, noted).also { trails.add(it) }
+    }
+    /** The prints of whoever is out front now. */
+    private var prints: Trail? = null
+    /** A section's chance of a scout coming to look the house over, and of having been followed home from a trip made under [o]. */
+    val scoutChance get() = (SCOUT + SCOUT_KNOWN * neighborhood.bands.exposure / 100f) * outlook.seen * if (tracked) Seasons.TRACKED else 1f
+    fun tailChance(o: Outlook) = (TAIL + TAIL_KNOWN * neighborhood.bands.exposure / 100f) * o.seen * (if (o.raiders) 2f else 1f) * if (tracked) Seasons.TRACKED else 1f
     /** Sections a herd still has to pass. */
     private var herd = 0
     /** Braces the fence before it goes: a part and a section, and the dead on it are pushed off. */
@@ -578,40 +626,68 @@ class Game(private val full: Boolean = false) {
         val b = neighborhood.bands
         lurker?.let { l ->
             if (l == Lurk.SCOUT) b.cased = 2 else if (l == Lurk.TAIL) b.noise(TAILED)
-            if (watched || sky.nextFloat() < 0.5f) unseen.add(l.missed)
+            if (watched || sky.nextFloat() < 0.5f) { unseen.add(l.missed); prints?.noted = true }
         }
-        lurker = null
-        outlook = Outlook.section(sky, rain, camp.hour, fog, cold, drawn > 0, herd > 0); if (drawn > 0) drawn--; if (herd > 0) herd--
+        lurker = null; prints = null
+        // what fell in the section gone has settled, and has gone over every mark that was out there
+        val fell = outlook.snow; if (fell != Snow.NONE) snowed = true
+        camp.depth = Seasons.settle(camp.depth, fell); val cover = Cover.of(camp.depth)
+        Seasons.weather(trails, fell, cover)
+        // first light: prints still in the snow that nobody here made, and nobody saw made, go in the morning's log
+        if (camp.hour == Hour.MORNING) for (t in trails) if (t.kind == Marks.STRANGER && !t.noted) { t.noted = true
+            unseen.add(if (t.spot == Spot.DOOR) "Footprints in the snow come up the drive to the door and go away again. Nobody here made them, and the cameras missed whoever did."
+                else "Footprints in the snow along the front of the house. Nobody here made them, and the cameras missed whoever did.") }
+        val snow = if (extremes) Seasons.fall(sky, season, rain, fell) else Snow.NONE
+        outlook = Outlook.section(sky, rain, camp.hour, fog, cold, drawn > 0, herd > 0, snow, cover, season); if (drawn > 0) drawn--; if (herd > 0) herd--
+        // over snow the dead leave drag-marks the way they went, and armed people a line of bootprints
+        if (cover != Cover.NONE) {
+            if (outlook.herd || outlook.dead.ordinal >= Dead.MANY.ordinal) mark(Marks.DEAD, Spot.STREET, sky.nextBoolean())
+            if (outlook.raiders) mark(Marks.STRANGER, Spot.STREET, noted = !fog)
+        }
         // the dead lean on the fence when there are enough of them, and drift off it when the street is quiet
         camp.pile = (camp.pile + when { outlook.herd -> 2; outlook.dead.ordinal >= Dead.MANY.ordinal -> 1; outlook.dead == Dead.QUIET -> -1; else -> 0 }).coerceIn(0, Camp.PILE)
         if (camp.pile >= Camp.PILE && !camp.breached) { camp.breached = true; camp.pile = 0; notices.add("The fence has gone over under the weight of them. The yard is open.") }
         else if (camp.pile == Camp.PILE - 1) notices.add("The dead are stacked against the side fence. It will not hold much longer.")
         if (!canAct || outlook.herd) return
-        if (sky.nextFloat() < (SCOUT + SCOUT_KNOWN * b.exposure / 100f) * outlook.seen) spot(Lurk.SCOUT)
+        if (sky.nextFloat() < scoutChance) spot(Lurk.SCOUT)
         else if (extremes && sky.nextFloat() < PASSERS * outlook.road) spot(if (sky.nextFloat() < 0.4f) Lurk.WOUNDED else Lurk.REFUGEES)
     }
-    private fun spot(l: Lurk) { lurker = l; if (watched) notices.add("From the monitors: " + l.seen) }
+    private fun spot(l: Lurk) {
+        lurker = l; if (watched) notices.add("From the monitors: " + l.seen)
+        // over snow they leave prints, whether or not anybody sees them come: a scout comes right up to the door
+        prints = mark(Marks.STRANGER, if (l == Lurk.SCOUT) Spot.DOOR else Spot.STREET, noted = watched)
+    }
     /** Talked to from the step: a steady voice sends them off for good more often than not. False when it did not take. */
     fun warn(rnd: kotlin.random.Random): Boolean {
         if (lurker == null) return false
         val ok = rnd.nextFloat() < (0.45f + 0.04f * (player.stat(Stat.SPIRIT) - 5)).coerceIn(0.2f, 0.9f)
-        if (ok) lurker = null
+        if (ok) { lurker = null; prints?.noted = true }
         return ok
     }
     /** Whoever was out there is dead or driven off. */
-    fun dealt() { lurker = null }
+    fun dealt() { lurker = null; prints?.noted = true }
     private val sky = kotlin.random.Random(kotlin.random.Random.nextLong())
     /** What it is like outside this section of the day; the cameras show it. */
     var outlook = Outlook.calm
     /** What it was like when the trip now under way set out. */
     private var left: Outlook? = null
-    /** Out of the door: under the eyes of armed people passing, that is remembered tonight. */
-    fun depart() { left = outlook; if (outlook.raiders && sky.nextFloat() < outlook.seen) neighborhood.bands.watched = true }
-    /** Back from a trip: it took a section of the day, or two in the rain. Somebody may have come along behind. */
-    fun arrive() {
+    /** Out of the door: under the eyes of armed people passing, that is remembered tonight. Over snow it leaves
+     *  tracks from the door to the street. */
+    fun depart() { left = outlook; if (outlook.raiders && sky.nextFloat() < outlook.seen) neighborhood.bands.watched = true; mark(Marks.OWN, Spot.DOOR) }
+    /** Out on a trip with snow on the ground or coming down: coming home there is a choice about the tracks. */
+    val snowHome get() = left != null && (outlook.cover != Cover.NONE || outlook.snow != Snow.NONE)
+    /** Whether there is a section of the day to spare for the long way round. */
+    val canHide get() = snowHome && camp.hour.ordinal + (left?.sections ?: 1) < Hour.MIDNIGHT.ordinal
+    /**
+     * Back from a trip: it took a section of the day, or two in rain, heavy snowfall or deep snow. Over snow, walking
+     * straight in leaves a fresh trail to the door; with [hide] the long way is taken and the tracks brushed out, which
+     * takes one section more (when there is one left) and leaves none. Somebody may have come along behind, likelier
+     * with tracks to follow.
+     */
+    fun arrive(hide: Boolean = false) {
         val o = left; left = null; repeat(o?.sections ?: 1) { spend() }
-        val b = neighborhood.bands
-        if (o != null && canAct && sky.nextFloat() < (TAIL + TAIL_KNOWN * b.exposure / 100f) * o.seen * (if (o.raiders) 2f else 1f)) spot(Lurk.TAIL)
+        if (hide && canAct && outlook.cover != Cover.NONE) { trails.removeAll { it.kind == Marks.OWN }; spend() } else mark(Marks.OWN, Spot.DOOR)
+        if (o != null && canAct && sky.nextFloat() < tailChance(o)) spot(Lurk.TAIL)
     }
 
     /** Builds the next level of [u], which takes parts and a section of the day. */

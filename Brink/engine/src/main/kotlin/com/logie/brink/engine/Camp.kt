@@ -38,6 +38,12 @@ class Camp {
     var breached = false
     /** Lights on after dark: work goes as by day, and the house can be seen from the street. */
     var lights = true
+    /** A fire in the grate on nights that want one: on, everybody heals and mends as usual and the chimney smokes;
+     *  off, nobody outside sees smoke, and the house is cold. */
+    var fire = true
+    /** Snow lying on the ground, 0..[Seasons.DEEPEST]: it builds while it snows and melts by the night. */
+    var depth = 0
+        internal set(v) { field = v.coerceIn(0, Seasons.DEEPEST) }
     /** The dead leaning on the fence, 0..[PILE]: at the top it gives. */
     var pile = 0
         internal set
@@ -61,7 +67,7 @@ class Camp {
     /** Yesterday there was not enough to eat. */
     var hungry = false
         internal set
-    internal fun reset() { day = 1; hour = Hour.MORNING; cooked = false; breached = false; levels.fill(0); jobs.clear(); hungry = false }
+    internal fun reset() { day = 1; hour = Hour.MORNING; cooked = false; breached = false; levels.fill(0); jobs.clear(); hungry = false; depth = 0 }
 
     companion object { const val PILE = 4;
         const val MAX_LEVEL = 3
