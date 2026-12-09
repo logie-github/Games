@@ -32,19 +32,42 @@ class PromptView(context: Context, private val title: String, private val lines:
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
+    /** How much the rows are squeezed to fit the screen (1 when there is room), and the line height that goes with it. */
+    private var k = 1f
+    private var lh = 1f
+
+    /**
+     * Lays the sheet out so that it fits the screen whatever the number of choices: one column while that fits; with
+     * four or more choices that do not, a wider sheet with the choices in two columns (an odd last one spans both);
+     * and if that is still too tall, lines and buttons are squeezed (to no less than 0.55 of their size).
+     */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         u = min(w, h) / 22f
-        val sw = u * 17f; val pad = u * 0.9f; val bh = u * 1.9f; val gap = u * 0.45f; val lh = u * 1.15f
-        text.textSize = u * 0.8f
+        val pad = u * 0.9f; val room = h - u * 0.8f
         val hw = if (face == null) 0f else u * 5.2f
-        wrapped = lines.flatMap { wrap(it, sw - 2 * pad - (if (face == null) 0f else hw + u * 0.8f)) }
-        val top = maxOf(u * 1.7f + wrapped.size * lh, if (face == null) 0f else hw)
-        val sh = pad + top + u * 0.5f + options.size * (bh + gap) + pad - gap
+        var cols = 1; var sw = min(u * 17f, w - u * 0.8f); var rows = options.size; var top = 0f; var bh = 0f; var gap = 0f
+        fun measure(): Float {
+            bh = u * 1.9f * k; gap = u * 0.45f * k; lh = u * 1.15f * (0.5f + 0.5f * k)
+            text.textSize = u * 0.8f * (0.5f + 0.5f * k)
+            wrapped = lines.flatMap { wrap(it, sw - 2 * pad - (if (face == null) 0f else hw + u * 0.8f)) }
+            rows = (options.size + cols - 1) / cols
+            top = maxOf(u * 1.7f + wrapped.size * lh, if (face == null) 0f else hw)
+            return pad + top + u * 0.5f + rows * (bh + gap) + pad - gap
+        }
+        k = 1f; var sh = measure()
+        if (sh > room && options.size >= 4) { cols = 2; sw = min(u * 30f, w - u * 0.8f); sh = measure() }
+        if (sh > room) { k = ((room - (sh - rows * (bh + gap))) / (rows * (bh + gap))).coerceIn(0.55f, 1f); sh = measure()
+            if (sh > room) { k = (k * room / sh).coerceIn(0.55f, 1f); sh = measure() } }
         sheet.set((w - sw) / 2f, (h - sh) / 2f, (w + sw) / 2f, (h + sh) / 2f)
         rects.clear()
         head.set(sheet.left + pad, sheet.top + pad, sheet.left + pad + hw, sheet.top + pad + hw)
-        var y = sheet.top + pad + top + u * 0.5f
-        for (o in options) { rects.add(RectF(sheet.left + pad, y, sheet.right - pad, y + bh)); y += bh + gap }
+        val y0 = sheet.top + pad + top + u * 0.5f; val cg = u * 0.5f; val cw = (sw - 2 * pad - cg * (cols - 1)) / cols
+        options.forEachIndexed { i, _ ->
+            val row = i / cols; val col = i % cols; val y = y0 + row * (bh + gap)
+            val wide = cols > 1 && i == options.size - 1 && col == 0
+            val x = sheet.left + pad + col * (cw + cg)
+            rects.add(RectF(x, y, if (wide) sheet.right - pad else x + cw, y + bh))
+        }
     }
 
     private fun wrap(line: String, width: Float): List<String> {
@@ -76,12 +99,15 @@ class PromptView(context: Context, private val title: String, private val lines:
         text.textAlign = Paint.Align.LEFT; text.color = FG; text.textSize = u * 1.2f
         canvas.drawText(title.uppercase(), textLeft, sheet.top + pad + u * 0.9f, text)
         face?.let { drawHead(canvas, it) }
-        text.textSize = u * 0.8f; text.color = DIM
-        wrapped.forEachIndexed { i, l -> canvas.drawText(l, textLeft, sheet.top + pad + u * 1.7f + (i + 0.8f) * u * 1.15f, text) }
-        text.textAlign = Paint.Align.CENTER; text.textSize = u * 0.85f; text.color = FG
+        text.textSize = u * 0.8f * (0.5f + 0.5f * k); text.color = DIM
+        wrapped.forEachIndexed { i, l -> canvas.drawText(l, textLeft, sheet.top + pad + u * 1.7f + (i + 0.8f) * lh, text) }
+        text.textAlign = Paint.Align.CENTER; text.color = FG
         rects.forEachIndexed { i, r ->
             Ui.panel(canvas, r, u, pressed == i)
-            canvas.drawText(options[i], r.centerX(), r.centerY() + u * 0.3f, text)
+            // a label too long for its button is drawn smaller
+            val size = u * 0.85f * (0.6f + 0.4f * k); text.textSize = size
+            val tw = text.measureText(options[i]); if (tw > r.width() - u * 0.6f && tw > 0f) text.textSize = size * (r.width() - u * 0.6f) / tw
+            canvas.drawText(options[i], r.centerX(), r.centerY() + text.textSize * 0.35f, text)
         }
     }
 
