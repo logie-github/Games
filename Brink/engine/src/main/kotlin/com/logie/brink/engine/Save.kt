@@ -108,7 +108,7 @@ object Save {
 
     private fun player(p: Player) = linkedMapOf("name" to p.name, "growth" to p.growth.id, "grown" to p.save(),
         // in the map's own order, so that it reads back into the same order
-        "wounds" to p.wounds.entries.map { listOf(it.key.name, it.value) }, "weak" to p.weak, "align" to p.align, "approval" to p.approval,
+        "wounds" to p.wounds.entries.map { listOf(it.key.name, it.value) }, "weak" to p.weak, "flush" to p.flush, "align" to p.align, "approval" to p.approval,
         "bitten" to p.bitten?.let { listOf(it.first.name, it.second) }, "lost" to p.lost.map { it.name }, "health" to p.health)
 
     private fun band(b: Band): Map<String, Any?> { val t = b.ties
@@ -250,7 +250,7 @@ object Save {
         val p = Player(m.str("name") ?: growth.name.uppercase(), growth)
         p.load(m.list("grown").mapNotNull { it.num()?.toInt() })
         for (w in m.list("wounds")) { val pair = w as? List<*> ?: continue; p.wounds[named<Wound>(pair.getOrNull(0)) ?: continue] = pair.getOrNull(1).num()?.toInt() ?: Wound.DAYS }
-        p.weak = m.int("weak"); p.align = m.int("align", p.align).coerceIn(-100, 100); p.approval = m.int("approval", p.approval).coerceIn(0, 100)
+        p.weak = m.int("weak"); p.flush = m.int("flush"); p.align = m.int("align", p.align).coerceIn(-100, 100); p.approval = m.int("approval", p.approval).coerceIn(0, 100)
         p.lost += m.list("lost").mapNotNull { named<Limb>(it) }
         p.bitten = m.list("bitten").let { l -> named<Limb>(l.getOrNull(0))?.let { it to (l.getOrNull(1).num()?.toInt() ?: Morals.BITE_DAYS) } }
         // last, once everything that bears on the most it can be is in place

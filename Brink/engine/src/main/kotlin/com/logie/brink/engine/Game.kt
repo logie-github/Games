@@ -137,7 +137,9 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
     val wounds = HashMap<Wound, Int>()
     /** Points off strength and agility for going hungry; a full supper clears it. */
     var weak = 0
-    fun stat(s: Stat) = (stats[s.ordinal] - wounds.keys.filter { it.stat == s }.sumOf { it.by } - lost.sumOf { it.costs[s] ?: 0 } - (if (s == Stat.STRENGTH || s == Stat.AGILITY) weak else 0)).coerceAtLeast(1)
+    /** Stamina points added until the next morning; after Exploit it is three quarters of the stamina held. */
+    var flush = 0
+    fun stat(s: Stat) = (stats[s.ordinal] + (if (s == Stat.STAMINA) flush else 0) - wounds.keys.filter { it.stat == s }.sumOf { it.by } - lost.sumOf { it.costs[s] ?: 0 } - (if (s == Stat.STRENGTH || s == Stat.AGILITY) weak else 0)).coerceAtLeast(1)
     /** Where this one stands (-100..100) and what they think of how they are led (0..100). */
     var align = Morals.start[growth.id] ?: 0
     var approval = Morals.APPROVAL
@@ -432,6 +434,7 @@ class Game(private var full: Boolean = false) {
         aftermath()
         val late = camp.hour == Hour.MIDNIGHT; val meal = camp.cooked
         val out = ArrayList<String>(); camp.day++; camp.hour = Hour.MORNING; camp.cooked = false
+        for (p in party) if (p.flush > 0) { p.flush = 0; p.health = p.health.coerceAtMost(p.maxHealth) }
         if (late) out.add("It was a short night. Nobody is properly rested.")
         neighborhood.dawn(camp.day); neighborhood.bands.dusk(rnd)
         // what the cameras caught in the night, told as it happened

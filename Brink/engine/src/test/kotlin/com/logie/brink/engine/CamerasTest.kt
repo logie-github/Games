@@ -223,7 +223,9 @@ class CamerasTest {
         g.stash.removeAll { it.kind == ItemKind.PART }; assertFalse(g.cams.mend(cam))
         repeat(Cameras.REPAIR) { g.stash.add(part()) }
         val hour = g.camp.hour; assertFalse(g.cams.mend(Cameras.YARD.takeIf { it !in g.cams.broken } ?: 99))
-        assertTrue(g.cams.mend(cam)); assertFalse(cam in g.cams.broken); assertEquals(0, g.camp.parts(g.stash)); assertEquals(hour.ordinal + 1, g.camp.hour.ordinal)
+        val said = g.notices.size; assertTrue(g.cams.mend(cam))
+        // the section the mending takes may be a storm that puts one out again; then the notice says so
+        assertTrue(cam !in g.cams.broken || g.notices.size > said); assertEquals(0, g.camp.parts(g.stash)); assertEquals(hour.ordinal + 1, g.camp.hour.ordinal)
         // neither happens in the full-party game
         val full = Game(true); full.outlook = Outlook(Rain.STORM, Dead.FEW, false); full.cams.section(always); assertTrue(full.cams.broken.isEmpty())
     }

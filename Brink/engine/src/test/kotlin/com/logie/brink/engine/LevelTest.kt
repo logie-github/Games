@@ -119,6 +119,12 @@ class LevelTest {
         val bands = Bands(); val b = bands.family(3) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
         assertNull(bands.degrade(b, kotlin.random.Random(1), Inventory(), resist = true))
         assertEquals(2, bands.exploit(b, kotlin.random.Random(1), Inventory(), p, resist = false, bonus = true)!!.given.size)
+        // what was taken is eaten and rested on: stamina three quarters higher until the next morning
+        val gx = Game(true); val me = gx.player; val st = me.stat(Stat.STAMINA); val hp = me.maxHealth
+        val e = gx.neighborhood.bands.family(5) { Triple(listOf(Survivor("e", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
+        gx.neighborhood.bands.exploit(e, kotlin.random.Random(1), gx.inventory, me, resist = false)
+        assertEquals(st + (st * Survivors.EXPLOIT_STAMINA).toInt(), me.stat(Stat.STAMINA)); assertTrue(me.maxHealth > hp)
+        gx.newDay(kotlin.random.Random(2)); assertEquals(st, me.stat(Stat.STAMINA)); assertTrue(me.health <= me.maxHealth)
         val c = bands.family(4) { Triple(listOf(Survivor("a", true, Arms.BAT, 4)), listOf(Items.herb), 0) }!!
         assertTrue(bands.capture(c, cowed = true)); assertNull(bands.revolt(always))
     }

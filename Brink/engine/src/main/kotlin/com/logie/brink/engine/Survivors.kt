@@ -129,6 +129,7 @@ object Survivors {
     val SURNAMES = listOf("Harlan", "Okafor", "Reyes", "Lindqvist", "Marsh", "Tanaka", "Doyle", "Petrov", "Abbasi", "Whitlock", "Nguyen", "Castellan", "Brandt", "Mercer", "Osei", "Vance")
     /** Hostile choices: the chance the other side fights instead. */
     const val EXPLOIT_FIGHT = 0.25f
+    const val EXPLOIT_STAMINA = 0.75f
     const val DEGRADE_FIGHT = 0.3f
     /** A friendly word to people with a grudge: the chance it lands. */
     const val CALM = 0.3f
@@ -378,6 +379,8 @@ class Bands {
         if (grown.isNotEmpty()) {
             for (item in b.shareOf(grown)) if (bag.add(item)) { b.loot.remove(item); given.add(item) } else left.add(item)
             player.health += player.maxHealth / 2
+            // what was taken is eaten and rested on: stamina is three quarters higher until the next morning
+            if (player.flush == 0) player.flush = (player.stat(Stat.STAMINA) * Survivors.EXPLOIT_STAMINA).toInt()
             if (bonus) Survivors.prize(rnd).let { if (bag.add(it)) given.add(it) else left.add(it) }
         }
         feel(b, -75, who); toRoad(b)
