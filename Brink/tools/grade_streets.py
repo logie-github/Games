@@ -588,7 +588,7 @@ def surfaces(f, an):
         for y in range(h - 1, int(hz), -1):
             held = np.where(asphalt[y] & ~on_road, reach <= 8, held); on_road = asphalt[y]
             alike = free | (np.abs(soft[y] - last).sum(-1) < 62) | spatter[y]
-            row = found[y] | (cand[y] & (reach <= np.where(from_road, 3, 6)) & (ruled_run <= 34) & alike)     # a kerb rises straight off the road; a mailbox over it has a dark underside
+            row = found[y] | (cand[y] & (reach <= np.where(from_road, 4, 6)) & (ruled_run <= 34) & alike)     # a kerb rises straight off the road; a mailbox over it has a dark underside
             found[y] = row
             # the reference follows the paving slowly, so it cannot creep up the soft edge of a door
             last = np.where((row & free)[:, None], soft[y], np.where(row[:, None], 0.8 * last + 0.2 * soft[y], last))
