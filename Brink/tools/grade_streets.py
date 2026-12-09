@@ -1,12 +1,15 @@
 """Bakes the street views for every time of day.
 
-usage: python3 tools/grade_streets.py [--only NAME] [--out DIR]
-       python3 tools/grade_streets.py --samples DIR [--only NAME]
+usage: python3 tools/grade_streets.py [--only NAME,...] [--out DIR] [--contact DIR]
+       python3 tools/grade_streets.py --samples DIR [--only NAME] [--snow] [--sidewalk STYLE]
 
 Reads the evening street plates in art/streets, art/streets_ransacked and art/streets_bloody
 (street_NN, street_rNN, street_bNN; left untouched) and writes into app/src/main/assets/streets
-(or --out DIR) <name>.webp (evening, as drawn), <name>_morning.webp, <name>_day.webp,
-<name>_overcast.webp, <name>_midnight.webp, <name>_lights.webp and one lights.json.
+(or --out DIR), per plate: <name>.webp (evening, as drawn), <name>_morning.webp, <name>_day.webp,
+<name>_overcast.webp, <name>_midnight.webp, <name>_lights.webp + <name>_lights.json, and the lying
+snow masks <name>_snow.webp (paving trodden, SIDEWALK) and <name>_snow_shovelled.webp. The file
+scheme is described for the game in app/src/main/assets/streets/README.txt. --contact DIR also draws
+a QA sheet per plate from the written files.
 
 Like grade_plates.py the sky is found first (the purple overcast connected to the top edge, plus
 the gaps in the tree line) and replaced with a gradient that keeps the plate's own cloud texture;
@@ -20,8 +23,8 @@ too dull to count), and a window whose second sash is curtained takes that sash 
                   burn, each with a faint pool on the ground under it. Reds are held back from the
                   darkening so blood stays red.
   lights          <name>_lights.webp is a transparent layer holding the lit windows and lanterns as
-                  they look at midnight, with their bloom and the glow on the walls. lights.json
-                  gives, per plate, the horizon row, the street lamps and one box per house front;
+                  they look at midnight, with their bloom and the glow on the walls. <name>_lights.json
+                  gives the horizon row, the street lamps and one box per house front;
                   drawing the layer clipped to a box switches that house on (boxes never overlap and
                   the layer fades out inside each).
 --samples DIR writes nothing but review material into DIR: a 3x3 sheet per plate (evening, morning,
@@ -34,7 +37,9 @@ mask drawn the way the game would, and the surface classes (<name>_snowmask.png)
 --sidewalk NAME picks how snow lies on the paving (plain, lawn, thin, shovelled, crisp; see SIDEWALKS).
 Needs numpy, scipy and Pillow.
 """
+import argparse
 import json
+import re
 import sys
 from pathlib import Path
 import numpy as np
@@ -248,6 +253,18 @@ def house_lights(f, sky_hard, heads):
                     if med < 12 or np.median(L[t]) < 85 or med - np.median(side) < 9 or med - np.median(RB[c0:c1, x0:x1]) < 7: continue
                     E[t] |= ndi.binary_opening((RB[t] > max(10, med - 12)) & (L[t] > 80) & ~S[t], iterations=1)
         core = core | extra; windows |= extra
+    # a pane missed by all that but lying wholly inside the frame of a window found (the dimmer of the
+    # two lower panes, say) is part of it
+    lab, n = ndi.label(ndi.binary_closing(windows, iterations=4))
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        if (lab[sl] == i).sum() < 220: continue
+        inside = cand[sl] & ~core[sl]
+        il, k = ndi.label(inside)
+        for j, isl in enumerate(ndi.find_objects(il), 1):
+            blob = il[isl] == j
+            if blob.sum() < 20 or isl[0].start == 0 or isl[1].start == 0 or isl[0].stop == inside.shape[0] or isl[1].stop == inside.shape[1]: continue
+            sub = (slice(sl[0].start + isl[0].start, sl[0].start + isl[0].stop), slice(sl[1].start + isl[1].start, sl[1].start + isl[1].stop))
+            core[sub] |= blob; windows[sub] |= blob
     return core, windows
 
 def blown(l, m):
@@ -559,16 +576,31 @@ def surfaces(f, an):
     cand = (conc_c & (~boards | spatter | pink)) | (film & spatter) | (blood & below & spatter)
     cand = ndi.binary_opening(cand, iterations=1)
     ruled = conc_c & boards & ~cand
+    # and it keeps the colour of the paving below it, give or take: a garage door or wall standing
+    # straight on a driveway, with no dark footing between, is paler or bluer than the paving
+    soft = np.stack([ndi.gaussian_filter(f[..., c], 1.0) for c in range(3)], -1)
     def climb(found, cand):
         reach = np.zeros(w, int); ruled_run = np.zeros(w, int)       # rows since ground was last seen in this column, and rows of ruled paving passed
+        last = np.zeros((w, 3)); free = np.ones(w, bool)             # colour of the paving last found in the column; or it was lawn or road
+        # road seen under something that stands on it (a mailbox, a car) does not lie on ground in the
+        # column, as a road does; nothing climbs from such a patch
+        on_road = np.zeros(w, bool); held = np.ones(w, bool)
         for y in range(h - 1, int(hz), -1):
-            row = found[y] | (cand[y] & (reach <= 6) & (ruled_run <= 34))
+            held = np.where(asphalt[y] & ~on_road, reach <= 16, held); on_road = asphalt[y]
+            alike = free | (np.abs(soft[y] - last).sum(-1) < 62) | spatter[y]
+            row = found[y] | (cand[y] & (reach <= 6) & (ruled_run <= 34) & alike)
             found[y] = row
+            # the reference follows the paving slowly, so it cannot creep up the soft edge of a door
+            last = np.where((row & free)[:, None], soft[y], np.where(row[:, None], 0.8 * last + 0.2 * soft[y], last))
+            last = np.where((asphalt[y] & ~held)[:, None], -1000.0, last)
+            free = np.where(row, grass[y] | (asphalt[y] & held), free)
             skip = ruled[y] & ~row
             reach = np.where(row, 0, np.where(skip, reach, reach + 1))
             ruled_run = np.where(row, 0, ruled_run + skip)
         return found
     found = climb(grass | asphalt, cand)
+    # a climb from a flower bed up the corner of a wall or a door frame is a sliver a few columns wide
+    found = grass | asphalt | ndi.binary_opening(found & ~grass & ~asphalt, structure=np.ones((1, 9), bool))
     # a driveway or cross path further off is ruled by its slab joints as densely as siding is by its
     # boards, so the climb stops in it and leaves drips. But paving lies level with the paving found
     # beside it, running on along the same row; siding stands behind a footing or trim that breaks the
@@ -576,6 +608,11 @@ def surfaces(f, an):
     # footing between. So ruled paving joined along its row to paving already found, and propped from
     # below by paving with no more than a joint's width of gap, counts, and the climb goes on from there.
     level = ((l > 48) & (r - b > 4) & (l < 175) | (blood & spatter)) & below & ~grass & ~asphalt       # any paving colour, joints and stains included
+    # a garage door or wall in the dusk light is bluer than the paving it stands on (blue over green),
+    # even where its shading matches the paving's lightness
+    bg = ndi.uniform_filter(b - g, 9); laid = found & ~grass & ~asphalt & ~blood
+    lavender = (bg > np.median(bg[laid]) + 6) & ~spatter if laid.sum() > 500 else np.zeros((h, w), bool)
+    level &= ~lavender; cand = cand & ~lavender
     first = found.copy()
     for _ in range(12):
         flat = found & ~grass & ~asphalt
@@ -596,7 +633,7 @@ def surfaces(f, an):
     found = first | (ndi.binary_opening(found & ~grass & ~asphalt, structure=np.ones((1, 41), bool)) & found)
     concrete = ndi.binary_opening(found & ~grass & ~asphalt, iterations=3)
     film &= concrete
-    paving = below & ~grass & ~asphalt & (l > 48) & (r - b > 4)
+    paving = below & ~grass & ~asphalt & (l > 48) & (r - b > 4) & ~lavender
     concrete |= ndi.binary_closing(concrete, structure=np.ones((37, 1), bool)) & (conc_c | film) & paving       # the stretches passed over
     concrete |= ndi.binary_closing(concrete, iterations=4) & paving                                             # joints
     concrete |= ndi.binary_closing(concrete, structure=np.ones((1, 15), bool)) & level & ~boards                # slivers between paving on one row
@@ -612,11 +649,13 @@ def surfaces(f, an):
     trees[hz:] = False
     near = ndi.binary_dilation(hard | ndi.binary_opening(trees, iterations=2), iterations=9)
     lab, n = ndi.label(dark)
-    roof = np.zeros((h, w), bool)
+    roof = np.zeros((h, w), bool); lsoft = ndi.uniform_filter(l, 7)
     for i, sl in enumerate(ndi.find_objects(lab), 1):
         m = lab[sl] == i
         ww, hh = sl[1].stop - sl[1].start, sl[0].stop - sl[0].start
-        if m.sum() > 500 and (near[sl] & m).sum() > 1.0 * ww and near[sl][m].mean() > 0.03 and ww > (1.2 if m.sum() < 4000 else 0.6) * hh: roof[sl] |= m
+        if m.sum() > 500 and (near[sl] & m).sum() > 1.0 * ww and near[sl][m].mean() > 0.03 and ww > (1.2 if m.sum() < 4000 else 0.6) * hh:
+            # shingles are an even dark tone; the siding of a gable joined to them is lighter and ruled
+            roof[sl] |= m & (lsoft[sl] < np.median(l[sl][m]) + 10)
     roof = ndi.binary_dilation(roof, iterations=2) & ~hard & ~ground
     # caps: the top few rows of anything that has ground (or grass) right above it
     base = grass | ground
@@ -787,7 +826,7 @@ def snow_file(cov, div=4):
 def snow_from_file(base, img, level, tod):
     """What the game does with snow_file's image: scale up unfiltered, ColorMatrix, draw over the plate."""
     h, w = base.shape[:2]
-    la = np.array(img.resize((img.width * (w // img.width), img.height * (w // img.width)), Image.NEAREST)).astype(float)
+    la = np.array(img.convert("LA").resize((img.width * (w // img.width), img.height * (w // img.width)), Image.NEAREST)).astype(float)
     full = np.zeros((h, w, 2)); full[:la.shape[0], :la.shape[1]] = la[:h, :w]
     lit, shade, _ = (np.array(c, float) for c in SNOW[tod])
     rgb = shade + (lit - shade) * full[..., :1] / 255                      # rows 1-3 of the matrix: scale and offset of grey
@@ -915,26 +954,59 @@ def sheet(cells, cw=600, cols=3):
         d.rectangle([x + 4, y + 4, x + 12 + tw, y + 25], fill=(0, 0, 0)); d.text((x + 8, y + 6), label, fill=(255, 255, 255), font=font)
     return sh
 
+PLATE = re.compile(r"street_[rb]?\d\d")      # street_19, street_r05, street_b01; not street_r05_orig
+
+def plates(only=None):
+    return [q for q in sorted(q for s in SOURCES for q in s.glob("street_*.png")) if PLATE.fullmatch(q.stem) and (not only or q.stem in only)]
+
+def contact(out, name, sheet_dir):
+    """QA sheet of one plate drawn only from the files the game ships, the way the game draws them."""
+    load = lambda suffix: np.array(Image.open(out / f"{name}{suffix}.webp").convert("RGB"))
+    ev = load(""); mid = load("_midnight")
+    layer = np.array(Image.open(out / f"{name}_lights.webp").convert("RGBA"))
+    info = json.loads((out / f"{name}_lights.json").read_text())
+    def lit_sum(bx): return int(layer[bx[1]:bx[3], bx[0]:bx[2], 3].astype(int).sum())
+    one = max(info["houses"], key=lit_sum) if info["houses"] else None
+    day = load("_day")
+    crisp, shov = (Image.open(out / f"{name}{s}.webp") for s in ("_snow", "_snow_shovelled"))
+    cells = [("evening", ev), ("morning", load("_morning")), ("day", day), ("overcast", load("_overcast")),
+             ("midnight", mid), ("midnight, one house lit (box %s)" % (one,) if one else "midnight, no house boxes", over(mid, layer, one) if one else mid),
+             ("settled snow, day (crisp mask)", snow_from_file(day, crisp, "settled", "day")),
+             ("settled snow, day (shovelled mask)", snow_from_file(day, shov, "settled", "day")),
+             ("midnight, every house lit, boxes drawn", over(mid, layer))]
+    im = Image.fromarray(u8(cells[-1][1])); d = ImageDraw.Draw(im)
+    for x0, y0, x1, y1 in info["houses"]: d.rectangle([x0, y0, x1 - 1, y1 - 1], outline=(0, 255, 120), width=2)
+    for x, y, gy in info["lamps"]: d.ellipse([x - 8, y - 8, x + 8, y + 8], outline=(255, 60, 60), width=2); d.line([x, y, x, gy], fill=(255, 60, 60))
+    cells[-1] = (cells[-1][0], np.array(im))
+    sheet(cells).save(sheet_dir / f"{name}.png")
+
 def main(argv):
-    def opt(name): return argv[argv.index(name) + 1] if name in argv else None
-    only, samples = opt("--only"), opt("--samples")
     global SIDEWALK
-    if opt("--sidewalk"):
-        SIDEWALK = opt("--sidewalk")
-        if SIDEWALK not in SIDEWALKS: sys.exit(f"--sidewalk: one of {', '.join(SIDEWALKS)}")
-    out = Path(samples or opt("--out") or OUT); out.mkdir(parents=True, exist_ok=True)
-    only = only.split(",") if only else None
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
+    ap.add_argument("--only", help="comma-separated plate names (street_01,street_r05)")
+    ap.add_argument("--out", help=f"output folder (default {OUT.relative_to(ROOT)})")
+    ap.add_argument("--samples", metavar="DIR", help="write review sheets into DIR instead of game files")
+    ap.add_argument("--snow", action="store_true", help="with --samples: also the snow sheets")
+    ap.add_argument("--sidewalk", choices=list(SIDEWALKS), help=f"with --samples: how snow lies on the paving (default {SIDEWALK})")
+    ap.add_argument("--contact", metavar="DIR", help="after writing the game files, also a QA contact sheet per plate into DIR, drawn from those files")
+    args = ap.parse_args(argv)
+    if args.sidewalk: SIDEWALK = args.sidewalk
+    samples = args.samples
+    out = Path(samples or args.out or OUT); out.mkdir(parents=True, exist_ok=True)
+    only = args.only.split(",") if args.only else None
     index, total = {}, 0
-    for p in sorted(q for s in SOURCES for q in s.glob("street_*.png")):
-        if only and p.stem not in only: continue
+    def save(im, dst, **kw):
+        nonlocal total
+        im.save(dst, method=6, **kw); total += dst.stat().st_size
+    for p in plates(only):
         a = np.array(Image.open(p).convert("RGB")); f = a.astype(float)
         an = analyse(f); seed = sum(map(ord, p.stem)); hz = an["horizon"] / a.shape[0]
         imgs = {name: u8(grade(f, name, an, seed)) for name in TOD}
         layer = light_layer(imgs["midnight"].astype(float), grade(f, "midnight", an, seed, lit=True), an["boxes"])
-        index[p.stem] = {"size": [a.shape[1], a.shape[0]], "horizon": an["horizon"], "eye_line": round(HORIZON * a.shape[0]),
-                         "lamps": [[round(x), round(y), round(gy)] for x, y, gy in an["lamps"]], "houses": an["boxes"]}
-        Image.fromarray(layer).save(out / f"{p.stem}_lights.webp", quality=QUALITY, method=6, exact=False)
-        total += (out / f"{p.stem}_lights.webp").stat().st_size
+        info = {"size": [a.shape[1], a.shape[0]], "horizon": an["horizon"], "eye_line": round(HORIZON * a.shape[0]),
+                "lamps": [[round(x), round(y), round(gy)] for x, y, gy in an["lamps"]], "houses": [list(map(int, b)) for b in an["boxes"]]}
+        index[p.stem] = info
+        save(Image.fromarray(layer), out / f"{p.stem}_lights.webp", quality=QUALITY, exact=False)
         if samples:
             one = max(an["boxes"], key=lambda bx: int(an["core"][bx[1]:bx[3], bx[0]:bx[2]].sum())) if an["boxes"] else None
             cells = [("evening", a), ("morning", imgs["morning"]), ("day", imgs["day"]),
@@ -943,7 +1015,7 @@ def main(argv):
                      ("cold", cold(u8(frost(imgs["day"].astype(float), f, an)), hz)), ("fog", fog(imgs["overcast"], hz)),
                      ("rain", rain(imgs["overcast"], hz, seed))]
             sheet(cells).save(out / f"{p.stem}.png")
-            if "--snow" in argv:
+            if args.snow:
                 cells, cov, dbg = snow_cells(p.stem, a, f, an, imgs, seed)
                 sheet(cells, cols=3).save(out / f"{p.stem}_snow.png")
                 img = snow_file(cov); img.save(out / f"{p.stem}_snowcover.webp", lossless=True, method=6)
@@ -952,11 +1024,17 @@ def main(argv):
                 Image.fromarray(dbg).resize((a.shape[1] // 2, a.shape[0] // 2)).save(out / f"{p.stem}_snowmask.png")
         else:
             for name, im in [("evening", a)] + list(imgs.items()):
-                dst = out / (p.stem + ("" if name == "evening" else "_" + name) + ".webp")
-                Image.fromarray(im).save(dst, quality=QUALITY, method=6); total += dst.stat().st_size
+                save(Image.fromarray(im), out / (p.stem + ("" if name == "evening" else "_" + name) + ".webp"), quality=QUALITY)
+            for style, suffix in ((SIDEWALK, "_snow"), ("shovelled", "_snow_shovelled")):
+                save(snow_file(snow_cover(f, an, style)), out / f"{p.stem}{suffix}.webp", lossless=True)
+            (out / f"{p.stem}_lights.json").write_text(json.dumps(info, separators=(",", ":")) + "\n")
+            total += (out / f"{p.stem}_lights.json").stat().st_size
+            if args.contact:
+                Path(args.contact).mkdir(parents=True, exist_ok=True); contact(out, p.stem, Path(args.contact))
         print(f"{p.stem}: sky {an['sky'][1].mean():.1%}, houses {len(an['boxes'])}, street lamps {len(an['lamps'])}", flush=True)
-    name = "lights.json" if not only else f"lights_{'_'.join(only)}.json"
-    (out / name).write_text(json.dumps(index, separators=(",", ":")).replace('},"', '},\n"') + "\n")
+    if samples:
+        name = "lights.json" if not only else f"lights_{'_'.join(only)}.json"
+        (out / name).write_text(json.dumps(index, separators=(",", ":")).replace('},"', '},\n"') + "\n")
     print(f"{total / 1e6:.2f} MB written to {out}")
 
 if __name__ == "__main__":
