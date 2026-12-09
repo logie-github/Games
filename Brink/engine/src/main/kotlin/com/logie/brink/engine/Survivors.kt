@@ -141,8 +141,8 @@ object Survivors {
     private val spray = ItemCatalog.get("first_aid_spray")!!
     internal fun made(rnd: Random) = pick(rnd, home)
     internal fun prize(rnd: Random) = pick(rnd, better)
-    private val home = listOf(Items.herb to 9, Items.painkillers to 3, bullets to 2, Items.antiseptic to 2, spray to 1, shells to 1)
-    private val better = listOf(Items.pistol to 1, spray to 3, Items.firstAid to 2, shells to 3, bullets to 3, Items.herb to 3)
+    private val home = listOf(Items.herb to 9, Items.painkillers to 3, bullets to 1, Items.antiseptic to 2, spray to 1, Supplies.tin to 6, Supplies.dried to 4, Supplies.batteries to 1)
+    private val better = listOf(Items.pistol to 1, spray to 3, Items.firstAid to 2, shells to 1, bullets to 1, Items.herb to 3, Supplies.tin to 3)
 
     private fun pick(rnd: Random, t: List<Pair<ItemType, Int>>): ItemType { var k = rnd.nextInt(t.sumOf { it.second }); return t.first { k -= it.second; k < 0 }.first }
 
@@ -253,6 +253,10 @@ class Bands {
     /** Beaten in a fight: they are not met again. Nobody is left to say who did it, so nothing is thought the worse of
      *  the player and what they knew dies with them; but they lie there to be found. */
     fun beaten(b: Band) { leave(b); roaming.remove(b); captives.remove(b); scenes.add(Body.DAYS) }
+    /** The dead of the latest such place were put where nobody will come on them: false when there was nothing to hide. */
+    fun hidden(): Boolean { if (scenes.isEmpty()) return false; scenes.removeAt(scenes.size - 1); return true }
+    /** Places where the dead still lie to be found. */
+    val lying get() = scenes.size
 
     /** A fight was started and not finished: they hold it against the player. */
     fun provoked(b: Band) { b.mood = Mood.HOSTILE }

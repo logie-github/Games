@@ -30,6 +30,12 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                 /** The noise has brought something into the room. */
                 private val onNoise: () -> Unit, private val onLeave: () -> Unit) : View(context) {
     private val bag: Inventory get() = game.inventory
+    /** The visit's clock, light and signs, set by whoever opens the house: its bars are drawn under the noise bar. */
+    var clock: com.logie.brink.engine.HouseClock? = null
+    /** The last thing the clock had to say, shown under the bars for a few seconds. */
+    private var hint: String? = null
+    private var hintAt = 0L
+    private fun tick(lines: List<String>?) { lines?.lastOrNull()?.let { hint = it; hintAt = android.os.SystemClock.uptimeMillis(); invalidate() } }
     /** The panel is on a locked thing: it offers the pick and the boot, not what is inside. */
     private var lock = false
     private var actions: List<String> = emptyList()
@@ -40,7 +46,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     /** At the thing: locked, it says so; otherwise the first look may turn something up, and rummaging is heard. */
     private fun approach(f: Fixture, note: String? = null) {
         if (visit.locked(f)) { openPanel(f); return }
-        val said = listOfNotNull(note) + visit.open(f, game)
+        val said = listOfNotNull(note) + visit.open(f, game) + (clock?.search(f) ?: emptyList())
         if (visit.din(HouseVisit.SEARCH)) { onNoise(); openPanel(f, (said + "Something heard that.").joinToString("\n")) }
         else openPanel(f, said.joinToString("\n").ifEmpty { null })
     }
@@ -73,7 +79,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     private var fadeStart = 0L
     private var swap: (() -> Unit)? = null
     private var towards = 0.5f
-    private fun turn(by: Int) { if (fadeStart != 0L) return; towards = if (by < 0) 0.12f else 0.88f; swap = { visit.step(by); layout() }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
+    private fun turn(by: Int) { if (fadeStart != 0L) return; towards = if (by < 0) 0.12f else 0.88f; swap = { visit.step(by); layout(); tick(clock?.moved()) }; fadeStart = android.os.SystemClock.uptimeMillis(); invalidate() }
     private fun fadeLevel(): Float {
         if (fadeStart == 0L) return 0f
         val t = (android.os.SystemClock.uptimeMillis() - fadeStart).toFloat()
@@ -119,7 +125,7 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
     private fun openPanel(f: Fixture, note: String? = null) {
         if (shown == null) { panelAt = android.os.SystemClock.uptimeMillis(); dots.firstOrNull { it.fixture === f }?.let { panelX = it.cx; panelY = it.cy } }
         panelShut = 0L
-        shown = f; lock = visit.locked(f); found = if (lock) emptyList() else visit.contents(f)
+        shown = f; lock = visit.locked(f); found = if (lock) emptyList() else visit.contents(f).let { all -> clock?.let { k -> all.take(k.sees(f, all.size)) } ?: all }
         actions = if (lock) listOfNotNull("Pick the lock".takeIf { picks() >= 0 }, "Force it (loud)") else found.map { "Take ${it.name}" }
         message = if (lock) listOfNotNull(note, if (picks() >= 0) "Locked." else "Locked. A lockpick would open it quietly.").joinToString("\n")
             else if (found.isEmpty()) listOfNotNull(note, "Nothing useful.").joinToString("\n") else note
@@ -161,14 +167,15 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
                     else if (lock) actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
                         if (actions[i].startsWith("Pick")) { shown = null; message = null; invalidate()
                             pick(f) { hit, perfect ->
+                                tick(clock?.lock(false))
                                 if (hit) { visit.unlock(f, game); if (perfect) { game.record.perfect++; game.feats() }; approach(f, "The lock gives.") }
                                 else { picks().takeIf { it >= 0 }?.let { bag.remove(it) }; if (visit.din(HouseVisit.MISS)) onNoise(); openPanel(f, "The pick snaps.") }
                             }
-                        } else { if (visit.force(f)) { onNoise(); approach(f, "It gives with a crack. Something heard that.") } else approach(f, "It gives with a crack.") }
+                        } else { tick(clock?.lock(true)); if (visit.force(f)) { onNoise(); approach(f, "It gives with a crack. Something heard that.") } else approach(f, "It gives with a crack.") }
                     }
                     else actionRects.indexOfFirst { it === p }.takeIf { it >= 0 }?.let { i ->
                         val item = found[i]
-                        openPanel(f, if (visit.take(f, i, bag)) "Took the ${item.name}." else "No room to carry the ${item.name}.")
+                        openPanel(f, if (visit.take(f, i, bag)) { clock?.took(); "Took the ${item.name}." } else "No room to carry the ${item.name}.")
                     }
                     return true
                 }
@@ -197,6 +204,23 @@ class HouseView(context: Context, private val visit: HouseVisit, private val gam
         fill.color = if (visit.noise > 0.75f) DANGER else DIM; canvas.drawRect(nb.left, nb.top, nb.left + nb.width() * visit.noise.coerceIn(0f, 1f), nb.bottom, fill)
         stroke.color = EDGE_COLOR; stroke.strokeWidth = u * 0.05f; canvas.drawRect(nb, stroke)
         text.color = DIM; text.textSize = u * 0.6f; canvas.drawText("NOISE", nb.right + u * 0.4f, nb.bottom, text)
+        // how long the visit has gone on, and in a dark house what is left in the light
+        clock?.let { k ->
+            val tb = RectF(nb.left, nb.top + u * 0.75f, nb.right, nb.bottom + u * 0.75f)
+            fill.color = PANEL; canvas.drawRect(tb, fill)
+            fill.color = if (k.over) DANGER else if (k.share > 0.75f) GOLD else DIM; canvas.drawRect(tb.left, tb.top, tb.left + tb.width() * k.share.coerceIn(0f, 1f), tb.bottom, fill)
+            stroke.color = EDGE_COLOR; stroke.strokeWidth = u * 0.05f; canvas.drawRect(tb, stroke)
+            text.color = if (k.over) DANGER else DIM; canvas.drawText(if (k.over) "TOO LONG" else "TIME", tb.right + u * 0.4f, tb.bottom, text)
+            var below = tb.bottom
+            if (k.dark) {
+                val lb = RectF(nb.left, tb.top + u * 0.75f, nb.right, tb.bottom + u * 0.75f); val on = k.lit; below = lb.bottom
+                fill.color = PANEL; canvas.drawRect(lb, fill)
+                if (on) { fill.color = if (k.battery < 0.25f) DANGER else GOLD; canvas.drawRect(lb.left, lb.top, lb.left + lb.width() * k.battery.coerceIn(0f, 1f), lb.bottom, fill) }
+                stroke.color = EDGE_COLOR; canvas.drawRect(lb, stroke)
+                text.color = if (on) DIM else DANGER; canvas.drawText(if (on) "LIGHT" else if (k.torch) "DARK: NO BATTERY" else "DARK: NO LIGHT", lb.right + u * 0.4f, lb.bottom, text)
+            }
+            hint?.takeIf { android.os.SystemClock.uptimeMillis() - hintAt < 4000L }?.let { text.color = FG; text.textSize = u * 0.7f; canvas.drawText(it, nb.left, below + u * 1.1f, text) }
+        }
 
         stroke.strokeWidth = u * 0.05f
         if (many) for ((r, dx) in listOf(prevRect to -1f, nextRect to 1f)) {

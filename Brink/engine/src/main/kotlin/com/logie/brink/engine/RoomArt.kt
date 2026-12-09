@@ -354,6 +354,10 @@ class HouseVisit(val house: MapHouse, val rooms: List<VisitRoom>, val plan: Plan
     /** [b] is no longer in the house (beaten, or gone on their way). */
     fun gone(b: Band) { people.values.remove(b) }
     val bands: Collection<Band> get() = people.values
+    /** [b] has walked into the current room (the people of the house coming home): they are met there from now on. */
+    fun arrived(b: Band) { people[room.roomId] = b }
+    /** The people lying dead in the house are put out of sight; returns how many there were. */
+    fun hide(): Int = rooms.sumOf { neighborhood?.hide(house, it.roomId) ?: 0 }
     fun roomOf(b: Band): Int? = people.entries.firstOrNull { it.value === b }?.key
 
     /** The zombies still in the current room, by model id. */

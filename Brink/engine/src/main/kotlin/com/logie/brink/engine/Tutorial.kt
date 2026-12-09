@@ -28,10 +28,11 @@ enum class Topic(val title: String, val body: String, val opening: Boolean = fal
     PEOPLE("The living", "People can be talked to, shared with, taken in, threatened, attacked or left. The bar shows how they " +
         "feel about you. When they came up to you the choice is on a clock, and it is theirs to settle when it runs out. " +
         "Talking and sharing also tell them something of where you live."),
-    SLEEP("Night", "Sleep ends the day. Everybody rests and eats from the stash, and goes hungry and weaker when it is short. " +
+    SLEEP("Night", "Sleep ends the day. Everybody rests and eats food from the stash, and goes hungry and weaker when it is short. " +
         "The night is also when people come to the door. A night that starts at midnight heals half as much."),
-    RAID("A raid", "People who know where the house is have come for what is in it. Fight them at the door. Lose or run, and " +
-        "they take things and force the barricades, which count for less until mended with a part."),
+    RAID("A raid", "People who know where the house is have come for what is in it, food and ammunition first. You can " +
+        "fight, hide, surrender or pay them off. If they get in they take a share of the stash, may hurt or take people, " +
+        "and force the barricades, which count for less until mended with a part."),
     WOUND("Wounds", "A fight won while badly hurt can leave a wound: a sprain, a torn arm, a cracked rib, a knock to the head. " +
         "It takes points off one stat for some days. Camp > Work > Treat wounds shortens that, for a healing item and a " +
         "section of the day."),

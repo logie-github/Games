@@ -1,6 +1,6 @@
 package com.logie.brink.engine
 
-enum class ItemKind { WEAPON, HEAL, TOOL, KEY, PART, AMMO, MISC }
+enum class ItemKind { WEAPON, HEAL, TOOL, KEY, PART, AMMO, MISC, FOOD }
 
 class ItemType(val id: String, val name: String, val description: String, val kind: ItemKind, val heal: Int = 0,
                /** Asset name under assets/items/ (without .png); null draws a vector icon. */
@@ -135,7 +135,9 @@ class Player(val name: String, val growth: Growth = Growth.of("leon")) {
         private set
     /** What is wrong that a night's sleep does not mend, and the days each has left. */
     val wounds = HashMap<Wound, Int>()
-    fun stat(s: Stat) = (stats[s.ordinal] - wounds.keys.filter { it.stat == s }.sumOf { it.by } - lost.sumOf { it.costs[s] ?: 0 }).coerceAtLeast(1)
+    /** Points off strength and agility for going hungry; a full supper clears it. */
+    var weak = 0
+    fun stat(s: Stat) = (stats[s.ordinal] - wounds.keys.filter { it.stat == s }.sumOf { it.by } - lost.sumOf { it.costs[s] ?: 0 } - (if (s == Stat.STRENGTH || s == Stat.AGILITY) weak else 0)).coerceAtLeast(1)
     /** Where this one stands (-100..100) and what they think of how they are led (0..100). */
     var align = Morals.start[growth.id] ?: 0
     var approval = Morals.APPROVAL
@@ -327,6 +329,8 @@ class Game(private val full: Boolean = false) {
     /** [who] of the [strangers] joins the party. */
     fun join(who: Growth): Player? { if (!strangers.remove(who)) return null; return Player(who.name.uppercase(), who).also { party.add(it) } }
     val camp = Camp()
+    /** Food, batteries and morale: what the household lives on and how it is bearing up. */
+    val supplies = Supplies(!full)
     /** How the one who leads has behaved, -100..100. */
     var morality = 0
         private set
@@ -445,25 +449,29 @@ class Game(private val full: Boolean = false) {
         // a bite runs its course, and those who have had enough go in the night with what they can carry
         for (p in party.toList()) {
             p.bitten?.let { (limb, days) -> if (days <= 1) { p.bitten = null; lose(p); out.add("The fever from the bite took ${p.growth.name} in the night.") } else p.bitten = limb to days - 1 }
-            if (p in party && p !== player && p.approval <= Morals.LEAVES) {
+            if (p in party && p !== player && p.approval <= supplies.leaves) {
                 party.remove(p); val took = stash.take(2); stash.removeAll(took.toSet())
                 out.add("${p.growth.name} is gone, and did not say goodbye." + if (took.isNotEmpty()) " So is " + took.joinToString(" and ") { "the ${it.name}" } + "." else "")
             }
         }
         if (!unheated) for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
-        val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) / (if (unheated) 2 else 1) + if (meal) MEAL else 0
+        val heal = ((REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) / (if (unheated) 2 else 1)).coerceAtLeast(Supplies.REST_FLOOR) + if (meal) MEAL else 0
         for (p in party) p.health += heal
         val mouths = party.size + people.sumOf { it.members.size }
         val eaters = if (night.cold) mouths * 3 / 2 else mouths
+        // under rationing everybody eats a portion of food; otherwise one thing to eat, food before medicine, feeds six
+        if (supplies.rationed) out.addAll(supplies.supper(this, eaters, meal)) else {
         val need = ((eaters + Camp.FED - 1) / Camp.FED - if (meal) 1 else 0).coerceAtLeast(0); var short = 0
         repeat(need) {
-            val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal }
+            val i = Supplies.edible(stash, false)
             if (i == null) short++ else stash.removeAt(i)
         }
         camp.hungry = short > 0
         if (short > 0) { for (p in party) p.health = (p.health - 10 * short).coerceAtLeast(1); out.add("There was not enough to eat. Everybody is weaker for it.") }
-        val found = people.filter { camp.job(it) == Job.SCAVENGER && rnd.nextFloat() < Camp.FORAGE }.map { Survivors.made(rnd).also { item -> stash.add(item) } }
+        }
+        out.addAll(supplies.night(this, unheated, meal))
+        val found = people.filter { camp.job(it) == Job.SCAVENGER && rnd.nextFloat() < Camp.FORAGE * supplies.output }.map { Survivors.made(rnd).also { item -> stash.add(item) } }
         if (found.isNotEmpty()) out.add("The scavengers brought in: " + found.joinToString(", ") { it.name } + ".")
         if (rnd.nextFloat() < Camp.EVENT) out.add(when (rnd.nextInt(6)) {
             0 -> { val item = Survivors.made(rnd); stash.add(item); "Somebody passing left a ${item.name} at the door." }
@@ -482,7 +490,7 @@ class Game(private val full: Boolean = false) {
      * with nobody left at all it starts over. What happened is put in [notices].
      */
     private fun lose(p: Player, at: MapHouse? = null) {
-        party.remove(p)
+        party.remove(p); supplies.grief()
         notices.add("${p.name} is dead.")
         // what the leader carried stays where they fell
         if (player === p && at != null) { val had = inventory.slots.filterNotNull(); for (i in inventory.slots.indices) inventory.remove(i)
@@ -503,8 +511,9 @@ class Game(private val full: Boolean = false) {
     private fun restart() {
         party.clear(); party.addAll((if (full) Growth.all else Growth.all.take(1)).map { Player(it.name.uppercase(), it) }); player = party[0]; companion = null
         strangers.clear(); if (!full) strangers.addAll(Growth.all.drop(1)); dropped = null
-        camp.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
+        camp.reset(); supplies.reset(); record.reset(); stash.clear(); trails.clear(); snowed = false; for (i in inventory.slots.indices) inventory.remove(i)
         inventory.add(Items.knife); inventory.add(Items.herb); inventory.add(Items.houseKey)
+        if (!full) { stash.add(Supplies.tin); stash.add(Supplies.dried) }
         newGame()
     }
     /** After any fight: under [permadeath], a companion who went down in it is dead. */
@@ -533,7 +542,7 @@ class Game(private val full: Boolean = false) {
         return make(if (drag < 1f) enemies.map { e -> if (e.human) e else Enemy(e.modelId, e.name, e.maxHp, e.atk, (e.speed * drag).toInt().coerceAtLeast(1), e.defense, e.human, e.lookSeed, e.verb, e.xp).also { it.hp = e.hp } } else enemies, spoils, where)
     }
     private fun make(enemies: List<Enemy>, spoils: List<ItemType>?, where: Spot?): Battle = Battle(player, inventory, enemies, spoils = spoils, ally = companion?.takeIf { it.health > 0 })
-        .also { it.onWin = { dead, perfect -> record.kills += dead; record.perfect += perfect; feats(); if (where != null) bloodied(where) } }
+        .also { it.onWin = { dead, perfect -> supplies.cheer(); record.kills += dead; record.perfect += perfect; feats(); if (where != null) bloodied(where) } }
     /** A fight was won out of doors at [where]: over snow it leaves a red patch until that melts or is snowed over,
      *  and the neighbourhood takes more alarm at it than at a fight nobody can see the marks of. False on bare ground. */
     fun bloodied(where: Spot): Boolean {
@@ -548,7 +557,7 @@ class Game(private val full: Boolean = false) {
         limit = { carry }; bench = { if (canAct) camp.level(Upgrade.WORKSHOP) else 0 }; worked = { spend() }
     }
     /** What is kept at the base: anything not packed for a trip. */
-    val stash = ArrayList<ItemType>().apply { add(Items.herb); add(Items.herb); add(Items.painkillers); add(Items.antiseptic) }
+    val stash = ArrayList<ItemType>().apply { add(Items.herb); add(Items.herb); add(Items.painkillers); add(Items.antiseptic); if (!full) { add(Supplies.tin); add(Supplies.dried); add(Supplies.batteries) } }
     /** Packs the stash's item at [index] into the bag; false when the bag is full. */
     fun pack(index: Int): Boolean { val item = stash.getOrNull(index) ?: return false; if (!inventory.add(item)) return false; stash.removeAt(index); return true }
     /** Leaves what is in the bag's [slot] at the base. */
@@ -593,7 +602,7 @@ class Game(private val full: Boolean = false) {
     fun brace(): Boolean {
         if (!canAct || camp.pile == 0) return false
         val i = stash.indexOfFirst { it.kind == ItemKind.PART }; if (i < 0) return false
-        stash.removeAt(i); val ok = spend(); camp.pile = 0; return ok
+        stash.removeAt(i); val ok = toil(Din.HAMMER); camp.pile = 0; return ok
     }
     /** The ones on the fence have been put down by hand. */
     fun cleared() { camp.pile = 0 }
@@ -691,18 +700,20 @@ class Game(private val full: Boolean = false) {
     }
 
     /** Builds the next level of [u], which takes parts and a section of the day. */
-    fun build(u: Upgrade): Boolean = canAct && camp.build(u, stash) && spend()
-    /** A hot meal out of one thing to eat from the stash: a section of the day. */
+    fun build(u: Upgrade): Boolean = canAct && camp.build(u, stash) && toil(Din.HAMMER)
+    /** A section of work at the base: what it sounds and looks like from the street is counted first. */
+    private fun toil(d: Din): Boolean { supplies.din(this, d); return spend() }
+    /** A hot meal out of one thing to eat from the stash (food; without rationing, medicine will do): a section of the day. */
     fun cook(): Boolean {
         if (!canAct || camp.cooked) return false
-        val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal } ?: return false
-        stash.removeAt(i); camp.cooked = true; return spend()
+        val i = Supplies.edible(stash, supplies.rationed) ?: return false
+        stash.removeAt(i); camp.cooked = true; return toil(Din.COOK)
     }
     /** Mends forced barricades with one part: a section of the day. */
     fun repair(): Boolean {
         if (!canAct || !camp.breached) return false
         val i = stash.indexOfFirst { it.kind == ItemKind.PART }; if (i < 0) return false
-        stash.removeAt(i); camp.breached = false; return spend()
+        stash.removeAt(i); camp.breached = false; return toil(Din.HAMMER)
     }
     /** Somebody got through the barricades. */
     fun breach() { if (camp.level(Upgrade.BARRICADES) > 0) camp.breached = true }
@@ -712,10 +723,10 @@ class Game(private val full: Boolean = false) {
         val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.maxByOrNull { stash[it].heal } ?: return false
         val heal = stash.removeAt(i).heal / 2 + TREAT + 10 * camp.level(Upgrade.INFIRMARY)
         for (p in party) { p.mend(TREAT_DAYS); p.health += heal }
-        return spend()
+        return toil(Din.QUIET)
     }
-    /** An hour lying down: a little health back for everybody, and a section gone. */
-    fun nap(): Boolean { if (!canAct) return false; for (p in party) p.health += NAP; return spend() }
+    /** An hour lying down: a little health back for everybody and a day off every wound, with nothing from the stash, and a section gone. */
+    fun nap(): Boolean { if (!canAct) return false; for (p in party) { p.health += NAP; p.mend(Supplies.NAP_MEND) }; return spend() }
 
     companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15; const val TREAT_DAYS = 3; const val SCAR = 0.35f; const val ESCAPE = 0.6f
         const val SCOUT = 0.03f; const val SCOUT_KNOWN = 0.15f; const val TAIL = 0.08f; const val TAIL_KNOWN = 0.2f; const val TAILED = 8f; const val PASSERS = 0.07f; const val LIT = 1.5f; const val DARK = 0.33f }
