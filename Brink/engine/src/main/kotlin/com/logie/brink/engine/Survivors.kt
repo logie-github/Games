@@ -105,6 +105,8 @@ object Survivors {
     const val RAID = 0.25f
     /** A night's chance of strangers at the door when nobody knows the place, and how much more when everybody does. */
     const val RAID_BASE = 0.02f
+    /** A night's chance of the raid a scout was sent ahead of. */
+    const val CASED = 0.6f
     const val RAID_KNOWN = 0.30f
     /** What each thing a free household knows adds to exposure, how fast loose talk fades a day, the chance a friendly
      *  household lets something slip that day, and the chance the dead left lying are found. */
@@ -299,11 +301,21 @@ class Bands {
     var watched = false
     fun raid(rnd: Random, ease: Float = 1f, ids: List<String> = emptyList()): Band? {
         val seen = if (watched) Outlook.FOLLOWED else 1f; watched = false
+        // somebody looked the place over and was let walk away: they come back with others
+        if (cased > 0 && ids.isNotEmpty()) { cased--; if (rnd.nextFloat() < Survivors.CASED) { cased = 0; return party(rnd, ids) } }
         // those with a grudge who know the way come first
         roaming.filter { it.mood == Mood.HOSTILE && it.knows > 0 }.firstOrNull { rnd.nextFloat() < Survivors.RAID * (if (residents.isEmpty()) 1f else 0.5f) * ease * (1.5f - reputation / 100f) }?.let { return it }
         // otherwise strangers, seldom while nobody knows the place and oftener the better it is known: more of them,
         // and better armed, the richer it looks
         if (ids.isEmpty() || rnd.nextFloat() >= (Survivors.RAID_BASE + Survivors.RAID_KNOWN * exposure / 100f) * ease * seen) return null
+        return party(rnd, ids)
+    }
+    /** Nights left in which whoever looked the place over may come back for it. */
+    var cased = 0
+    /** One armed stranger, standing where the cameras can see: belongs to nobody's household. */
+    fun loner(rnd: Random, ids: List<String>): Band = Band(nextId++, listOf(Survivor(ids[rnd.nextInt(ids.size)], true, Arms.values()[(1 + rnd.nextInt(3)).coerceAtMost(Arms.values().size - 1)], rnd.nextInt())), ArrayList())
+        .also { it.mood = Mood.HOSTILE }
+    private fun party(rnd: Random, ids: List<String>): Band {
         val n = 1 + wealth / 34 + rnd.nextInt(2)
         return Band(nextId++, List(n) { Survivor(ids[rnd.nextInt(ids.size)], true, Arms.values()[(1 + wealth / 30 + rnd.nextInt(2)).coerceAtMost(Arms.values().size - 1)], rnd.nextInt()) }, ArrayList())
             .also { it.mood = Mood.HOSTILE; it.knows = 3; roaming.add(it) }

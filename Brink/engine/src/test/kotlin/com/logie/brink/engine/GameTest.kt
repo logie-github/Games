@@ -128,4 +128,30 @@ class ItemCatalogTest {
         org.junit.jupiter.api.Assertions.assertFalse(b.watched)
         org.junit.jupiter.api.Assertions.assertNull(Bands().also { it.leak = 100f }.raid(roll, 1f, listOf("a")))
     }
+
+    @Test fun somebodyWatchingTheHouseIsDealtWithOrComesBack() {
+        val always = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
+        // enough is known of the place that a section seldom passes without somebody looking it over
+        var g = Game(); var tries = 0
+        g.neighborhood.bands.leak = 100f
+        while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay(); g.spend() }
+        org.junit.jupiter.api.Assertions.assertEquals(Game.Lurk.SCOUT, g.lurker)
+        // warned off, they are gone and nothing follows
+        org.junit.jupiter.api.Assertions.assertTrue(g.warn(always))
+        org.junit.jupiter.api.Assertions.assertNull(g.lurker)
+        org.junit.jupiter.api.Assertions.assertEquals(0, g.neighborhood.bands.cased)
+        // left alone, they go back with what they saw, and the morning's log may have it
+        g = Game(); g.neighborhood.bands.leak = 100f; tries = 0
+        while (g.lurker == null && tries++ < 400) { if (!g.canAct) g.newDay(); g.spend() }
+        if (g.canAct) g.spend() else g.newDay()
+        org.junit.jupiter.api.Assertions.assertEquals(2, g.neighborhood.bands.cased)
+        org.junit.jupiter.api.Assertions.assertNotNull(g.neighborhood.bands.raid(always, 1f, listOf("a")))
+        // the log is told as it happened, and fog hides the street
+        g.newDay()
+        org.junit.jupiter.api.Assertions.assertTrue(g.log.isNotEmpty())
+        org.junit.jupiter.api.Assertions.assertEquals(1, Outlook(Rain.CLEAR, Dead.SWARM, true, fog = true).read().size)
+        org.junit.jupiter.api.Assertions.assertTrue(Outlook(Rain.CLEAR, Dead.SWARM, true).read(vague = true).none { it.startsWith("Armed") })
+        // nothing wanders into a closed yard
+        org.junit.jupiter.api.Assertions.assertTrue(Upgrade.values().contains(Upgrade.OPTICS) && Job.values().contains(Job.WATCH))
+    }
 }

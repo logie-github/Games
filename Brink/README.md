@@ -529,6 +529,28 @@ it is read; the base screen does not state it.
 
 The cameras also follow the game's section of the day now, and print the reading in the top left of the feed.
 
+## Who is watching the house
+
+- **Scouts and tails** (`Game.lurker`): each section a scout may come to look the house over (3% plus 15 points at
+  full exposure); after a trip somebody may have followed (8% plus 20 points, doubled if armed people were about when
+  leaving, halved in fog). They stand at the kerb on the front cameras for that section. Tapping them sends the
+  player's figure out of the front door to them: warn them off (45%, 4 points per point of spirit), attack (one armed
+  stranger; the body counts as a scene others may hear of), or go back in. A scout left alone means a 60% raid on each
+  of the next two nights (`Bands.cased`); a tail left alone adds 8 to what is known of the base.
+- **Watch** (`Job.WATCH`): a resident at the monitors reports a scout or tail when they appear, and the morning log
+  has everything; without one, half of what went unseen is missing from it.
+- **Morning log** (`Game.log`): what the cameras caught overnight, written as it happened, shown on the camera screen
+  in the morning.
+- **Noise** (`Game.loud`): a fight won with a gun out pushes the street one step worse for four sections.
+- **Fog** (10% of dry days): the cameras show nothing and give no reading; being seen leaving or followed is half as
+  likely. **Cold snap** (10% of days): half again as many meals are needed and wounds do not mend that night.
+- **Storm**: static fades in and out over the feeds. **Night**: near black until `Upgrade.OPTICS` is built, then
+  brighter with a green cast (no colour).
+- **Back yard**: `Simulation.closed` keeps the dead out of the fenced yard until the barricades are breached.
+
+Food spoilage is not in the game and is not planned. `art/streets` and `art/streets_ransacked` hold street views
+supplied for later use (road walks and placed cameras); they are not in the build yet.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

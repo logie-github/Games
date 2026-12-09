@@ -63,6 +63,8 @@ class Simulation(
     /** When above zero, about this many actors are present: they arrive from the spawn exits, stay a while and
      *  leave for good, and newcomers are different people. Zero leaves the actors alone. */
     var target = 0
+    /** Areas nothing wanders into or turns up in by itself (a fenced yard, while the fence holds). */
+    var closed: Set<String> = emptySet()
     private var arrival = 0f
 
     private fun pickModel(): ActorModel {
@@ -87,7 +89,8 @@ class Simulation(
 
     /** Drops a wanderer on a random patch of ground in a random feed. */
     fun spawnAnywhere(): Actor {
-        val area = world.area(world.cameras[rnd.nextInt(world.cameras.size)].area)
+        val open = world.cameras.filter { it.area !in closed }.ifEmpty { world.cameras }
+        val area = world.area(open[rnd.nextInt(open.size)].area)
         return Actor(nextId++, pickModel(), area, area.nav.randomPoint(rnd)).also {
             val t = rnd.nextFloat() * 6.2832f
             it.facing = Vec2(kotlin.math.cos(t), kotlin.math.sin(t)); it.timer = rnd.nextFloat() * 3f; actors.add(it)
@@ -161,7 +164,7 @@ class Simulation(
         val body = bodyUnits(a.area, a.pos)
         if (rnd.nextFloat() < 0.3f && goSit(a)) return
         if (rnd.nextFloat() < 0.25f) {
-            val exits = a.area.exits.entries.toList()
+            val exits = a.area.exits.entries.filter { world.linkFrom(a.area.id, it.key)?.first !in closed }.ifEmpty { a.area.exits.entries.toList() }
             val e = exits[rnd.nextInt(exits.size)]
             if (a.pos.dist(e.value) > body * 0.5f && walkTo(a, e.value, e.key)) return
         }
@@ -195,7 +198,7 @@ class Simulation(
     private fun leave(a: Actor): Boolean {
         val off = world.spawns.filter { it.area == a.area.id }
         if (off.isNotEmpty()) { val s = off[rnd.nextInt(off.size)]; if (walkTo(a, a.area.exits.getValue(s.exit), s.exit)) return true }
-        val linked = a.area.exits.entries.filter { world.linkFrom(a.area.id, it.key) != null }
+        val linked = a.area.exits.entries.filter { world.linkFrom(a.area.id, it.key).let { l -> l != null && l.first !in closed } }
         if (linked.isNotEmpty()) { val e = linked[rnd.nextInt(linked.size)]; if (walkTo(a, e.value, e.key)) return true }
         return false
     }

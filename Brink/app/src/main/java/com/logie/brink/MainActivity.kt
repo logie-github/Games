@@ -45,7 +45,7 @@ class MainActivity : Activity() {
         rooms = FeedView(this, "rooms", background = true) { }.apply { hero = game.player.growth.id }
         status = StatusView(this, game, onGo = { startExpedition(it) }) { show(baseLayer) }
         status.onStats = { StatsView(this, game.player) { show(status) }.also { statsSheet = it; show(it) } }
-        base = BaseView(this, game, onOpenCameras = { show(feed) }, onOpenMenu = { status.reset(); show(status) },
+        base = BaseView(this, game, onOpenCameras = { syncTime(); show(feed) }, onOpenMenu = { status.reset(); show(status) },
             onRoomChanged = { rooms.select(it) })
         baseLayer = FrameLayout(this).apply {
             addView(rooms, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
                             BattleState.WON -> {
                                 spoils.forEach { band.loot.remove(it) }
                                 // shots carry: somebody near may have heard, and that is a witness
-                                if ((game.inventory.equipped?.let { com.logie.brink.engine.Items.shots(it) } ?: 0) > 0) bands.heard(rnd)
+                                if ((game.inventory.equipped?.let { com.logie.brink.engine.Items.shots(it) } ?: 0) > 0) { bands.heard(rnd); game.loud() }
                                 if (!captured) { val spots = houseRooms.peopleSpots()
                                     targets.filter { it.adult }.forEachIndexed { i, t -> spots.getOrNull(band.members.indexOf(t).takeIf { it >= 0 } ?: i)?.let { p -> visit.fell(t.modelId, true, t.lookSeed, p.x, p.y, game.camp.day) } }
                                     houseRooms.setBodies(visit.bodies) }
@@ -337,13 +337,38 @@ class MainActivity : Activity() {
     private fun sleep(): Unit = curtain("DAY ${game.camp.day + 1}", "Morning") { morning() }
     /** The base's rooms in the light of the section of the day it is. */
     private fun syncTime() { syncRooms(); feed.outlook = game.outlook
+        feed.yardShut = !game.camp.breached; feed.optics = game.camp.level(com.logie.brink.engine.Upgrade.OPTICS) > 0; feed.vague = game.vague
+        feed.log = if (game.camp.hour == com.logie.brink.engine.Hour.MORNING) game.log.toList() else emptyList()
+        feed.hero = game.player.growth.id; feed.lurker = game.lurker != null
+        feed.onConfront = { confront() }
         feed.setTime(when (game.camp.hour) { com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
             com.logie.brink.engine.Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHT }) }
     private fun syncRooms(): Unit = rooms.setTime(when (game.camp.hour) {
         com.logie.brink.engine.Hour.MORNING -> TimeOfDay.MORNING; com.logie.brink.engine.Hour.AFTERNOON -> TimeOfDay.DAY
         com.logie.brink.engine.Hour.NIGHT -> TimeOfDay.EVENING; else -> TimeOfDay.NIGHTLIGHT })
     /** A section of the day went on something at the base: says [line], and sends to bed when that was the last. */
-    private fun worked(title: String, line: String) { syncTime(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
+    /** Out on the step with whoever was watching the house. */
+    private fun confront() {
+        val who = game.lurker ?: return
+        busy = null; show(baseLayer)
+        val rnd = kotlin.random.Random.Default
+        ask(baseLayer, "Out front", listOf(if (who == Game.Lurk.SCOUT) "He does not run. He looks past you at the door, and at the windows, and then at you." else "They stop when they see you come out, half turned to go, and wait to see what you will do."),
+            listOf("Warn them off", "Attack", "Go back in")) { i ->
+            when (i) {
+                0 -> { val ok = game.warn(rnd); syncTime()
+                    tell(baseLayer, "Out front", if (ok) "They go, and do not look back. You do not think you will see them again." else "They hear you out, and go. You do not think that is the end of it.") { busy = null } }
+                1 -> { val band = game.neighborhood.bands.loner(rnd, npcIds)
+                    val view = BattleView(this, game, game.fight(band.enemies(), spoils = band.loot)) { result ->
+                        busy = null; show(baseLayer)
+                        if (result == BattleState.WON) { game.dealt(); game.neighborhood.bands.heard(rnd); syncTime(); tell(baseLayer, "Out front", "Whatever they came to learn, nobody will hear it from them. The body is on your own street.") { busy = null } }
+                        else if (result == BattleState.LOST) fallen() else syncTime()
+                    }
+                    busy = view; show(view) }
+                else -> busy = null
+            }
+        }
+    }
+    private fun worked(title: String, line0: String) { val line = (listOf(line0) + game.notices).joinToString(" "); game.notices.clear(); syncTime(); if (game.canAct) tell(baseLayer, title, line) { campMenu() } else midnight(listOf(line)) }
     private fun morning() {
         busy = null; show(baseLayer)
         val bands = game.neighborhood.bands; val rnd = kotlin.random.Random.Default

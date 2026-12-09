@@ -76,6 +76,46 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     /** What it is like outside, for the cameras to show: how many of the dead, the rain, and anybody armed passing. */
     var outlook: com.logie.brink.engine.Outlook = com.logie.brink.engine.Outlook.calm
         set(v) { field = v; if (!interior) { tideTimer = 0f; if (!v.raiders) { gang.forEach { sim.actors.remove(it); folk.remove(it) }; gang.clear() } } }
+    /** The fenced yard: nothing wanders into it while the fence holds. */
+    var yardShut = true
+        set(v) { field = v; if (!interior) sim.closed = if (v) setOf("back") else emptySet() }
+    /** The cameras have been fitted to see in the dark. */
+    var optics = false
+    /** What the cameras caught overnight, shown under the reading in the morning. */
+    var log: List<String> = emptyList()
+    /** Whether the street can be made out; when not, the reading says so. */
+    var vague = false
+    /** Somebody standing out front with an interest in the house; tapping them sends the player out of the front door
+     *  to them, and [onConfront] is called when the two meet. */
+    var lurker = false
+        set(v) {
+            if (v == field || interior) { field = v; return }
+            field = v
+            stalker?.let { sim.actors.remove(it); folk.remove(it) }; stalker = null; recall()
+            if (v) {
+                val area = world.area("front"); val at = area.exits["kerb"] ?: area.nav.randomPoint(rnd)
+                val m = gangSprites.models[rnd.nextInt(gangSprites.models.size)]
+                val a = sim.spawnAt(area.id, at, autonomous = false, model = m)
+                area.exits["door"]?.let { d -> val v2 = d - a.pos; val l = v2.length(); if (l > 1e-3f) a.facing = v2 * (1f / l) }
+                folk[a] = Folk(gangSprites.rollLook(m.id, kotlin.random.Random(rnd.nextLong())), 1f); stalker = a
+            }
+        }
+    var onConfront: (() -> Unit)? = null
+    private var stalker: Actor? = null
+    private val stalkerBox = RectF()
+    private var stalkerSeen = 0L
+    private val heroSprites by lazy { ZombieSprites(context.assets, "humans", "humans.json") }
+    private var outHero: Actor? = null
+    /** Takes the player's figure back off the street. */
+    fun recall() { outHero?.let { sim.actors.remove(it) }; outHero = null }
+    /** Out of the front door and over to whoever is standing there. */
+    private fun goOut() {
+        val s = stalker ?: return
+        if (outHero != null) return
+        val area = world.area("front"); val door = area.exits["door"] ?: return
+        val m = heroSprites.models.firstOrNull { it.id == hero } ?: heroSprites.models.firstOrNull() ?: return
+        outHero = sim.spawnAt(area.id, door, autonomous = false, model = m).also { it.pace = 1f; sim.walkTo(it, s.pos) }
+    }
     private val gangSprites by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
     private val gang = ArrayList<Actor>()
     private val downed = HashMap<Actor, Float>()
@@ -402,6 +442,12 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
      * Press and hold in the middle to toggle the layer overlay; while it is on, a tap on
      * the ground walks a test zombie there.
      */
+    private var heroOff = false
+    /** Whether a touch lands on the one standing out front, as this camera shows them. */
+    private fun tapped(x: Float, y: Float): Boolean {
+        val cam = feeds[current].cam; val n = unlens(x, y)
+        return stalkerBox.contains((n[0] + 1f) / 2f * cam.width, (n[1] + 1f) / 2f * cam.height)
+    }
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downAt = e.eventTime; downX = e.x; downY = e.y }
@@ -412,6 +458,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
                     !background && backRect.contains(e.x, e.y) && backRect.contains(downX, downY) -> onBack()
                     !background && e.x < width * EDGE -> switchTo(current - 1)
                     !background && e.x > width * (1 - EDGE) -> switchTo(current + 1)
+                    !interior && !background && stalker != null && current >= 0 && SystemClock.uptimeMillis() - stalkerSeen < 300 && tapped(e.x, e.y) -> goOut()
                     explore -> if (current >= 0 && feedRect.contains(e.x, e.y)) steer(e.x, e.y, floorOnly = true)
                     held -> { showLayers = !showLayers; if (!showLayers) { puppet?.let { sim.actors.remove(it) }; puppet = null } }
                     showLayers && todRects.any { it.contains(e.x, e.y) } -> {
@@ -456,6 +503,10 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (bumped) behind = 0f
         if (!interior) { tideTimer -= (now - (if (lastTide == 0L) now else lastTide)) / 1000f; lastTide = now; if (tideTimer <= 0f) { tideTimer = 5f; sim.target = tideTarget() } }
         while (behind > 0f) { val dt = min(0.1f, behind); if (!interior) raiders(dt); sim.update(dt); behind -= dt }
+        outHero?.let { h -> val s = stalker
+            if (h.state == ActorState.WALKING) heroOff = true
+            if (s == null) recall()
+            else if (sim.touching(h, s) || (heroOff && h.state == ActorState.IDLE)) { heroOff = false; recall(); val f = onConfront; post { f?.invoke() } } }
         if (onArrive != null && puppet?.state == ActorState.IDLE) { val f = onArrive; onArrive = null; f?.invoke() }
 
         canvas.drawColor(0xFF0B0A10.toInt())
@@ -476,6 +527,10 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (!interior) {
             if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
             RainFx.draw(canvas, feedRect, outlook.rain, now)
+            if (outlook.cold) { fill.color = 0x30C8E0FF; canvas.drawRect(feedRect, fill) }
+            if (outlook.fog) { fill.color = 0xD8B8BCC4.toInt(); canvas.drawRect(feedRect, fill) }
+            // night: brighter with a cast of green once the optics are in, close to black before
+            if (tod == TimeOfDay.NIGHT) { fill.color = if (optics) 0x2840FF70 else 0x90000000.toInt(); canvas.drawRect(feedRect, fill) }
         }
         canvas.drawRect(feedRect, vignette)
         canvas.restore()
@@ -495,7 +550,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val cam = feed.cam; val a = s.actor; val set = s.view.sprites
         val dead = a in corpses
         val who = folk[a] ?: corpses[a]
-        val sprites = if (who != null) (folkSprites ?: gangSprites) else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
+        if (a === stalker) { stalkerBox.set(s.view.foot.x - 60f, s.view.head.y - 20f, s.view.foot.x + 60f, s.view.foot.y + 20f); stalkerSeen = SystemClock.uptimeMillis() }
+        val sprites = if (a === outHero) heroSprites else if (who != null) (folkSprites ?: gangSprites) else if (lurkSprites != null && (dead || a in lurkers)) lurkSprites else this.sprites
         var foot = s.view.foot; var head = if (who == null || who.scale == 1f) s.view.head else foot + (s.view.head - foot) * who.scale
         // A seat can ask for a smaller figure (someone lying on a bed shorter than they are): shrunk about the middle
         // of the posed body, which lies a good third of a body above the frame's foot anchor, so it stays on the bed.
@@ -561,7 +617,9 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawRect(feedRect, scanPaint)
         // Faint rolling grain, and a burst of static right after switching feeds.
         val burst = now < staticUntil
-        noisePaint.alpha = if (burst) 235 else if (tod == TimeOfDay.NIGHT) 40 else 14
+        // in a storm the picture comes and goes under static, without ever cutting out
+        val storm = if (outlook.rain == com.logie.brink.engine.Rain.STORM) (150 * kotlin.math.max(0.0, kotlin.math.sin(now / 900.0) * kotlin.math.sin(now / 2300.0 + 1.0))).toInt() + 25 else 0
+        noisePaint.alpha = if (burst) 235 else maxOf(storm, if (tod == TimeOfDay.NIGHT) 40 else 14)
         val m = Matrix().apply {
             setRectToRect(RectF(0f, 0f, noise.width.toFloat(), noise.height.toFloat()), feedRect, Matrix.ScaleToFit.FILL)
             preTranslate(-rnd.nextInt(40).toFloat(), -rnd.nextInt(30).toFloat()); preScale(1.3f, 1.3f)
@@ -590,7 +648,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawText("< Back", feedRect.left + u, feedRect.bottom - u * 0.8f, hud)
         // what the street says about going out, read off the picture for whoever is watching
         if (!interior) { hud.textSize = u * 0.85f
-            outlook.read().forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed")) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
+            val lines = outlook.read(vague) + (if (stalker != null) listOf("Somebody is standing out front. Tap them to go out.") else emptyList()) + log.map { "Overnight: $it" }
+            lines.forEachIndexed { i, line -> hud.color = if (line.startsWith("Armed") || line.startsWith("Somebody")) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
                 canvas.drawText(line.uppercase(), feedRect.left + u, feedRect.top + u * (4.4f + i * 1.25f), hud) }
             hud.color = 0xFFE8E6F0.toInt() }
         hud.clearShadowLayer()

@@ -19,7 +19,13 @@ enum class Dead(val label: String, val omen: String) {
  * and from [Rain.RAIN] up a trip takes two sections of the day. [raiders] are an armed group passing through, putting
  * down what they meet: anybody who goes out while they are about is likelier to be followed home.
  */
-class Outlook(val rain: Rain, val dead: Dead, val raiders: Boolean) {
+class Outlook(val rain: Rain, val dead: Dead, val raiders: Boolean,
+              /** Fog: the cameras show next to nothing, and nobody out there sees much either. */
+              val fog: Boolean = false,
+              /** A cold snap: everybody eats more and nothing mends. */
+              val cold: Boolean = false) {
+    /** How easily somebody out in it is seen by others, as a share of the usual. */
+    val seen get() = if (fog) 0.5f else 1f
     val luck get() = 1 - dead.ordinal
     /** Sections of the day a trip takes. */
     val sections get() = if (rain.ordinal >= Rain.RAIN.ordinal) 2 else 1
@@ -30,18 +36,22 @@ class Outlook(val rain: Rain, val dead: Dead, val raiders: Boolean) {
     /** Added to the chance of each member of a household being at home. */
     val home get() = floatArrayOf(0f, 0.05f, 0.15f, 0.25f)[rain.ordinal]
     /** What somebody watching the cameras would say of it. */
-    fun read(): List<String> = listOfNotNull(
-        "${dead.label}. ${dead.omen}",
+    fun read(vague: Boolean = false): List<String> = if (fog) listOf("Fog. Nothing of the street can be made out, and nobody out there will see much either.") else listOfNotNull(
+        if (vague) "Too dark to count. Something is moving out there." else "${dead.label}. ${dead.omen}",
+        if (cold) "Hard cold. Everybody will eat more tonight, and nothing will mend." else null,
         when (rain) { Rain.CLEAR -> null; Rain.DRIZZLE -> "Drizzle. Fewer people on the road."
             Rain.RAIN -> "Rain. Few on the road, more at home; a trip will take two sections."
             Rain.STORM -> "Storm. Hardly anybody on the road, most at home; a trip will take two sections." },
-        if (raiders) "Armed people are working their way along the street. Going out now risks being followed home." else null)
+        if (raiders && !vague) "Armed people are working their way along the street. Going out now risks being followed home." else null)
 
     companion object {
         /** Each section's chance of an armed group passing, in clear weather. */
         const val RAIDERS = 0.12f
         /** How much likelier a raid by strangers is the night after going out under their eyes. */
         const val FOLLOWED = 1.5f
+        /** A day's chance of fog (in dry weather) and of a cold snap. */
+        const val FOG = 0.1f
+        const val COLD = 0.1f
         val calm = Outlook(Rain.CLEAR, Dead.FEW, false)
         /** The weather of a day: mostly clear, and tending to stay as it was the day before. */
         fun weather(rnd: Random, before: Rain): Rain {
@@ -50,11 +60,11 @@ class Outlook(val rain: Rain, val dead: Dead, val raiders: Boolean) {
             return when { v < 0.55f -> Rain.CLEAR; v < 0.75f -> Rain.DRIZZLE; v < 0.92f -> Rain.RAIN; else -> Rain.STORM }
         }
         /** A section of the day under [rain]: more of the dead at night, fewer armed people in the wet. */
-        fun section(rnd: Random, rain: Rain, hour: Hour): Outlook {
-            val v = rnd.nextFloat() - if (hour.ordinal >= Hour.NIGHT.ordinal) 0.2f else 0f
+        fun section(rnd: Random, rain: Rain, hour: Hour, fog: Boolean = false, cold: Boolean = false, drawn: Boolean = false): Outlook {
+            val v = rnd.nextFloat() - (if (hour.ordinal >= Hour.NIGHT.ordinal) 0.2f else 0f) - if (drawn) 0.3f else 0f
             val dead = when { v < 0.1f -> Dead.SWARM; v < 0.35f -> Dead.MANY; v < 0.75f -> Dead.FEW; else -> Dead.QUIET }
             val o = Outlook(rain, dead, false)
-            return Outlook(rain, dead, rnd.nextFloat() < RAIDERS * o.road)
+            return Outlook(rain, dead, rnd.nextFloat() < RAIDERS * o.road, fog, cold)
         }
     }
 }

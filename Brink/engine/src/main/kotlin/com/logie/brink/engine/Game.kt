@@ -366,13 +366,25 @@ class Game(private val full: Boolean = false) {
         val out = ArrayList<String>(); camp.day++; camp.hour = Hour.MORNING; camp.cooked = false
         if (late) out.add("It was a short night. Nobody is properly rested.")
         neighborhood.dawn(camp.day); neighborhood.bands.dusk(rnd)
-        outlook = Outlook.section(sky, Outlook.weather(sky, outlook.rain), camp.hour); neighborhood.shelter = outlook.home
-        for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
+        // what the cameras caught in the night, told as it happened
+        val night = outlook; log.clear()
+        if (!night.fog) {
+            if (night.raiders) log.add("Three people carrying guns walk up the street, putting down what they meet.")
+            log.add(when (night.dead) { Dead.QUIET -> "Nothing crosses the front of the house all night."; Dead.FEW -> "A few of the dead drift past the front of the house."
+                Dead.MANY -> "The dead go by the front of the house in numbers, most of the night."; Dead.SWARM -> "The street in front of the house is full of the dead until first light." })
+        } else log.add("Fog sits on the street all night. The cameras show nothing.")
+        if (night.rain.ordinal >= Rain.RAIN.ordinal) log.add("Rain falls until first light.")
+        val wet = Outlook.weather(sky, night.rain)
+        turn(wet, extremes && wet == Rain.CLEAR && sky.nextFloat() < Outlook.FOG, extremes && sky.nextFloat() < Outlook.COLD)
+        log.addAll(0, unseen); unseen.clear()
+        neighborhood.shelter = outlook.home
+        if (!outlook.cold) for (p in party) for (w in p.mend()) out.add("${p.growth.name}: ${w.label} has mended.")
         val b = neighborhood.bands; val people = b.residents + b.captives
         val heal = (REST + 10 * camp.level(Upgrade.INFIRMARY) + 5 * people.count { camp.job(it) == Job.MEDIC }) / (if (late) 2 else 1) + if (meal) MEAL else 0
         for (p in party) p.health += heal
         val mouths = party.size + people.sumOf { it.members.size }
-        val need = ((mouths + Camp.FED - 1) / Camp.FED - if (meal) 1 else 0).coerceAtLeast(0); var short = 0
+        val eaters = if (outlook.cold) mouths * 3 / 2 else mouths
+        val need = ((eaters + Camp.FED - 1) / Camp.FED - if (meal) 1 else 0).coerceAtLeast(0); var short = 0
         repeat(need) {
             val i = stash.indices.filter { stash[it].kind == ItemKind.HEAL }.minByOrNull { stash[it].heal }
             if (i == null) short++ else stash.removeAt(i)
@@ -464,16 +476,64 @@ class Game(private val full: Boolean = false) {
     /** Whether anything but sleep can still be done today. */
     val canAct get() = camp.hour != Hour.MIDNIGHT
     /** Uses up a section of the day; false at midnight, when there is none left. */
-    fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; outlook = Outlook.section(sky, outlook.rain, camp.hour); return true }
+    fun spend(): Boolean { if (!canAct) return false; camp.hour = Hour.values()[camp.hour.ordinal + 1]; turn(outlook.rain, outlook.fog, outlook.cold); return true }
+    /** Whether fog and cold snaps come at all (not in the full-party game the tests use). */
+    var extremes = !full
+    /** Sections of the day the dead stay drawn by a noise, and how many are left of that. */
+    private var drawn = 0
+    /** Shots, or a fight loud enough to carry: more of the dead on the street for a day. */
+    fun loud() { drawn = Hour.values().size }
+    /** Somebody outside with an interest in the house: sent ahead of a raid, or come along behind after a trip. */
+    enum class Lurk(val seen: String, val missed: String) {
+        SCOUT("A man is standing at the end of the drive, looking at the house.", "A man stands at the end of the drive for a long while, looking at the house, and walks off the way he came."),
+        TAIL("Somebody has come up the street behind you and stopped where the door can be seen.", "Somebody follows you back as far as the corner, watches which door you use, and goes.")
+    }
+    /** Whoever is out there this section, if anybody; the cameras show them, and they can be gone out to. */
+    var lurker: Lurk? = null
+        private set
+    /** What the cameras caught overnight, for the morning. */
+    val log = ArrayList<String>()
+    private val unseen = ArrayList<String>()
+    /** Somebody is set to the monitors, so nothing outside is missed. */
+    val watched: Boolean get() { val b = neighborhood.bands; return (b.residents + b.captives).any { camp.job(it) == Job.WATCH } }
+    /** Whether the cameras can make out the street: not at night until the optics are built. */
+    val vague get() = camp.hour.ordinal >= Hour.NIGHT.ordinal && camp.level(Upgrade.OPTICS) == 0
+    /** A section has turned: whoever was out there has gone with what they came for, the street is rolled again, and
+     *  somebody new may have come to look. */
+    private fun turn(rain: Rain, fog: Boolean, cold: Boolean) {
+        val b = neighborhood.bands
+        lurker?.let { l ->
+            if (l == Lurk.SCOUT) b.cased = 2 else b.noise(TAILED)
+            if (watched || sky.nextFloat() < 0.5f) unseen.add(l.missed)
+        }
+        lurker = null
+        outlook = Outlook.section(sky, rain, camp.hour, fog, cold, drawn > 0); if (drawn > 0) drawn--
+        if (canAct && sky.nextFloat() < (SCOUT + SCOUT_KNOWN * b.exposure / 100f) * outlook.seen) spot(Lurk.SCOUT)
+    }
+    private fun spot(l: Lurk) { lurker = l; if (watched) notices.add("From the monitors: " + l.seen) }
+    /** Talked to from the step: a steady voice sends them off for good more often than not. False when it did not take. */
+    fun warn(rnd: kotlin.random.Random): Boolean {
+        if (lurker == null) return false
+        val ok = rnd.nextFloat() < (0.45f + 0.04f * (player.stat(Stat.SPIRIT) - 5)).coerceIn(0.2f, 0.9f)
+        if (ok) lurker = null
+        return ok
+    }
+    /** Whoever was out there is dead or driven off. */
+    fun dealt() { lurker = null }
     private val sky = kotlin.random.Random(kotlin.random.Random.nextLong())
     /** What it is like outside this section of the day; the cameras show it. */
     var outlook = Outlook.calm
     /** What it was like when the trip now under way set out. */
     private var left: Outlook? = null
     /** Out of the door: under the eyes of armed people passing, that is remembered tonight. */
-    fun depart() { left = outlook; if (outlook.raiders) neighborhood.bands.watched = true }
-    /** Back from a trip: it took a section of the day, or two in the rain. */
-    fun arrive() { val n = left?.sections ?: 1; left = null; repeat(n) { spend() } }
+    fun depart() { left = outlook; if (outlook.raiders && sky.nextFloat() < outlook.seen) neighborhood.bands.watched = true }
+    /** Back from a trip: it took a section of the day, or two in the rain. Somebody may have come along behind. */
+    fun arrive() {
+        val o = left; left = null; repeat(o?.sections ?: 1) { spend() }
+        val b = neighborhood.bands
+        if (o != null && canAct && sky.nextFloat() < (TAIL + TAIL_KNOWN * b.exposure / 100f) * o.seen * (if (o.raiders) 2f else 1f)) spot(Lurk.TAIL)
+    }
+
     /** Builds the next level of [u], which takes parts and a section of the day. */
     fun build(u: Upgrade): Boolean = canAct && camp.build(u, stash) && spend()
     /** A hot meal out of one thing to eat from the stash: a section of the day. */
@@ -501,7 +561,8 @@ class Game(private val full: Boolean = false) {
     /** An hour lying down: a little health back for everybody, and a section gone. */
     fun nap(): Boolean { if (!canAct) return false; for (p in party) p.health += NAP; return spend() }
 
-    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15; const val TREAT_DAYS = 3; const val SCAR = 0.35f; const val ESCAPE = 0.6f }
+    companion object { const val COLLAPSE_HEALTH = 25; const val REST = 20; const val MEAL = 10; const val NAP = 10; const val TREAT = 15; const val TREAT_DAYS = 3; const val SCAR = 0.35f; const val ESCAPE = 0.6f
+        const val SCOUT = 0.03f; const val SCOUT_KNOWN = 0.15f; const val TAIL = 0.08f; const val TAIL_KNOWN = 0.2f; const val TAILED = 8f }
 
     /** Uses the item in [slot] on the player. Returns the line to show. */
     fun use(slot: Int): String {

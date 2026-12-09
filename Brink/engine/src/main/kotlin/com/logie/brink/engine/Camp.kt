@@ -7,6 +7,7 @@ enum class Upgrade(val label: String, val effect: String) {
     INFIRMARY("Infirmary", "Rest heals 10 more a level"),
     WORKSHOP("Workshop", "A new recipe a level"),
     BARRICADES("Barricades", "Raids a fifth less likely a level"),
+    OPTICS("Night optics", "The cameras see in the dark"),
 }
 
 /** What the people living at the base, by choice or not, can be set to. */
@@ -15,6 +16,7 @@ enum class Job(val label: String, val effect: String) {
     GUARD("Guard", "Raids less likely"),
     SCAVENGER("Scavenger", "Brings things in most days"),
     MEDIC("Medic", "Rest heals 5 more"),
+    WATCH("Watch", "Sits at the monitors: nobody outside goes unseen"),
 }
 
 /** The base as a household: the day it is, what has been built, and who does what. */
