@@ -475,7 +475,7 @@ class Game(private val full: Boolean = false) {
         if (found.isNotEmpty()) out.add("The scavengers brought in: " + found.joinToString(", ") { it.name } + ".")
         if (rnd.nextFloat() < Camp.EVENT) out.add(when (rnd.nextInt(6)) {
             0 -> { val item = Survivors.made(rnd); stash.add(item); "Somebody passing left a ${item.name} at the door." }
-            1 -> { val i = stash.indexOfFirst { it.kind == ItemKind.HEAL }; if (i >= 0) "Damp got into the stash: a ${stash.removeAt(i).name} is spoiled." else "Damp got into the stash, but there was nothing to spoil." }
+            1 -> { for (p in party) p.health = (p.health + 5).coerceAtMost(p.maxHealth); "A still night. Everybody slept through it." }
             2 -> { val p = party[rnd.nextInt(party.size)]; p.health = (p.health - 15).coerceAtLeast(1); "${p.name} has come down with a fever." }
             3 -> { for (p in party) p.health = (p.health - 5).coerceAtLeast(1); "A horde went by in the night. Nobody slept." }
             4 -> { val item = ItemCatalog.get("hand_gun_bullets")!!; stash.add(item); "A box of handgun bullets turned up behind a loose board." }

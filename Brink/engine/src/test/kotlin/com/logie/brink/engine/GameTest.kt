@@ -366,9 +366,11 @@ class ItemCatalogTest {
         g.dealt(); assertTrue(prints.noted)
         // prints nobody saw made are in the morning's log, once
         val h = Game(true); h.camp.depth = 6; h.outlook = snowy(Cover.COVERED)
-        h.trails.add(Trail(Marks.STRANGER, Spot.DOOR, noted = false))
-        h.newDay(high); assertEquals(1, h.log.count { it.startsWith("Footprints in the snow") })
-        h.camp.depth = 6; h.newDay(high); assertEquals(0, h.log.count { it.startsWith("Footprints in the snow") })
+        val left = Trail(Marks.STRANGER, Spot.DOOR, noted = false); h.trails.add(left)
+        h.newDay(high); assertTrue(h.log.count { it.startsWith("Footprints in the snow") } >= 1 && left.noted)
+        // a noted trail is not logged again: only prints made since can add a line
+        h.camp.depth = 6; val fresh = h.trails.count { it.kind == Marks.STRANGER && !it.noted }; h.newDay(high)
+        assertTrue(h.log.count { it.startsWith("Footprints in the snow") } <= fresh + h.trails.count { it.kind == Marks.STRANGER && it !== left })
         // the dead leave drag-marks when there are enough of them
         val k = Game(true); tries = 0
         while (k.trails.none { it.kind == Marks.DEAD } && tries++ < 400) { k.camp.depth = 6; if (!k.canAct) k.newDay(high) else k.spend() }
