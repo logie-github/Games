@@ -113,14 +113,19 @@ class PromptView(context: Context, private val title: String, private val lines:
 
     /** The speaker's head and shoulders, cut from their standing frame facing the lens, rising and falling as they talk. */
     private fun drawHead(canvas: Canvas, f: Face) {
+        val t = android.os.SystemClock.uptimeMillis() / 1000f
+        val sway = (Math.sin(t * 5.2) * 0.022f + Math.sin(t * 1.7) * 0.012f).toFloat()
+        // one of the party has a portrait of their own
+        if (Portraits.draw(canvas, context.assets, f.model, head, sway)) {
+            stroke.color = EDGE; canvas.drawRect(head, stroke); postInvalidateOnAnimation(); return
+        }
         fill.color = 0xFF141B22.toInt(); canvas.drawRect(head, fill)
         val s = f.sprites; val body = s.bodyPx("low")
         s.frame(0, false, 0f, src)
         // the top 38% of the body, a square around the head
         val side = body * 0.38f; val cx = src.left + s.anchorX; val topY = src.top + s.anchorY - body * 1.03f
         src.set((cx - side / 2).toInt(), topY.toInt(), (cx + side / 2).toInt(), (topY + side).toInt())
-        val t = android.os.SystemClock.uptimeMillis() / 1000f
-        val bob = (Math.sin(t * 5.2) * 0.022f + Math.sin(t * 1.7) * 0.012f).toFloat() * head.height()
+        val bob = sway * head.height()
         canvas.save(); canvas.clipRect(head)
         dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
         canvas.drawBitmap(s.atlas(f.model, "low", f.look), src, dst, pixels)

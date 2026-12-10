@@ -33,6 +33,7 @@ class PeopleView(context: Context, private val game: Game, private val onTalk: (
     private val backRect = RectF()
     private val card = RectF()
     private val bar = RectF()
+    private val pic = RectF()
     private var pressed = false
     private var u = 1f
     private var left = 0f
@@ -107,21 +108,29 @@ class PeopleView(context: Context, private val game: Game, private val onTalk: (
     /** One person's card in [card]; [v] is the unit the inside of it is laid out in. */
     private fun person(c: Canvas, p: Player, v: Float, held: RectF? = null) {
         Ui.panel(c, card, u)
-        val l = card.left + v * 0.9f; val r = card.right - v * 0.9f; val t = card.top
+        // their portrait down the card's left side when that leaves the rest its room, else beside the top two lines
+        val full = card.height() - v * 1.0f; val inner = card.width() - v * 1.8f
+        val side = if (inner - full - v * 0.6f >= v * 15f) full else v * 2.5f
+        pic.set(card.left + v * 0.5f, card.top + v * 0.45f, card.left + v * 0.5f + side, card.top + v * 0.45f + side)
+        val drawn = Portraits.draw(c, context.assets, p.growth.id, pic)
+        if (drawn) Ui.frame(c, pic, v)
+        val l = if (drawn && side == full) pic.right + v * 0.6f else card.left + v * 0.9f
+        val lt = if (drawn) pic.right + v * 0.6f else l
+        val r = card.right - v * 0.9f; val t = card.top
         // the name, what they are doing, and their health
         text.textAlign = Paint.Align.LEFT; text.typeface = Ui.typeBold; text.color = Ui.FG; text.textSize = v * 1.1f
-        val name = p.growth.name.uppercase(); c.drawText(name, l, t + v * 1.45f, text)
+        val name = p.growth.name.uppercase(); c.drawText(name, lt, t + v * 1.45f, text)
         val nameW = text.measureText(name)
         text.typeface = Ui.type; text.textSize = v * 0.65f; text.color = Ui.PICK
         val role = if (p === game.player) "LEADING" else if (p === game.companion) "GOES ALONG" else ""
-        c.drawText(role, l + nameW + v * 0.6f, t + v * 1.45f, text)
+        c.drawText(role, lt + nameW + v * 0.6f, t + v * 1.45f, text)
         text.textAlign = Paint.Align.RIGHT; text.textSize = v * 0.75f; text.color = if (p.health * 3 < p.maxHealth) Ui.DANGER else Ui.DIM
         c.drawText("HEALTH ${p.health}/${p.maxHealth}", r, t + v * 1.4f, text)
         // where they stand
         text.textAlign = Paint.Align.LEFT; text.textSize = v * 0.8f; text.color = Ui.GOLD
-        val word = Standing.word(p.align); c.drawText(word, l, t + v * 2.6f, text)
+        val word = Standing.word(p.align); c.drawText(word, lt, t + v * 2.6f, text)
         val wordW = text.measureText(word)
-        text.color = Ui.FAINT; c.drawText("  (${signed(p.align)})", l + wordW, t + v * 2.6f, text)
+        text.color = Ui.FAINT; c.drawText("  (${signed(p.align)})", lt + wordW, t + v * 2.6f, text)
         // what they make of how things are run
         text.color = Ui.DIM; text.textSize = v * 0.7f
         if (p === game.player) c.drawText("Leads. The others judge what is done to people.", l, t + v * 3.85f, text)

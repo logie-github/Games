@@ -91,17 +91,21 @@ class TalkView(context: Context, private val face: PromptView.Face, private val 
         val now = SystemClock.uptimeMillis(); if (lineStart == 0L) lineStart = now
         Ui.sheet(c, box, u)
         // the face, bobbing while the words are still coming
-        fill.color = 0xFF141B22.toInt(); c.drawRect(head, fill)
-        val s = face.sprites; val body = s.bodyPx("low")
-        s.frame(0, false, 0f, src)
-        val side = body * 0.38f; val fx = src.left + s.anchorX; val topY = src.top + s.anchorY - body * 1.03f
-        src.set((fx - side / 2).toInt(), topY.toInt(), (fx + side / 2).toInt(), (topY + side).toInt())
         val t = now / 1000f
-        val bob = if (whole(now)) 0f else (Math.sin(t * 9.0) * 0.03f).toFloat() * head.height()
-        c.save(); c.clipRect(head)
-        dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
-        c.drawBitmap(s.atlas(face.model, "low", face.look), src, dst, pixels)
-        c.restore()
+        val sway = if (whole(now)) 0f else (Math.sin(t * 9.0) * 0.03f).toFloat()
+        // one of the party has a portrait of their own; anybody else is cut from their sprite
+        if (!Portraits.draw(c, context.assets, face.model, head, sway)) {
+            fill.color = 0xFF141B22.toInt(); c.drawRect(head, fill)
+            val s = face.sprites; val body = s.bodyPx("low")
+            s.frame(0, false, 0f, src)
+            val side = body * 0.38f; val fx = src.left + s.anchorX; val topY = src.top + s.anchorY - body * 1.03f
+            src.set((fx - side / 2).toInt(), topY.toInt(), (fx + side / 2).toInt(), (topY + side).toInt())
+            val bob = sway * head.height()
+            c.save(); c.clipRect(head)
+            dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
+            c.drawBitmap(s.atlas(face.model, "low", face.look), src, dst, pixels)
+            c.restore()
+        }
         stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF3D4B57.toInt(); c.drawRect(head, stroke)
 
         val left = head.right + u * 0.9f

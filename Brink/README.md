@@ -1072,6 +1072,19 @@ its state; everything else is read from the game, never rolled for the picture.
 - **Memory**: only the files of the plate on show are held (the picture RGB_565, the light layer and the snow mask
   ARGB_8888, the footprints as one small layer at the mask's size); they are recycled when another plate is shown.
 
+## Portraits
+
+Leon and the five who can join (Jill, Ben, Claire, Brad, Vera) each have a head-and-shoulders portrait in
+`assets/portraits/<growth id>.webp` (lossless, 216 px square, three screen pixels to one art pixel). They are made by
+`tools/make_portraits.py` from each one's own standing frame facing the lens in `humans/<id>_low.png`: the head and
+shoulders cut out, worked at twice the sprite's size, put back onto the sprite's own colours, the face's skin repainted
+in four tones lit from frame-right with eyes, brows, nose and mouth placed by hand (the sprite's face is about ten
+pixels across), a one-pixel dark outline, a thin amber rim on the lit side and a dithered slate vignette behind. Run it
+with `--sheet OUT.png` for a review sheet of all six beside their sprites. Wounds and lost limbs do not show on them.
+`Portraits.kt` loads them; they are shown when a recruit is met (at the corner of the meeting's sheet), in a talk with
+one of the party, on the People cards, on the loadout and on the status screen. Anybody without a portrait (strangers,
+households) still gets a face cut from their sprite.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

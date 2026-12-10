@@ -445,10 +445,11 @@ class MainActivity : Activity() {
     private val npcSprites by lazy { ZombieSprites(assets, "npcs", "npcs.json") }
     private val npcIds by lazy { npcSprites.models.map { it.id } }
 
-    /** A sheet with choices over [over]; it goes away when one is picked. */
+    /** A sheet with choices over [over]; it goes away when one is picked. With a [face] it is somebody talking, in the
+     *  box along the bottom, unless [sheet] keeps it a sheet with their face at its corner. */
     private fun ask(over: FrameLayout, title: String, lines: List<String>, options: List<String>, face: PromptView.Face? = null,
-                    sub: String = "", gauge: (() -> Pair<Int, String>)? = null, seconds: Float? = null, onPick: (Int) -> Unit) {
-        if (face != null) {
+                    sub: String = "", gauge: (() -> Pair<Int, String>)? = null, seconds: Float? = null, sheet: Boolean = false, onPick: (Int) -> Unit) {
+        if (face != null && !sheet) {
             // somebody is speaking: their box along the bottom, the words coming out as they are said
             lateinit var talk: TalkView
             talk = TalkView(this, face, title, sub, lines, options, gauge, seconds) { over.removeView(talk); onPick(it) }
@@ -468,19 +469,22 @@ class MainActivity : Activity() {
     /** One of the five, met: what they say, what can be answered (what cannot be paid for is marked), and what came of it. */
     private fun stranger(over: FrameLayout, r: com.logie.brink.engine.Recruit, then: () -> Unit) {
         val can = r.offers.map { game.affords(r, it) }
-        ask(over, r.title, r.lines, r.offers.mapIndexed { i, o -> if (can[i]) o.label else o.label + " (nothing to give)" } + listOf("Ask who they are", "Ask about the streets")) { i ->
+        // their portrait at the sheet's corner
+        val face = PromptView.Face(humanSprites, r.who, com.logie.brink.engine.Look())
+        ask(over, r.title, r.lines, r.offers.mapIndexed { i, o -> if (can[i]) o.label else o.label + " (nothing to give)" } + listOf("Ask who they are", "Ask about the streets"), face, sheet = true) { i ->
             // asking costs nothing and settles nothing; what they say of the streets is true
-            if (i == r.offers.size) { tell(over, r.title, com.logie.brink.engine.Talk.stranger(r.who)) { stranger(over, r, then) }; return@ask }
+            if (i == r.offers.size) { tell(over, r.title, com.logie.brink.engine.Talk.stranger(r.who), face) { stranger(over, r, then) }; return@ask }
             if (i == r.offers.size + 1) { val all = com.logie.brink.engine.Talk.facts(game.neighborhood, null)
-                tell(over, r.title, "\u201C" + all[game.camp.day % all.size].text + "\u201D") { stranger(over, r, then) }; return@ask }
+                tell(over, r.title, "\u201C" + all[game.camp.day % all.size].text + "\u201D", face) { stranger(over, r, then) }; return@ask }
             val o = r.offers.getOrNull(i)
             if (o == null || !can[i]) { stranger(over, r, then); return@ask }
             val joined = game.answer(r, o); game.waking = false; keep()
             syncHero()
-            tell(over, r.title, o.after + if (joined != null) " ${joined.growth.name} has joined you." else "") { then() }
+            tell(over, r.title, o.after + if (joined != null) " ${joined.growth.name} has joined you." else "", face) { then() }
         }
     }
-    private fun tell(over: FrameLayout, title: String, line: String, then: () -> Unit) = ask(over, title, listOf(line), listOf("OK")) { then() }
+    private fun tell(over: FrameLayout, title: String, line: String, face: PromptView.Face? = null, then: () -> Unit) =
+        ask(over, title, listOf(line), listOf("OK"), face, sheet = true) { then() }
 
     private fun handed(given: List<ItemType>, left: List<ItemType>, lead: String, nothing: String): String = when {
         given.isNotEmpty() -> lead + given.joinToString(", ") { it.name } + "." + if (left.isNotEmpty()) " Your bag had no room for the rest." else ""

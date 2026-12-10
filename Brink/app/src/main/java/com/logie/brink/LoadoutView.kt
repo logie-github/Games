@@ -130,11 +130,13 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
             // head and shoulders on the left of the card
             val hs = min(r.height() - u * 0.6f, r.width() * 0.45f)
             dst.set(r.left + u * 0.3f, r.top + u * 0.3f, r.left + u * 0.3f + hs, r.top + u * 0.3f + hs)
-            fill.color = 0xFF141B22.toInt(); c.drawRect(dst, fill)
-            val body = humans.bodyPx("low"); humans.frame(0, false, 0f, src)
-            val side = body * 0.38f; val cx = src.left + humans.anchorX; val topY = src.top + humans.anchorY - body * 1.03f
-            src.set((cx - side / 2).toInt(), topY.toInt(), (cx + side / 2).toInt(), (topY + side).toInt())
-            c.drawBitmap(humans.atlas(p.growth.id, "low"), src, dst, pixels)
+            if (!Portraits.draw(c, context.assets, p.growth.id, dst)) {
+                fill.color = 0xFF141B22.toInt(); c.drawRect(dst, fill)
+                val body = humans.bodyPx("low"); humans.frame(0, false, 0f, src)
+                val side = body * 0.38f; val cx = src.left + humans.anchorX; val topY = src.top + humans.anchorY - body * 1.03f
+                src.set((cx - side / 2).toInt(), topY.toInt(), (cx + side / 2).toInt(), (topY + side).toInt())
+                c.drawBitmap(humans.atlas(p.growth.id, "low"), src, dst, pixels)
+            }
             val tx = dst.right + u * 0.4f; val room = r.right - tx - u * 0.3f
             text.textAlign = Paint.Align.LEFT; text.typeface = Ui.typeBold; text.color = if (on) Ui.PICK else Ui.FG
             fit(c, p.name, tx, r.top + u * 1.2f, u * 0.9f, room); text.typeface = Ui.type

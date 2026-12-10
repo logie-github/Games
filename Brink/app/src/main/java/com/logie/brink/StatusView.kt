@@ -295,7 +295,16 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
         c.drawText(game.player.name, rPlayer.centerX(), rPlayer.top + 50f, bold)
         bold.textSize = 20f; bold.color = DIM
         c.drawText(game.player.let { if (it.points > 0) "LV ${it.level}  +${it.points} PTS" else if (it.toNext == 0) "LV ${it.level}  MAX" else "LV ${it.level}  NEXT ${it.toNext}" }, rPlayer.centerX(), rPlayer.top + 74f, bold)
-        // Placeholder portrait: head and shoulders.
+        // their portrait, standing on the panel's floor, with the slate it is painted on above it
+        val box = RectF(rPlayer.left + 22f, rPlayer.top + 78f, rPlayer.right - 22f, rPlayer.bottom - 22f)
+        val side = min(box.width(), box.height())
+        val pic = RectF(box.centerX() - side / 2f, box.bottom - side, box.centerX() + side / 2f, box.bottom)
+        if (Portraits.of(context.assets, game.player.growth.id) != null) {
+            fill.color = Ui.BG; c.drawRect(box, fill)
+            Portraits.draw(c, context.assets, game.player.growth.id, pic)
+            return
+        }
+        // without one, a plain head and shoulders
         val cx = rPlayer.centerX(); val top = rPlayer.top + 78f
         fill.color = PANEL_HI; c.drawRect(rPlayer.left + 22f, top, rPlayer.right - 22f, rPlayer.bottom - 22f, fill)
         fill.color = DIM
