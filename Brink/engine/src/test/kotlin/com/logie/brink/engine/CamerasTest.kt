@@ -253,6 +253,8 @@ class CamerasTest {
         g.cams.section(always); assertEquals(setOf(1), g.cams.broken); assertTrue(g.notices.any { "CAM 01" in it })
         // and so may a scout nobody dealt with, on his way off
         assertTrue(until(g) { it.lurker == Game.Lurk.SCOUT })
+        // the sections waited through may have put every front camera out already
+        g.cams.out.removeAll(Cameras.FRONT.toSet())
         val n = g.cams.broken.size; g.cams.before(never); assertEquals(n, g.cams.broken.size)
         g.cams.before(always); assertEquals(n + 1, g.cams.broken.size); assertTrue(g.cams.broken.any { it in Cameras.FRONT })
         // mending: two parts and a section

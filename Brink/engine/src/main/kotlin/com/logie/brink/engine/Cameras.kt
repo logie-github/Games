@@ -47,7 +47,7 @@ class Cameras(private val game: Game) {
     private fun roll(salt: Int, id: Int) = Random(hood.seed * 7_907L + camp.day * 131L + camp.hour.ordinal * 17L + id * 1_000_003L + salt).nextFloat()
 
     // ---- the base's own cameras
-    private val out = HashSet<Int>()
+    internal val out = HashSet<Int>()
     /** The base cameras (by number, 1 to [BASE]) that are out: static and no picture until mended. */
     val broken: Set<Int> get() = out
     private fun knock(among: Iterable<Int>, rnd: Random, how: String) {
