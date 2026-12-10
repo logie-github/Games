@@ -909,7 +909,8 @@ class MainActivity : Activity() {
         feed.bodies = c.bodies
         feed.hidden = c.ambush?.let { it.camera to it.size }
         feed.passer = c.passer?.who
-        feed.placed = c.placed.map { PlacedCam(it.name, it.house, it.signal, c.look(it), c.report(it)) }
+        feed.placed = c.placed.map { PlacedCam(it.name, it.house, it.signal, c.look(it), c.report(it),
+            StreetFacts.of(game, game.neighborhood.houses.firstOrNull { h -> h.id == it.house }, c.local(it).raiders)) }
         feed.onLook = { c.look(it) }
         feed.onSearch = { rummage() }
     }

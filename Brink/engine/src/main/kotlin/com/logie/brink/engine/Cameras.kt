@@ -219,6 +219,22 @@ class Cameras(private val game: Game) {
         val home = hood.bands.home
         return if (home.containsKey(house.id)) home[house.id] != null else expected(house) > 0
     }
+    /**
+     * Whether people come and go at [house]'s door, as a placed camera there reports it ([report]): a household not
+     * yet met that is living there, or one of which only some are at home. Read only; for the pictures.
+     */
+    fun comings(house: MapHouse): Boolean {
+        if (house.base) return false
+        val home = hood.bands.home; val band = home[house.id]
+        return when {
+            band != null -> band.met == 0
+            home.containsKey(house.id) -> false
+            else -> { val e = expected(house); e > 0 && e < (hood.plan(house)?.household?.adults ?: 0) }
+        }
+    }
+    /** What the snow up to [house]'s door shows from the street, from who is there now: nobody leaves it untouched,
+     *  people coming and going leave prints both ways, anybody else went in and stayed. Read only; for the pictures. */
+    fun prints(house: MapHouse): Prints = when { !occupied(house) -> Prints.UNTOUCHED; comings(house) -> Prints.BOTH; else -> Prints.INSIDE }
     /** A lit window in [house] tonight: only after dark, only with somebody living there, and seldom ([LIT] a section). */
     fun window(house: MapHouse): Boolean = night && !game.outlook.fog && !house.base && roll(17, house.id) < LIT && occupied(house)
     /** The state [cam]'s house is in, which is the state of the street in front of it. */

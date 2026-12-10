@@ -464,6 +464,12 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         return floatArrayOf(u * h, v * h)
     }
 
+    /** Where a point of a street view (plate pixels, `StreetPicture.W` x `H`) drawn over the whole frame lands on screen through the lens. */
+    private fun streetToScreen(x: Float, y: Float): FloatArray {
+        val o = lens(2f * x / StreetPicture.W - 1f, 2f * y / StreetPicture.H - 1f)
+        return floatArrayOf(feedRect.centerX() + o[0] * feedRect.width() / 2, feedRect.centerY() + o[1] * feedRect.height() / 2)
+    }
+
     /** Inverse of [lens] for a screen point; used to turn a tap into plate pixels. */
     private fun unlens(x: Float, y: Float): FloatArray {
         val ou = (x - feedRect.centerX()) / (feedRect.width() / 2)
@@ -783,9 +789,10 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         val far = if (interior) null else placed.getOrNull(extra)
         bodiesShown.clear()
         if (far != null) {
-            // a placed camera: its street, with nothing composited into it yet
+            // a placed camera: its street for the time and the weather, with its lights, snow and prints (StreetPicture)
             g.drawColor(Color.BLACK)
-            StreetViews.load(context.assets, far, tod)?.let { sceneRect.set(0f, 0f, cam.width.toFloat(), cam.height.toFloat()); g.drawBitmap(it, null, sceneRect, plainPaint) }
+            sceneRect.set(0f, 0f, cam.width.toFloat(), cam.height.toFloat())
+            StreetPicture.draw(g, sceneRect, context.assets, far.place, far.state, tod, outlook, far.facts)
         } else if (isDark) g.drawColor(Color.BLACK)     // a camera that is out shows nothing
         else {
             if (!interior && !background && lookedAt != current) { lookedAt = current; onLook?.invoke(current + 1) }
@@ -799,10 +806,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         canvas.drawBitmapMesh(sc, MESH_COLS, MESH_ROWS, meshVerts, 0, null, 0, meshPaint)
         if (!interior) {
             if (tod == TimeOfDay.NIGHT) canvas.drawRect(feedRect, irPaint)     // the infrared lamp's hot spot
-            RainFx.lying(canvas, feedRect, outlook.cover)                       // a hint of snow on the ground until the plates have their own
+            if (far == null) RainFx.lying(canvas, feedRect, outlook.cover)      // a hint of snow on the ground; the street views have their own
             RainFx.draw(canvas, feedRect, outlook.rain, now)                    // the season's tint, snow coming down, rain
             if (outlook.cold) { fill.color = 0x30C8E0FF; canvas.drawRect(feedRect, fill) }
             if (outlook.fog) { fill.color = 0xD8B8BCC4.toInt(); canvas.drawRect(feedRect, fill) }
+            if (far != null) StreetPicture.halos(canvas, tod, outlook, { x, y -> streetToScreen(x, y) }, feedRect.width() / StreetPicture.W)   // the street lamps through the fog
             // night: brighter with a cast of green once the optics are in, close to black before
             if (tod == TimeOfDay.NIGHT) { fill.color = if (optics) 0x2840FF70 else 0x90000000.toInt(); canvas.drawRect(feedRect, fill) }
         }

@@ -155,6 +155,30 @@ class CamerasTest {
         n.bands.beaten(n.bands.home[h.id]!!); assertFalse(g.cams.occupied(h)); assertTrue(g.cams.report(cam).any { "stands empty" in it })
     }
 
+    @Test fun theComingsAndGoingsThePicturesShowAreWhatTheCameraSays() {
+        val g = Game(true)
+        val more = (5..60).map { MapHouse(it, 100f + it * 30f, 700f, 50f + it % 7 * 6f, 55f + it % 3 * 8f, Vec2(0f, -1f), false) }
+        g.neighborhood = hood(3L, more); val n = g.neighborhood
+        var both = 0; var inside = 0; var none = 0
+        fun check(h: MapHouse) {
+            val said = g.cams.report(PlacedCamera("x", h.id, h.cx, h.cy, 10f)).any { "come and go" in it }
+            assertEquals(said, g.cams.comings(h), "house ${h.id}")
+            val p = g.cams.prints(h)
+            when (p) { Prints.UNTOUCHED -> { assertFalse(g.cams.occupied(h)); none++ }; Prints.BOTH -> { assertTrue(said); both++ }
+                Prints.INSIDE -> { assertTrue(g.cams.occupied(h)); assertFalse(said); inside++ } }
+        }
+        val houses = n.houses.filter { !it.base }
+        houses.forEach { check(it) }
+        // and the same once the houses have been gone into
+        for (h in houses) HouseVisit.of(n, h, emptyMap(), emptyList(), listOf("a", "b", "c"))
+        houses.forEach { check(it) }
+        assertTrue(none > 0 && inside + both > 0, "$none $inside $both")
+        assertFalse(g.cams.comings(base))
+        val h = houses.first { n.bands.home[it.id] != null }
+        n.bands.home[h.id]!!.met = 1; assertFalse(g.cams.comings(h)); assertEquals(Prints.INSIDE, g.cams.prints(h))
+        n.bands.beaten(n.bands.home[h.id]!!); assertEquals(Prints.UNTOUCHED, g.cams.prints(h))
+    }
+
     @Test fun aFlareIsANightThingThatMarksOneHouseForADay() {
         val g = Game(); g.neighborhood = hood()
         g.cams.section(always); assertNull(g.cams.flare)                      // not by day

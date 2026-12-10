@@ -1039,6 +1039,37 @@ together (`Holdings.of`); each rule reads the stash's part, since what is built 
 The base screen's chips show DEF, MED, PWR, TLS, CMF and WCH beside the food and the rest; the stash screen shows what one
 of each kind adds beside its name ("DEF+2") and the totals along the bottom; CHECK on the status screen says it too.
 
+## Street views in the game
+
+`StreetPicture` (app) draws the street views of `assets/streets` wherever one is shown (a placed camera's feed, the road
+behind a meeting), following `assets/streets/README.txt`. `StreetViews.asset` still picks the street from the house and
+its state; everything else is read from the game, never rolled for the picture.
+
+- **Time and weather**: the morning and day pictures in the morning and afternoon, the evening plate at night and the
+  midnight plate at midnight; rain, fog or falling snow turn morning and day to the overcast picture. Rain, falling
+  snow, cold, fog and the season's tint still go over it at run time (`RainFx`), and in fog after dark each street
+  lamp (`lamps` in the plate's json) gets a warm halo over the fog.
+- **The place it stands for**: a placed camera stands for its house; a road meeting stands for the house whose door is
+  within 40 m (`Cameras.RANGE`) of the point of the route it happens at, and for nowhere otherwise. The plate's house
+  boxes are gathered into house fronts (boxes that touch are one house); the front nearest the middle is that house and
+  the others are its neighbours, nearest first (`StreetFacts.of`).
+- **Lights at midnight**: a front is lit (the light layer, clipped to its boxes) only when `Cameras.window` says so for
+  that house: somebody lives there and the 6% lit-window roll (`LIT`) came up this section, never in fog. A lit house
+  seen from the street is rare.
+- **The open door**: `street_19` and `street_r05` are the same street but for the middle house's front door. The open
+  one is shown while people come and go at the house the picture stands for (`Cameras.comings`, the same as the placed
+  camera's "people come and go at the door"), the shut one otherwise (`StreetPicture.SWAPS`; more pairs can go there).
+- **Lying snow**: with `Outlook.cover` a dusting or covered, the plate's snow mask goes over it (the shovelled one when
+  somebody lives in the house), in the ramp of the picture shown; at midnight the plate is brightened 1.22x under it
+  and each lamp's pool lies on the snow. The base's own cameras keep the old white wash (`RainFx.lying`).
+- **Footprints**: pressed into the mask's snow in the slush colour, on the plates' ground rule (0.70 m stride, a sole
+  and a heel), fresh, a few hours old or nearly gone. At the door of the house the picture stands for, as
+  `Cameras.prints` reads it: untouched snow when nobody lives there, prints going in when somebody went in and stayed,
+  in (hours old) and out (fresh) when people come and go. Fresh prints along the sidewalk while armed people are on
+  that street, and on the road the party's own prints up to where they stand.
+- **Memory**: only the files of the plate on show are held (the picture RGB_565, the light layer and the snow mask
+  ARGB_8888, the footprints as one small layer at the mask's size); they are recycled when another plate is shown.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the

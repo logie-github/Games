@@ -1,7 +1,6 @@
 package com.logie.brink
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -11,8 +10,11 @@ import android.view.View
 import android.view.ViewGroup
 import com.logie.brink.engine.Dead
 import com.logie.brink.engine.Game
+import com.logie.brink.engine.Cameras
 import com.logie.brink.engine.Hour
+import com.logie.brink.engine.Journey
 import com.logie.brink.engine.MapHouse
+import com.logie.brink.engine.MapScale
 import com.logie.brink.engine.Meeting
 import com.logie.brink.engine.RoomState
 import com.logie.brink.engine.Stop
@@ -31,15 +33,20 @@ import kotlin.math.min
  * ahead and [X] metres to the side is at `x = W/2 + F·X/Z`, `y = eye + F·CAM_H/Z` in plate pixels (F = 0.85·W);
  * a body is [BODY] metres tall.
  *
+ * When the stop is within [Cameras.RANGE] of a house the picture stands for that house (`StreetFacts`): its lit
+ * windows at midnight, its door, its paths and the prints at its door are the engine's truth about it. The party's
+ * own fresh prints lead up to where they stand when snow lies.
+ *
  * It takes itself down once the meeting is settled and nothing is put up over it any more, or the trip is over.
  */
 class RoadScene(context: Context, private val game: Game, private val house: MapHouse) : View(context) {
     private var stop: Stop? = null
-    private var plate: Bitmap? = null
+    private var where = 0
+    private var look = RoomState.TIDY
+    private var facts: StreetFacts? = null
     private var shownAt = 0L
     private val people by lazy { ZombieSprites(context.assets, "humans", "humans.json") }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val plain = Paint().apply { isFilterBitmap = true }
     private val figure = Paint().apply { isFilterBitmap = false }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
     private val rect = RectF()
@@ -52,7 +59,9 @@ class RoadScene(context: Context, private val game: Game, private val house: Map
     fun show(s: Stop) {
         if (s !== stop || visibility != VISIBLE) shownAt = SystemClock.uptimeMillis()
         stop = s
-        plate = StreetViews.load(context.assets, place(s), state(s), tod())
+        where = place(s); look = state(s)
+        val own = listOf(LEAD_X to LEAD_Z) + if (game.companion?.let { it.health > 0 } == true) listOf(ALONG_X to ALONG_Z) else emptyList()
+        facts = StreetFacts.of(game, near(s), game.outlook.raiders, own)
         visibility = VISIBLE
         invalidate()
     }
@@ -68,6 +77,24 @@ class RoadScene(context: Context, private val game: Game, private val house: Map
             Meeting.FIGURE -> if (swarm) RoomState.BLOODY else if (many) RoomState.RANSACKED else RoomState.TIDY
             Meeting.CAR -> if (many) RoomState.RANSACKED else RoomState.TIDY
         }
+    }
+
+    /** The house the stop is by: the one whose door is nearest the point of the route the stop is at, if it is
+     *  within [Cameras.RANGE]; null out in the open. The stretches are counted as `Roads.begin` counts them. */
+    private fun near(s: Stop): MapHouse? {
+        val trip = game.trip ?: return null; val r = trip.route
+        if (r.size < 2) return null
+        val legs = Math.max(1, Math.round(trip.metres / Journey.LEG_METRES)) + 1
+        var left = s.at.toFloat() / legs * trip.metres / MapScale.METRES_PER_PIXEL
+        var p = r.last()
+        for (i in 0 until r.size - 1) {
+            val d = r[i].dist(r[i + 1])
+            if (left <= d) { p = r[i] + (r[i + 1] - r[i]) * (if (d > 0f) left / d else 0f); break }
+            left -= d
+        }
+        val hood = game.neighborhood
+        val h = hood.houses.filter { !it.base }.minByOrNull { kotlin.math.hypot(it.cx - p.x, it.cy - p.y) } ?: return null
+        return h.takeIf { hood.doorStep(it).dist(p) * MapScale.METRES_PER_PIXEL <= Cameras.RANGE }
     }
 
     /** Which street: from the house and the stop alone. */
@@ -94,17 +121,17 @@ class RoadScene(context: Context, private val game: Game, private val house: Map
         // the plate, whole, as large as fits
         val s = min(w / PLATE_W, h / PLATE_H)
         rect.set((w - PLATE_W * s) / 2f, (h - PLATE_H * s) / 2f, (w + PLATE_W * s) / 2f, (h + PLATE_H * s) / 2f)
-        plate?.let { canvas.drawBitmap(it, null, rect, plain) }
+        val o = game.outlook
+        StreetPicture.draw(canvas, rect, context.assets, where, look, tod(), o, facts)
         canvas.save(); canvas.clipRect(rect)
         // whoever goes along a step behind and to the right, then whoever leads: the farther first
         figure.colorFilter = tod().filter
         game.companion?.takeIf { it.health > 0 }?.let { stand(canvas, it.growth.id, ALONG_X, ALONG_Z, s) }
         stand(canvas, game.player.growth.id, LEAD_X, LEAD_Z, s)
-        val o = game.outlook
-        RainFx.lying(canvas, rect, o.cover)
         RainFx.draw(canvas, rect, o.rain, now)
         if (o.cold) { fill.color = 0x30C8E0FF; canvas.drawRect(rect, fill) }
         if (o.fog) { fill.color = 0xA0B8BCC4.toInt(); canvas.drawRect(rect, fill) }
+        StreetPicture.halos(canvas, tod(), o, { x, y -> floatArrayOf(rect.left + x * s, rect.top + y * s) }, s)
         canvas.restore()
         canvas.restoreToCount(layer)
         postInvalidateOnAnimation()
