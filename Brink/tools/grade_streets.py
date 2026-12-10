@@ -933,7 +933,7 @@ def paving_dust(style, sf, d, rel, dip, cell, patch):
     open_sky = smooth(rel, 0.70, 0.90)                               # shaded (car, eaves, tree) = sheltered
     noise = 0.45 * cell + 0.55 * patch
     if style == "even":
-        p = (0.42 + 0.30 * joint + 0.22 * edge) * (0.55 + 0.45 * open_sky)
+        p = (0.50 + 0.30 * joint + 0.22 * edge) * (0.55 + 0.45 * open_sky)
         new = pave & (p > noise)
     elif style == "wet":
         p = (0.75 * joint + 0.70 * edge) * open_sky
