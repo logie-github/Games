@@ -47,18 +47,29 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
         models = (m["models"] as List<*>).map { it as Map<*, *>; ActorModel(it["id"] as String, (it["walkSeconds"] as Double).toFloat()) }
     }
 
-    /** Sprite pixels spanned by a standing body at this pitch; scales frames to the scene. */
-    fun bodyPx(pitch: String) = bodyPx.getValue(pitch)
+    /**
+     * The baked pitch to draw [pitch] with. A camera can ask for a pitch this set was not baked at (house rooms pick
+     * "lowmid" for whoever is seen from about 17 degrees, and the zombies have only low, mid and high): the nearest is used.
+     */
+    private fun baked(pitch: String): String {
+        if (pitch in bodyPx) return pitch
+        val i = PITCHES.indexOf(pitch)
+        // a tie goes to the steeper pitch
+        return bodyPx.keys.minByOrNull { val j = PITCHES.indexOf(it); kotlin.math.abs(j - i) * 2 - (if (j > i) 1 else 0) } ?: pitch
+    }
 
-    fun atlas(model: String, pitch: String): Bitmap = cache.getOrPut("${model}_$pitch") {
+    /** Sprite pixels spanned by a standing body at this pitch; scales frames to the scene. */
+    fun bodyPx(pitch: String) = bodyPx.getValue(baked(pitch))
+
+    fun atlas(model: String, pitch: String): Bitmap = baked(pitch).let { pitch -> cache.getOrPut("${model}_$pitch") {
         val opts = BitmapFactory.Options().apply { inScaled = false }
         assets.open("$dir/${model}_$pitch.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
-    }
+    } }
 
-    fun poseAtlas(model: String, pitch: String): Bitmap = cache.getOrPut("${model}_pose_$pitch") {
+    fun poseAtlas(model: String, pitch: String): Bitmap = baked(pitch).let { pitch -> cache.getOrPut("${model}_pose_$pitch") {
         val opts = BitmapFactory.Options().apply { inScaled = false }
         assets.open("$dir/${model}_pose_$pitch.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
-    }
+    } }
 
     /** True when [model] can be recoloured (some figures keep their one look). */
     fun hasLooks(model: String) = luma[model]?.any { it > 0f } == true
@@ -68,12 +79,12 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
         if (!hasLooks(model)) Look() else Look.roll(rng, skins.keys.toList(), tops.keys.toList(), bottoms.keys.toList())
 
     /** [atlas] in a [look]. */
-    fun atlas(model: String, pitch: String, look: Look): Bitmap =
-        if (look.plain || !hasLooks(model)) atlas(model, pitch) else cache.getOrPut("${model}_$pitch#${look.key}") { recolor("${model}_$pitch", "${model}_mask_$pitch", luma.getValue(model), look) }
+    fun atlas(model: String, pitch: String, look: Look): Bitmap = baked(pitch).let { pitch ->
+        if (look.plain || !hasLooks(model)) atlas(model, pitch) else cache.getOrPut("${model}_$pitch#${look.key}") { recolor("${model}_$pitch", "${model}_mask_$pitch", luma.getValue(model), look) } }
 
     /** [poseAtlas] in a [look]. */
-    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap =
-        if (look.plain || !hasLooks(model)) poseAtlas(model, pitch) else cache.getOrPut("${model}_pose_$pitch#${look.key}") { recolor("${model}_pose_$pitch", "${model}_pose_mask_$pitch", luma.getValue(model), look) }
+    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap = baked(pitch).let { pitch ->
+        if (look.plain || !hasLooks(model)) poseAtlas(model, pitch) else cache.getOrPut("${model}_pose_$pitch#${look.key}") { recolor("${model}_pose_$pitch", "${model}_pose_mask_$pitch", luma.getValue(model), look) } }
 
     /**
      * An atlas with its skin, top and bottom pixels (red, green, blue in the mask atlas) given the look's colours. A
@@ -113,5 +124,10 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     fun frame(heading: Int, walking: Boolean, phase: Float, out: Rect) {
         val col = if (walking) (phase * 8).toInt().coerceIn(0, 7) else 8
         out.set(col * frameW, heading * frameH, (col + 1) * frameW, (heading + 1) * frameH)
+    }
+
+    private companion object {
+        /** Every pitch a set can be baked at, from the flattest. */
+        val PITCHES = listOf("low", "lowmid", "mid", "high")
     }
 }

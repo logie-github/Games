@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.Game
@@ -79,6 +80,15 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
         backRect.set(left, h - u * 3f, left + u * 7f, h - u * 0.9f)
         swapRect.set(right - u * 7f, u * 1.0f, right, u * 2.9f)
         goRect.set(right - u * 9f, h - u * 3f, right, h - u * 0.9f)
+    }
+
+    // Back does what < Back does: the trip is called off
+    init { isFocusable = true; isFocusableInTouchMode = true }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); requestFocus() }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = keyCode == KeyEvent.KEYCODE_BACK || super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyUp(keyCode, event)
+        onBack(); return true
     }
 
     private fun all() = people.asList() + bag.asList() + stash + listOfNotNull(goRect, backRect, swapRect.takeIf { second != null })

@@ -1104,7 +1104,26 @@ BRINK_SCREENS=/some/dir ./gradlew :app:testDebugUnitTest --tests '*ScreensTest*'
 
 It needs the Android SDK (platform 35) in `local.properties` or `ANDROID_HOME`; once Gradle has the dependencies it
 runs offline (`--offline`); add `--rerun` to draw them again when nothing has changed. Nothing is compared against
-golden images, and CI does not run it.
+golden images.
+
+## Playing it through without a device
+
+`app/src/test/java/com/logie/brink/PlayThroughTest.kt` launches the real `MainActivity` under
+[Robolectric](https://robolectric.org) (SDK 34, so JDK 17 will do) and plays it with touches and the Back key: a new
+run, a tap on the floor to walk Leon, STATUS and the character sheet, the camp sheet and its entries (People, Help,
+Cameras, Jobs, Journal), the monitors, the stash from its shelf, the loadout, a trip to the nearest house (the road,
+whatever is met on it, any fight, something taken from the house, home again), a night's sleep, a rotation, the
+activity recreated and the save taken up, and Back from each of those screens. Every frame is drawn and the main
+looper's clock stepped, so the views that move on in `onDraw` do; a fight is fought by stopping each swing in the zone.
+Buttons are found through the views' own rectangles. An exception, a screen that does not come up or one that never
+gives way fails it. The game rolls its dice unseeded, so each run meets a different road.
+
+```
+./gradlew :app:testDebugUnitTest --tests '*PlayThroughTest*'
+```
+
+CI runs both with the rest of `:app:testDebugUnitTest`. Robolectric fetches its Android jar from Maven Central the
+first time.
 
 ## Controls
 

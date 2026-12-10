@@ -33,6 +33,8 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     // Background plates are already compressed; keep them byte-exact for crisp pixels.
     androidResources { noCompress += listOf("png", "mp3") }
+    // The play-through test (PlayThroughTest) runs the real activity under Robolectric and reads the shipped assets.
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
@@ -40,4 +42,6 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 dependencies {
     implementation(project(":engine"))
     testImplementation("junit:junit:4.13.2")
+    // PlayThroughTest draws with Robolectric's legacy (shadow) graphics, so the native graphics runtime is left out.
+    testImplementation("org.robolectric:robolectric:4.14.1") { exclude(group = "org.robolectric", module = "nativeruntime-dist-compat") }
 }

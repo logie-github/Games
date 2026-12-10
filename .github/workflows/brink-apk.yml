@@ -25,6 +25,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Engine tests
         run: ./gradlew :engine:test
+      # the screens drawn on the JVM (Paparazzi) and the play-through of the real activity (Robolectric)
+      - name: App tests
+        run: ./gradlew :app:testDebugUnitTest
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug -PbuildNumber=${{ github.run_number }}
       - name: Name the APK

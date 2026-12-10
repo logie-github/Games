@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import com.logie.brink.engine.AreaMap
@@ -190,6 +191,15 @@ class StatusView(context: Context, private val game: Game, private val onGo: (Ma
             return true
         }
     })
+
+    // Back does what EXIT does, here and when the bag is opened in a house
+    init { isFocusable = true; isFocusableInTouchMode = true }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); requestFocus() }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = keyCode == KeyEvent.KEYCODE_BACK || super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyUp(keyCode, event)
+        onExit(); return true
+    }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val p = floatArrayOf(e.x, e.y); inv.mapPoints(p)

@@ -1060,6 +1060,9 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         if (busy?.isShown == true) return
         if (Tutorial.up) return
+        // nor while a curtain is shut on a change of day or place: what goes up under it has not been put up yet
+        val top = window.decorView as ViewGroup
+        if ((0 until top.childCount).any { top.getChildAt(it) is Curtain }) return
         if (statsSheet?.isShown == true) { show(status); return }
         if (feed.isShown || status.isShown) show(baseLayer) else super.onBackPressed()
     }
