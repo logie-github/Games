@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    // Renders the screens to PNG on the JVM, no device needed (see the README).
+    id("app.cash.paparazzi")
 }
 
 android {
@@ -35,4 +37,7 @@ android {
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
-dependencies { implementation(project(":engine")) }
+dependencies {
+    implementation(project(":engine"))
+    testImplementation("junit:junit:4.13.2")
+}

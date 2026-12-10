@@ -62,8 +62,11 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
         people.forEachIndexed { i, r -> val col = i % perRow; val row = i / perRow
             r.set(left + col * (pw + gap), y + row * (ph + gap), left + col * (pw + gap) + pw, y + row * (ph + gap) + ph) }
         y = people.last().bottom + u * 1.5f
-        // the bag and the stash share a cell size: eight across
-        val cell = min((cw - gap * 7) / 8f, u * 2.3f)
+        // the bag and the stash share a cell size: eight across, and small enough that a row of the stash still fits
+        // above Back and GO under every row of the bag
+        val bagRows = (bag.size + 7) / 8
+        val fit = ((h - u * 3.6f) - (y + u * 1.2f) - bagRows * gap) / (bagRows + 1)
+        val cell = minOf((cw - gap * 7) / 8f, u * 2.3f, fit)
         bagY = y
         bag.forEachIndexed { i, r -> r.set(left + (i % 8) * (cell + gap), y + (i / 8) * (cell + gap), left + (i % 8) * (cell + gap) + cell, y + (i / 8) * (cell + gap) + cell) }
         y += ((bag.size + 7) / 8) * (cell + gap) + u * 1.2f

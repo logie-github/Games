@@ -521,8 +521,9 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         // --- the player
         val wp = windowRects[2]; window(c, wp)
         text.color = Ui.FG; text.textAlign = Paint.Align.LEFT; text.textSize = u * 0.95f
-        c.drawText(game.player.name, wp.left + pad, wp.top + pad * 1.5f, text)
-        text.textAlign = Paint.Align.RIGHT; text.color = 0xFF93A1AD.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.5f, text); text.textAlign = Paint.Align.LEFT
+        // the name sits clear of the amber rule along the window's top
+        c.drawText(game.player.name, wp.left + pad, wp.top + pad * 1.7f, text)
+        text.textAlign = Paint.Align.RIGHT; text.color = 0xFF93A1AD.toInt(); c.drawText("LV ${game.player.level}", wp.right - pad, wp.top + pad * 1.7f, text); text.textAlign = Paint.Align.LEFT
         text.textSize = u * 0.8f; text.color = 0xFF93A1AD.toInt()
         c.drawText("HP", wp.left + pad, wp.top + pad * 2.9f, text)
         text.textAlign = Paint.Align.RIGHT; text.color = Ui.FG
