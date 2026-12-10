@@ -35,6 +35,7 @@ same primitives a Canvas has (see cold(), fog(), rain()). With --snow it also wr
 quarter-size snow mask the game would ship (<name>_snowcover.webp, see snow_file()), a check of that
 mask drawn the way the game would, and the surface classes (<name>_snowmask.png).
 --sidewalk NAME picks how snow lies on the paving (plain, lawn, thin, shovelled, crisp; see SIDEWALKS).
+--dusting NAME picks how the first snow lies on the paving (bare, the default as shipped; even; wet; see DUSTINGS).
 Needs numpy, scipy and Pillow.
 """
 import argparse
@@ -798,11 +799,12 @@ def metres_in(mask, h, w):
     down = ndi.distance_transform_edt(mask, sampling=(1, 1000)) * FOCAL * w * EYE / dz ** 2
     return np.minimum(across, down) * mask
 
-def snow_cover(f, an, sidewalk=None):
+def snow_cover(f, an, sidewalk=None, dusting=None):
     """{"dust": mask of a light dusting, "settled": mask of lying snow, "tone": 0..1 how lit each snow
     pixel is, "wear": 0..1 how much tyres or feet have dirtied it}. The masks are cut with a 2 px grain
     so the snow's edge is as blocky as the plate. sidewalk (default SIDEWALK) picks how snow lies on the
-    paving, see SIDEWALKS."""
+    paving, see SIDEWALKS. dusting (default DUSTING) picks how the first snow lies on the paving, see DUSTINGS;
+    it adds "wet", where bare paving looks wet and cold under a dusting (all False except "wet")."""
     sf = an["sf"]; h, w = f.shape[:2]; l = lum(f)
     rng = np.random.default_rng(11)
     cell = np.kron(rng.random((h // 2 + 1, w // 2 + 1)), np.ones((2, 2)))[:h, :w]
@@ -835,13 +837,15 @@ def snow_cover(f, an, sidewalk=None):
     dip = (ndi.gaussian_filter(l, 4) - ndi.gaussian_filter(l, 1)) / np.maximum(ndi.gaussian_filter(l, 4), 1)
     tone -= 0.9 * smooth(dip, 0.03, 0.14) * (sf["concrete"] | sf["asphalt"])
     settled, tone, pwear = sidewalk_snow(sidewalk or SIDEWALK, sf, settled, tone, low / np.maximum(ref, 1), smooth(dip, 0.03, 0.14), cell, lump, patch, rng)
+    d, wet = paving_dust(dusting or DUSTING, sf, d, low / np.maximum(ref, 1), smooth(dip, 0.03, 0.14), cell, patch)
+    settled = settled | d                                            # a dusting is always also lying snow
     lip = np.zeros((h, w), bool)
     for k in (1, 2, 3): lip[:-k] |= settled[:-k] & ~settled[k:] & ~sf["asphalt"][:-k]
     lip &= ~ndi.binary_opening(~settled, iterations=2) | True
     tone = np.where(lip & (sf["roof"] | sf["cap"]), np.minimum(tone, 0.15), tone)
     tone = np.round(np.clip(tone, 0, 1) * 6) / 6
     onground = ndi.uniform_filter((sf["grass"] | sf["concrete"] | sf["asphalt"]).astype(float), 31) > 0.3      # not a red car
-    return {"dust": d, "settled": settled, "tone": tone, "wear": np.clip(np.maximum(wear * 0.75 + track * 0.5, pwear), 0, 1),
+    return {"dust": d, "wet": wet, "settled": settled, "tone": tone, "wear": np.clip(np.maximum(wear * 0.75 + track * 0.5, pwear), 0, 1),
             "stain": ndi.binary_dilation(sf["blood"] & onground & (ndi.uniform_filter(sf["blood"].astype(float), 41) > 0.08), iterations=4) | sf["film"]}
 
 # The owner chose C or D: "crisp" (trodden) is the default; "shovelled" is the second mask per plate, for when the
@@ -903,6 +907,42 @@ def sidewalk_snow(style, sf, settled, tone, rel, dip, cell, lump, patch, rng):
     wear = np.round(np.clip(wear * 3 + (cell - 0.5) * 0.9, 0, 3)) / 3 * pave       # in steps, dithered on the 2 px grain
     return settled, tone, wear
 
+# How the first snow (the dusting) lies on paving. "bare" is what ships: paving takes the general 0.16 dust
+# chance, so sidewalks and drives stay warm bare tan with sparse specks. --dusting NAME (samples) or DUSTING
+# (game files) picks another; see snow_file for what each changes in <name>_snow.webp.
+DUSTING = "bare"
+DUSTINGS = {
+    "bare": "as shipped: sparse specks, the paving bare and warm",
+    "even": "a thin even dust like the lawns' first snow; slab joints and the paving's edges catch more",
+    "wet":  "dust only along the edges and joints where open to the sky; the middle bare but wet, cooler and greyer",
+}
+WET = (0.74, 0.78, 0.86)     # multiply on bare paving that is wet under a dusting (cooler, darker)
+
+def paving_dust(style, sf, d, rel, dip, cell, patch):
+    """(dust, wet) with the dusting on paving done in the given DUSTINGS style. rel < 1 where the paving lies in
+    the shade of a car, wall or tree (taken as sheltered from the fall), dip how much a pixel is a joint."""
+    h, w = d.shape
+    pave = sf["concrete"] & ~sf["blood"]
+    wet = np.zeros((h, w), bool)
+    if style == "bare" or not pave.any(): return d, wet
+    rng = np.random.default_rng(23)                                  # its own stream: "bare" output is unchanged
+    fine = ndi.gaussian_filter(rng.random((h, w)), 3); fine = (fine - fine.min()) / (np.ptp(fine) + 1e-9)
+    inside = metres_in(pave, h, w)
+    edge = 1 - smooth(inside, 0.05, 0.16)                            # the last ~15 cm in from a kerb or lawn
+    joint = dip > 0.3
+    open_sky = smooth(rel, 0.70, 0.90)                               # shaded (car, eaves, tree) = sheltered
+    noise = 0.45 * cell + 0.55 * patch
+    if style == "even":
+        p = (0.42 + 0.30 * joint + 0.22 * edge) * (0.55 + 0.45 * open_sky)
+        new = pave & (p > noise)
+    elif style == "wet":
+        p = (0.75 * joint + 0.70 * edge) * open_sky
+        new = pave & (p > 0.25 + 0.5 * noise + 0.25 * fine) & (joint | (edge > 0.3))
+        wet = pave & ~new & (inside > 0.04)
+    else:
+        raise ValueError(f"unknown dusting style {style!r}: one of {', '.join(DUSTINGS)}")
+    return np.where(pave, new, d), wet
+
 def snow_paint(base, cov, level, tod):
     """base with snow of the given level ("dust" or "settled") in the colours of a time of day."""
     lit, shade, slush = (np.array(c, float) for c in SNOW[tod])
@@ -912,19 +952,29 @@ def snow_paint(base, cov, level, tod):
     rgb = rgb * (1 - wr) + slush * wr
     rgb = np.where(cov["stain"][..., None], rgb * np.array((1.0, 0.70, 0.72)), rgb)     # blood soaks a little into the snow round it
     m = cov[level][..., None]
-    return np.where(m, rgb if level == "settled" else 0.25 * np.asarray(base, float) + 0.75 * rgb, base)
+    base = np.asarray(base, float)
+    if level == "dust" and cov.get("wet") is not None and cov["wet"].any():
+        base = np.where(cov["wet"][..., None], base * np.array(WET), base)
+    return np.where(m, rgb if level == "settled" else 0.25 * base + 0.75 * rgb, base)
 
 def snow_file(cov, div=4):
     """The snow of one plate as the game would ship it: a grey + alpha image at 1/div size. Grey is the
     tone (0 = snow in shade, 255 = in the light, tyre wear mixed in as darkness); alpha is 255 where a
     dusting lies, 128 where only settled snow does, 0 where the ground stays bare. Drawn scaled up without
     filtering, through a ColorMatrix that maps grey onto the shade-to-light ramp of the time of day and
-    alpha onto the depth wanted (see snow_from_file)."""
+    alpha onto the depth wanted (see snow_from_file).
+    DUSTING: "bare" (shipped) and "even" keep this encoding; "even" only turns more paving cells from 128 to 255.
+    "wet" also does that along edges and joints, and marks the wet middle of the paving 192 (settled snow
+    there like 128: x4 -> opaque; the dusting matrix 8a-1600 leaves it out, as 128). The app needs one more pass
+    to show the wet look: before the dusting pass, the same bitmap with colour rows [0,0,0,0,WET*255] and alpha row
+    [0,0,0,16,-2817] (0 and 128 -> 0, 192 -> 255; 255 -> 255 too, but the dusting then covers those at 0.75)
+    drawn with PorterDuff MULTIPLY. Today's app, with no such pass, draws a "wet" file exactly like "even"."""
     h, w = cov["settled"].shape; hh, ww = h // div * div, w // div * div
     def pool(x): return x[:hh, :ww].astype(float).reshape(hh // div, div, ww // div, div).mean((1, 3))
     lying = pool(cov["settled"]); dust = pool(cov["dust"])
     tone = pool(cov["tone"] * (1 - 0.5 * cov["wear"]) * cov["settled"]) / np.maximum(lying, 1e-3)
-    alpha = np.where(dust > 0.5, 255, np.where(lying > 0.5, 128, 0))
+    wet = pool(cov["wet"]) if cov.get("wet") is not None else np.zeros_like(lying)
+    alpha = np.where(dust > 0.5, 255, np.where(lying > 0.5, np.where(wet > 0.5, 192, 128), 0))
     return Image.fromarray(np.dstack([np.round(tone * 6) / 6 * 255 * (alpha > 0), alpha]).astype(np.uint8), "LA")
 
 def snow_from_file(base, img, level, tod):
@@ -935,7 +985,11 @@ def snow_from_file(base, img, level, tod):
     lit, shade, _ = (np.array(c, float) for c in SNOW[tod])
     rgb = shade + (lit - shade) * full[..., :1] / 255                      # rows 1-3 of the matrix: scale and offset of grey
     a = np.clip((full[..., 1:] - 200) * 8 if level == "dust" else full[..., 1:] * 4, 0, 255) / 255 * (0.75 if level == "dust" else 1)
-    return np.asarray(base, float) * (1 - a) + rgb * a
+    base = np.asarray(base, float)
+    if level == "dust":     # the wet pass (only "wet" files have 192): alpha 16a-2817 keeps exactly 192, multiplied
+        wa = np.clip(full[..., 1:] * 16 - 2817, 0, 255) / 255
+        base = base * (1 - wa) + base * np.array(WET) * wa
+    return base * (1 - a) + rgb * a
 
 def ground_point(x, y, hz, w):
     """Plate pixel on the ground -> metres (sideways, ahead) from the camera, for a level camera."""
@@ -1085,16 +1139,18 @@ def contact(out, name, sheet_dir):
     sheet(cells).save(sheet_dir / f"{name}.png")
 
 def main(argv):
-    global SIDEWALK
+    global SIDEWALK, DUSTING
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__.split("\n\n", 1)[1])
     ap.add_argument("--only", help="comma-separated plate names (street_01,street_r05)")
     ap.add_argument("--out", help=f"output folder (default {OUT.relative_to(ROOT)})")
     ap.add_argument("--samples", metavar="DIR", help="write review sheets into DIR instead of game files")
     ap.add_argument("--snow", action="store_true", help="with --samples: also the snow sheets")
     ap.add_argument("--sidewalk", choices=list(SIDEWALKS), help=f"with --samples: how snow lies on the paving (default {SIDEWALK})")
+    ap.add_argument("--dusting", choices=list(DUSTINGS), help=f"how the first snow lies on paving (default {DUSTING}); see DUSTINGS")
     ap.add_argument("--contact", metavar="DIR", help="after writing the game files, also a QA contact sheet per plate into DIR, drawn from those files")
     args = ap.parse_args(argv)
     if args.sidewalk: SIDEWALK = args.sidewalk
+    if args.dusting: DUSTING = args.dusting
     samples = args.samples
     out = Path(samples or args.out or OUT); out.mkdir(parents=True, exist_ok=True)
     only = args.only.split(",") if args.only else None
