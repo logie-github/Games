@@ -1020,7 +1020,10 @@ about 580 things in 560 searches, a quarter of them empty, with about 10 guns an
 **New things** (`Gear`, plain names): Handgun, Pump Shotgun, Hunting Rifle, Rifle Rounds, Crowbar (12), Machete (14), Axe (15),
 Tyre Iron (11), Baseball Bat (8), Bottled Water (food, 2 portions), Bandages (heal 25), Razor, Matches, Fuel Can, Generator
 Part, Tool Kit, Duct Tape (part), Rope, Nails and Boards (part), Spare Parts (part), Warm Clothes, Cash Box (worth 8 in trade),
-Books, Radio, Binoculars, Road Map. None has a picture of its own yet; each borrows an existing one from `assets/items`.
+Books, Radio, Binoculars, Road Map. Each has a picture of its own, `assets/items/<id>.png` (the handgun shows `browning_hp`),
+drawn by `tools/draw_item_icons.py` in the style of the imported set: 40x30, transparent, lit from the top left, edges
+darkened toward the set's navy fringe. `python3 tools/draw_item_icons.py` rewrites them; `--sheet out.png` instead writes a
+review sheet of all of them at 1x and 4x beside six of the imported icons.
 
 **The base's numbers** (`BaseStat`, `Holdings`). Every thing kept in the stash adds to one or more of them (`Holdings.adds`);
 what is in the bag counts for nothing at the base. What is built adds too (`Holdings.fitted`), and the readout shows the two
@@ -1115,6 +1118,7 @@ tools/room_plates/      clean evening room renders, the source for grade_rooms.p
 tools/grade_rooms.py    -> rooms/<id>.webp and _morning|day|night|nightlight.webp (gritty grade)
 tools/bake_humans.py    -> app/src/main/assets/humans/*.png (rigid-part walk for the Leon OBJ)
 tools/bake_zombies.py   -> app/src/main/assets/zombies/*.png sprite atlases
+tools/draw_item_icons.py -> app/src/main/assets/items/<id>.png for the everyday loot (Gear)
 tools/preview_feeds.py  composites zombies into the plates with the app's exact rules
 engine/                 pure-Kotlin scene, nav grid, simulation (unit-tested on the JVM)
 app/                    Android app: FeedView does the compositing and monitor UI;
