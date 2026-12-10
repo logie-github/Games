@@ -417,7 +417,9 @@ class BaseView(context: Context, private val game: Game, private val onOpenCamer
         text.textSize = u * 0.7f; text.typeface = Ui.typeBold; text.textAlign = Paint.Align.LEFT
         for ((icon, label) in chips) {
             val w = h + text.measureText(label) + u * 0.75f
-            if (x + w > width - u * 1f && x > u * 1f) { x = u * 1f; y += h + u * 0.3f }
+            // a row level with STATUS and CAMP stops short of them
+            val right = if (y < campRect.bottom) campRect.left - u * 0.5f else width - u * 1f
+            if (x + w > right && x > u * 1f) { x = u * 1f; y += h + u * 0.3f }
             val r = RectF(x, y, x + w, y + h)
             fill.color = 0xC0141B22.toInt(); c.drawRoundRect(r, h / 2f, h / 2f, fill)
             val cx = x + h * 0.55f; val cy = y + h / 2f; val s = h * 0.26f

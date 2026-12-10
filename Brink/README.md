@@ -1072,6 +1072,24 @@ its state; everything else is read from the game, never rolled for the picture.
 - **Memory**: only the files of the plate on show are held (the picture RGB_565, the light layer and the snow mask
   ARGB_8888, the footprints as one small layer at the mask's size); they are recycled when another plate is shown.
 
+## Rendering screens without a device
+
+`app/src/test/java/com/logie/brink/ScreensTest.kt` draws the main screens on the JVM with
+[Paparazzi](https://github.com/cashapp/paparazzi) (Android's layoutlib, no emulator) and writes them full size
+(2400x1080, a landscape phone) as PNGs: the title screen with and without a save, the base alone and with company, the
+camp sheet, the cameras in rain, snow and fog, a placed camera in snow and at midnight, the road, a house room at night,
+the stash, People, trade, the loadout, a tutorial card and a fight. Each is built from a real `Game` the way
+`MainActivity` builds it, and drawn a few frames on a stepped clock.
+
+```
+./gradlew :app:testDebugUnitTest --tests '*ScreensTest*'                       # into app/build/screens
+BRINK_SCREENS=/some/dir ./gradlew :app:testDebugUnitTest --tests '*ScreensTest*' # or anywhere else
+```
+
+It needs the Android SDK (platform 35) in `local.properties` or `ANDROID_HOME`; once Gradle has the dependencies it
+runs offline (`--offline`); add `--rerun` to draw them again when nothing has changed. Nothing is compared against
+golden images, and CI does not run it.
+
 ## Controls
 
 - Tap the left or right 10% of the screen: previous / next camera. The lamps along the
