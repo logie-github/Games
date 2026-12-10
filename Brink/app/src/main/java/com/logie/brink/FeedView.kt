@@ -92,8 +92,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     var log: List<String> = emptyList()
     /** What the cameras make of the marks in the snow about the house, shown under the reading. */
     var tracks: List<String> = emptyList()
-    /** The marks themselves, each with whose they are, how old, and the area and cameras they lie in. They are not
-     *  drawn yet: the footprints, drag-marks and blood go on the plates when that art is in. */
+    /** The marks themselves, each with whose they are, how old, and the area and cameras they lie in. The cameras
+     *  that look at them show them pressed into the ground out front ([drawTrails]). */
     var trails: List<com.logie.brink.engine.Trail> = emptyList()
     /** Whether the street can be made out; when not, the reading says so. */
     var vague = false
@@ -275,7 +275,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private val sim = Simulation(world, sprites.models).apply {
         if (explore) speed = 1.1f
         // nobody is in the base until [household] says who lives there
-        else if (interior) { speed = 1.1f; uniqueModels = true }
+        else if (interior) { speed = 1.1f; uniqueModels = true; spacing = APART }
         else {
             // The zombies come and go: the faces are the roster of the moment, the crowd swells at night, and each one
             // leaves for good after a while to be replaced by somebody else. The fenced yard starts shut.
@@ -337,9 +337,8 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         set(v) { if (field == v) return; field = v
             if (!interior || explore) return
             sim.actors.removeAll { it.model.id !in v }
-            val r = Random()
             for (m in sprites.models) if (m.id in v && m.id != hero && sim.actors.none { it.model === m })
-                world.areas.random().let { sim.spawnAt(it.id, it.nav.randomPoint(r), autonomous = true, model = m) }
+                world.areas.random().let { sim.spawnAt(it.id, sim.freePoint(it), autonomous = true, model = m) }
             if (current >= 0) select(feeds[current].cam.id) }
     private fun heroModel() = sprites.models.firstOrNull { it.id == hero }
     /** Puts the controlled character in the base room on show: coming in through the doorway from the area [from]
@@ -351,7 +350,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         if (there != null && there.area === area) return
         there?.let { sim.actors.remove(it) }
         val door = from?.let { area.exits[it] }
-        val a = sim.spawnAt(area.id, door ?: area.nav.randomPoint(rnd), autonomous = false, model = m)
+        val a = sim.spawnAt(area.id, door ?: sim.freePoint(area), autonomous = false, model = m)
         if (door != null) stepIn(a)
     }
     /** Which way each party member is maimed, by model id: their figure is drawn with a bandaged stump. */
@@ -392,6 +391,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private fun stepIn(p: Actor) {
         var best: Vec2? = null
         repeat(12) { val q = p.area.nav.randomPoint(rnd); val b = best
+            if (sim.crowded(p.area, q, p)) return@repeat     // not onto somebody already in the room
             if (b == null || kotlin.math.abs(q.dist(p.pos) - STEP_IN) < kotlin.math.abs(b.dist(p.pos) - STEP_IN)) best = q }
         best?.let { sim.walkTo(p, it) }
     }
@@ -797,6 +797,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         else {
             if (!interior && !background && lookedAt != current) { lookedAt = current; onLook?.invoke(current + 1) }
             g.drawBitmap(plate, 0f, 0f, plainPaint)
+            if (!interior) drawTrails(g, feed)
             for (s in sim.visibleIn(cam)) drawActor(g, feed, s)
             if (showLayers) drawLayers(g, feed)
         }
@@ -889,6 +890,70 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         }
     }
 
+    // ---- the marks in the snow out front: [trails] as the camera on show sees them, on the walkable ground it shows
+
+    /** One trail's marks on this camera's plate, and how they are painted. */
+    private class Drawn(val marks: SnowMarks.Marks, val dark: Int, val light: Int, val strength: Float)
+    private var drawnKey: List<Any>? = null
+    private var drawn: List<Drawn> = emptyList()
+
+    /** The trails the camera on show looks at, pressed into the ground of its plate under whoever walks there. */
+    private fun drawTrails(g: Canvas, feed: Feed) {
+        if (trails.isEmpty()) { drawn = emptyList(); drawnKey = null; return }
+        val key = listOf(current, trails, trails.map { it.age })
+        if (key != drawnKey) { drawnKey = key; drawn = trailMarks(feed.cam) }
+        if (drawn.isEmpty()) return
+        val dim = if (tod == TimeOfDay.NIGHT) 0.6f else 1f
+        g.save(); g.clipPath(feed.groundPath)
+        for (d in drawn) SnowMarks.paint(g, d.marks, d.dark, d.light, d.strength * dim)
+        g.restore()
+    }
+
+    /**
+     * The marks of each trail [cam] looks at, in its plate's pixels: prints from the front door to the kerb and back
+     * for the household's own; up the drive to the door and away again for a stranger's at the door, or along the
+     * street; the dead's drag-marks along the street; blood on the path or at the kerb. Each way runs over walkable
+     * ground, by the area's own routes between its exits.
+     */
+    private fun trailMarks(cam: Camera): List<Drawn> {
+        val area = world.area(cam.area)
+        if (!area.metric) return emptyList()
+        val ground = SnowMarks.Ground { p -> cam.toImage(p) }
+        val w = cam.width.toFloat(); val h = cam.height.toFloat()
+        val keep = { p: Vec2 -> cam.toImage(p)?.let { it.x in -40f..w + 40f && it.y in -40f..h + 40f } == true }
+        /** The way through the exits [names], in order, over walkable ground. */
+        fun route(vararg names: String): List<Vec2> {
+            val at = names.mapNotNull { area.exits[it] }
+            if (at.size < 2) return emptyList()
+            val out = arrayListOf(area.nav.snap(at[0]))
+            for (i in 1 until at.size) out += area.nav.path(out.last(), at[i]) ?: return emptyList()
+            return out
+        }
+        val out = ArrayList<Drawn>()
+        for ((n, t) in trails.withIndex()) {
+            if (t.spot.area != cam.area || (current + 1) !in t.spot.cameras) continue
+            val m = SnowMarks.Marks(); val grow = SnowMarks.size(t.age)
+            when (t.kind) {
+                com.logie.brink.engine.Marks.OWN, com.logie.brink.engine.Marks.STRANGER -> {
+                    val (there, back) = when {
+                        t.spot != com.logie.brink.engine.Spot.DOOR -> route("street_w", "street_e", "street_far") to emptyList()
+                        t.kind == com.logie.brink.engine.Marks.OWN -> route("door", "walk", "kerb") to route("kerb", "walk", "door")
+                        else -> route("apron", "drive", "walk", "door") to route("door", "walk", "drive", "apron")
+                    }
+                    // the two ways keep to their own side of the path, so the walk there and the walk back are two lines of prints
+                    SnowMarks.steps(m, ground, there, if (back.isEmpty()) STREET_APART else TRAIL_APART, grow, keep, TRAIL_LEAST)
+                    SnowMarks.steps(m, ground, back, TRAIL_APART, grow, keep, TRAIL_LEAST)
+                }
+                com.logie.brink.engine.Marks.DEAD -> SnowMarks.drag(m, ground, route("street_w", "street_e", "street_far").let { if (t.up) it else it.reversed() }, grow, n * 7919 + 3, keep, TRAIL_LEAST)
+                com.logie.brink.engine.Marks.BLOOD -> (area.exits[if (t.spot == com.logie.brink.engine.Spot.DOOR) "walk" else "kerb"])?.let { SnowMarks.blood(m, ground, area.nav.snap(it), n * 7919 + 5, keep) }
+            }
+            if (m.isEmpty) continue
+            val blood = t.kind == com.logie.brink.engine.Marks.BLOOD
+            out += Drawn(m, if (blood) BLOOD_DARK else PRINT_DARK, if (blood) BLOOD_LIGHT else PRINT_LIGHT, SnowMarks.strength(t.age))
+        }
+        return out
+    }
+
     private fun drawLayers(canvas: Canvas, feed: Feed) {
         fill.color = 0x4040E060; canvas.drawPath(feed.groundPath, fill)
         stroke.strokeWidth = 2f
@@ -947,9 +1012,17 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             val lines: List<String> = if (far != null) listOf("Signal ${(far.signal * 100).toInt()}%") + far.lines
                 else if (isDark) listOf("No signal. This camera is out until it is mended (Camp > Cameras).")
                 else outlook.read(vague, scanner) + (if (outlook.fog) emptyList() else tracks + notes[current + 1].orEmpty()) + (if (stalker != null) listOf(lurkLine) else emptyList()) + log.map { "Overnight: $it" }
+            fun alarm(line: String) = line.startsWith("Armed") || line.startsWith("Blood") || line.startsWith("No signal") || line == lurkLine
+            // the warnings first, and only a few lines at once so the picture stays clear: the rest take their turn
+            val ranked = lines.sortedByDescending { alarm(it) }
+            val pages = (ranked.size + NOTE_LINES - 1) / NOTE_LINES
+            val page = if (pages > 1) ((now / NOTE_PAGE_MS) % pages).toInt() else 0
+            val shown = ranked.drop(page * NOTE_LINES).take(NOTE_LINES)
             var row = 0
-            for (line in lines) { hud.color = if (line.startsWith("Armed") || line.startsWith("Blood") || line.startsWith("No signal") || line == lurkLine) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
+            for (line in shown) { hud.color = if (alarm(line)) 0xFFFF7060.toInt() else 0xFFE8E6F0.toInt()
                 for (part in wrap(line.uppercase(), 66)) { canvas.drawText(part, feedRect.left + u, feedRect.top + u * (4.4f + row * 1.25f), hud); row++ } }
+            if (pages > 1) { hud.color = 0xFFA8A6B8.toInt()
+                canvas.drawText("+${ranked.size - shown.size} MORE  ${page + 1}/$pages", feedRect.left + u, feedRect.top + u * (4.4f + row * 1.25f), hud) }
             if (isDark) { hud.textAlign = Paint.Align.CENTER; hud.textSize = u * 2.2f; hud.color = 0xFFFF7060.toInt()
                 canvas.drawText("NO SIGNAL", feedRect.centerX(), feedRect.centerY(), hud); hud.textAlign = Paint.Align.LEFT }
             hud.color = 0xFFE8E6F0.toInt() }
@@ -1007,6 +1080,22 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         const val STEP_IN = 1.3f
         /** How near a doorway (metres on the floor) a tap in a base room has to land to go through it. */
         const val DOOR_TAP = 0.9f
+        /** How far to the side of a route a trail's prints keep (metres), so the way there and the way back are apart. */
+        const val TRAIL_APART = 0.35f
+        /** A stranger walking along the street keeps this far (metres) off the line the dead are dragged along. */
+        const val STREET_APART = 1.1f
+        /** The least length (plate pixels) a print far off is drawn at, so that it still reads as one. */
+        const val TRAIL_LEAST = 26f
+        /** Snow pressed down in a print, and pushed up round it; blood on snow, and the snow it has seeped into. */
+        const val PRINT_DARK = 0xE8707A8E.toInt()
+        const val PRINT_LIGHT = 0xD8F0F3F8.toInt()
+        const val BLOOD_DARK = 0xF0801018.toInt()
+        const val BLOOD_LIGHT = 0x90C89098.toInt()
+        /** The most of the reading shown at once on a camera; the rest takes its turn every [NOTE_PAGE_MS]. */
+        const val NOTE_LINES = 3
+        const val NOTE_PAGE_MS = 5000L
+        /** How far apart (body heights) the household keep where they stop in the rooms, and where they come in. */
+        const val APART = 0.7f
 
         /** Breaks [s] at its spaces into rows of at most [width] letters. */
         fun wrap(s: String, width: Int): List<String> {

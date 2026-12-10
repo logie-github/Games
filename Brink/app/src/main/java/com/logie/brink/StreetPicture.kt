@@ -23,12 +23,10 @@ import com.logie.brink.engine.Prints
 import com.logie.brink.engine.Rain
 import com.logie.brink.engine.RoomState
 import com.logie.brink.engine.Snow
+import com.logie.brink.engine.Vec2
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 
 /** Which of a street plate's pictures is shown: the file's suffix (assets/streets/README.txt). */
 enum class StreetLight(val suffix: String) { MORNING("_morning"), DAY("_day"), OVERCAST("_overcast"), EVENING(""), MIDNIGHT("_midnight") }
@@ -114,15 +112,13 @@ object StreetPicture {
     private var snow: Bitmap? = null
     private var snowKey = ""
     private var snowPx: IntArray? = null
-    private var decal: Bitmap? = null
-    private var decalKey = ""
     /** Files asked for and not there, so that they are not asked for every frame. */
     private val missing = HashSet<String>()
 
     private fun hold(assets: AssetManager, name: String) {
         if (name == held) return
-        plate?.recycle(); lights?.recycle(); snow?.recycle(); decal?.recycle()
-        plate = null; plateLight = null; lights = null; snow = null; snowKey = ""; snowPx = null; decal = null; decalKey = ""
+        plate?.recycle(); lights?.recycle(); snow?.recycle()
+        plate = null; plateLight = null; lights = null; snow = null; snowKey = ""; snowPx = null; drawn.clear(); drawnKey = ""
         held = name; info = parse(assets, name)
     }
 
@@ -159,7 +155,6 @@ object StreetPicture {
     private val maskPaint = Paint().apply { isFilterBitmap = false; xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val addPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val poolPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val decalPaint = Paint().apply { isFilterBitmap = false }
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shaderMatrix = Matrix()
     private val box = RectF()
@@ -220,7 +215,7 @@ object StreetPicture {
     private fun lying(c: Canvas, dst: RectF, assets: AssetManager, l: StreetLight, dust: Boolean, f: StreetFacts, sx: Float, sy: Float) {
         val key = held + if (f.lived) "_snow_shovelled" else "_snow"
         if (key != snowKey) {
-            snow?.recycle(); decal?.recycle(); decal = null; decalKey = ""; snowPx = null
+            snow?.recycle(); drawn.clear(); drawnKey = ""; snowPx = null
             snow = decode(assets, "streets/$key.webp", Bitmap.Config.ARGB_8888); snowKey = key
         }
         val m = snow ?: return
@@ -229,7 +224,7 @@ object StreetPicture {
         snowPaint.colorFilter = filter(l, dust); snowPaint.alpha = if (dust) 191 else 255
         c.drawBitmap(m, maskSrc, maskDst, snowPaint)
         if (l == StreetLight.MIDNIGHT) pools(c, dst, m, sx, sy)
-        prints(c, l, dust, f)
+        prints(c, dst, l, dust, f, sx, sy)
     }
 
     /** At midnight each lamp's pool of light on the snow: a squashed radial gradient, added, only where snow lies. */
@@ -284,91 +279,51 @@ object StreetPicture {
         return out
     }
 
-    private fun prints(c: Canvas, l: StreetLight, dust: Boolean, f: StreetFacts) {
+    /** The prints of the walks on show, kept between frames: each walk's marks and how old they are. */
+    private val drawn = ArrayList<Pair<SnowMarks.Marks, Age>>()
+    private var drawnKey = ""
+
+    private fun prints(c: Canvas, dst: RectF, l: StreetLight, dust: Boolean, f: StreetFacts, sx: Float, sy: Float) {
         val walks = walks(f)
         if (walks.isEmpty()) return
-        val key = "$snowKey/$l/$dust/$walks"
-        if (key != decalKey) { decal?.recycle(); decal = build(walks, ramp(l), dust); decalKey = key }
-        decal?.let { c.drawBitmap(it, maskSrc, maskDst, decalPaint) }
+        val key = "$snowKey/$dust/$walks"
+        if (key != drawnKey) { build(walks, dust); drawnKey = key }
+        val r = ramp(l)
+        // the dents a shade under the slush, so that they hold against the noise and the grey of a far camera
+        val dark = (0xF0 shl 24) or ((r.slush[0] * 4 / 5) shl 16) or ((r.slush[1] * 4 / 5) shl 8) or (r.slush[2] * 4 / 5)
+        val light = (0xD0 shl 24) or (r.lit[0] shl 16) or (r.lit[1] shl 8) or r.lit[2]
+        c.save(); c.clipRect(dst); c.translate(dst.left, dst.top); c.scale(sx, sy)
+        for ((m, age) in drawn) SnowMarks.paint(c, m, dark, light, SnowMarks.strength(age) * if (dust) 0.8f else 1f)
+        c.restore()
     }
 
-    /** The prints at the mask's size (a quarter of the plate), only where its snow lies, in the ramp's slush. */
-    private fun build(walks: List<Walk>, r: Ramp, dust: Boolean): Bitmap? {
-        val m = snow ?: return null; val info = info ?: return null
+    /** Where a point on the ground ([Vec2.x] metres aside, [Vec2.y] ahead) is on the plate, by its ground rule. */
+    private fun ground(eye: Float) = SnowMarks.Ground { p -> if (p.y <= 0.2f) null else Vec2(W / 2f + FOCAL * p.x / p.y, eye + FOCAL * CAM_H / p.y) }
+
+    /** The prints of [walks] in plate pixels, each only where the mask's snow lies under it (all of a dusting's alpha). */
+    private fun build(walks: List<Walk>, dust: Boolean) {
+        drawn.clear()
+        val m = snow ?: return; val info = info ?: return
         val mw = m.width; val mh = m.height
         val mask = snowPx ?: IntArray(mw * mh).also { m.getPixels(it, 0, mw, 0, 0, mw, mh); snowPx = it }
-        val px = IntArray(mw * mh)
-        val slush = (r.slush[0] shl 16) or (r.slush[1] shl 8) or r.slush[2]
-        val least = if (dust) 192 else 1               // a dusting is only where the mask's alpha is full
-        for ((k, w) in walks.withIndex()) {
-            val dx = w.x1 - w.x0; val dz = w.z1 - w.z0; val len = hypot(dx, dz)
-            if (len < STRIDE) continue
-            val ux = dx / len; val uz = dz / len; val vx = uz; val vz = -ux
-            val a = w.age.ordinal
-            val colour = ((OPACITY[a] * 255f).toInt() shl 24) or slush
-            val grow = SIZE[a]; val keep = (KEEP[a] * 65536f).toInt()
-            for (i in 0 until (len / STRIDE).toInt()) {
-                val side = if (i % 2 == 0) -SPLAY else SPLAY; val along = i * STRIDE + STRIDE / 2f
-                val cx = w.x0 + ux * along + vx * side; val cz = w.z0 + uz * along + vz * side
-                if (cz < 0.5f) continue
-                stamp(px, mask, mw, mh, info.eye, cx, cz, ux, uz, grow, keep, colour, least, k * 7919 + i)
-            }
+        val least = if (dust) 192 else 1
+        val g = ground(info.eye)
+        val keep = { p: Vec2 ->
+            val q = if (p.y < 0.5f) null else g.at(p)
+            val i = q?.let { (it.x / 4f).toInt() } ?: -1; val j = q?.let { (it.y / 4f).toInt() } ?: -1
+            i in 0 until mw && j in 0 until mh && (mask[j * mw + i] ushr 24) >= least
         }
-        return Bitmap.createBitmap(px, mw, mh, Bitmap.Config.ARGB_8888)
-    }
-
-    /** One print centred at ([cx], [cz]) heading ([ux], [uz]): a sole and a heel, tested pixel by pixel on the ground. */
-    private fun stamp(px: IntArray, mask: IntArray, mw: Int, mh: Int, eye: Float, cx: Float, cz: Float, ux: Float, uz: Float,
-                      grow: Float, keep: Int, colour: Int, least: Int, seed: Int) {
-        val vx = uz; val vz = -ux
-        val soleA = SOLE_L / 2f * grow; val soleB = SOLE_W / 2f * grow; val heelR = HEEL / 2f * grow
-        val front = 0.05f * grow; val back = 0.10f * grow
-        // the box the print can cover, from its four corners on the ground
-        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
-        for (s in 0 until 4) {
-            val au = if (s < 2) front + soleA else -(back + heelR); val av = if (s % 2 == 0) soleB else -soleB
-            val gx = cx + ux * au + vx * av; val gz = cz + uz * au + vz * av
-            if (gz <= 0.2f) return
-            val qx = (W / 2f + FOCAL * gx / gz) / 4f; val qy = (eye + FOCAL * CAM_H / gz) / 4f
-            x0 = min(x0, qx); x1 = max(x1, qx); y0 = min(y0, qy); y1 = max(y1, qy)
-        }
-        val ia = floor(x0).toInt().coerceAtLeast(0); val ib = ceil(x1).toInt().coerceAtMost(mw - 1)
-        val ja = floor(y0).toInt().coerceAtLeast(0); val jb = ceil(y1).toInt().coerceAtMost(mh - 1)
-        for (j in ja..jb) {
-            val fy = (j + 0.5f) * 4f - eye
-            if (fy <= 0f) continue
-            val z = FOCAL * CAM_H / fy
-            for (i in ia..ib) {
-                val n = j * mw + i
-                if ((mask[n] ushr 24) < least) continue
-                val x = ((i + 0.5f) * 4f - W / 2f) * z / FOCAL
-                val rx = x - cx; val rz = z - cz
-                val u = rx * ux + rz * uz; val v = rx * vx + rz * vz
-                val su = (u - front) / soleA; val sv = v / soleB
-                val hu = u + back
-                if (su * su + sv * sv > 1f && hu * hu + v * v > heelR * heelR) continue
-                if (hash(i, j, seed) >= keep) continue
-                px[n] = colour
-            }
+        for (w in walks) {
+            val marks = SnowMarks.Marks()
+            SnowMarks.steps(marks, g, listOf(Vec2(w.x0, w.z0), Vec2(w.x1, w.z1)), 0f, SnowMarks.size(w.age) * BOLD, keep)
+            if (!marks.isEmpty) drawn += marks to w.age
         }
     }
 
-    private fun hash(i: Int, j: Int, seed: Int): Int {
-        var h = i * 73856093 xor (j * 19349663) xor (seed * 83492791)
-        h = h xor (h ushr 13); h *= 0x5bd1e995; h = h xor (h ushr 15)
-        return h and 0xFFFF
-    }
-
-    /** The prints' measures in metres: stride, step to either side, sole length and width, heel. */
-    private const val STRIDE = 0.70f
-    private const val SPLAY = 0.11f
-    private const val SOLE_L = 0.17f
-    private const val SOLE_W = 0.105f
-    private const val HEEL = 0.085f
-    /** Fresh, a few hours old, nearly gone: opacity, size, and the share of pixels kept. */
-    private val OPACITY = floatArrayOf(0.92f, 0.55f, 0.30f)
-    private val SIZE = floatArrayOf(1.0f, 1.15f, 1.35f)
-    private val KEEP = floatArrayOf(1.0f, 0.80f, 0.55f)
+    /** The prints' stride along the walks, and how much larger than life they are drawn: a street view is small on
+     *  screen and seen from a lens two metres up, and life-size prints there are slivers. */
+    private const val STRIDE = SnowMarks.STRIDE
+    private const val BOLD = 1.5f
     /** Where the walks run: from just below the frame, at most this far, the two ways of a door path this far apart,
      *  and the sidewalk across the picture at this depth. */
     private const val NEAREST = 3.6f

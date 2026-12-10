@@ -137,6 +137,24 @@ class RoadScene(context: Context, private val game: Game, private val house: Map
         postInvalidateOnAnimation()
     }
 
+    /**
+     * Where the party stands on screen, as this view is laid out: into [out], false when nobody is shown. A sheet put
+     * up over the road ([PromptView]) keeps clear of it, so the choice does not hide who is making it.
+     */
+    fun figures(out: RectF): Boolean {
+        if (visibility != VISIBLE || width == 0 || stop == null) return false
+        val w = width.toFloat(); val h = height.toFloat(); val s = min(w / PLATE_W, h / PLATE_H)
+        val left = (w - PLATE_W * s) / 2f; val top = (h - PLATE_H * s) / 2f
+        out.setEmpty()
+        val at = listOf(LEAD_X to LEAD_Z) + if (game.companion?.let { it.health > 0 } == true) listOf(ALONG_X to ALONG_Z) else emptyList()
+        for ((x, z) in at) {
+            val f = FOCAL * PLATE_W; val tall = f * BODY / z * s
+            val fx = left + (PLATE_W / 2f + f * x / z) * s; val fy = top + (PLATE_H * EYE + f * CAM_H / z) * s
+            out.union(fx - tall * 0.2f, fy - tall * 1.05f, fx + tall * 0.2f, fy + tall * 0.04f)
+        }
+        return !out.isEmpty
+    }
+
     /** Somebody of the humans set ([model]) standing [x] metres to the side and [z] ahead of the lens, facing away. */
     private fun stand(c: Canvas, model: String, x: Float, z: Float, s: Float) {
         if (people.models.none { it.id == model }) return

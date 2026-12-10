@@ -93,6 +93,26 @@ class RoomsTest {
         assertTrue(sat > 0, "nobody ever sat")
     }
 
+    @Test fun theHouseholdKeepApart() {
+        val sim = Simulation(world, listOf(ActorModel("m", 1f)), Random(3)).apply { spacing = 0.7f }
+        val living = world.area("living")
+        val hero = sim.spawnAt(living.id, living.nav.randomPoint(Random(9)), autonomous = false)
+        val need = sim.spacing * Camera.BODY_M
+        // newcomers are put down clear of whoever is in the room
+        repeat(3) { val p = sim.freePoint(living); assertTrue(sim.actors.all { it.pos.dist(p) >= need }, "put down on somebody at $p")
+            sim.spawnAt(living.id, p, autonomous = true) }
+        // and where they stop walking to stand about is clear of the hero, who stays put
+        var closest = Float.MAX_VALUE; var stops = 0
+        val was = HashMap<Actor, ActorState>()
+        repeat(4000) { sim.update(0.25f)
+            for (a in sim.actors) {
+                if (a !== hero && a.area === living && a.state == ActorState.IDLE && was[a] == ActorState.WALKING) { stops++; closest = minOf(closest, a.pos.dist(hero.pos)) }
+                was[a] = a.state
+            } }
+        assertTrue(stops > 5, "only $stops stops")
+        assertTrue(closest >= need * 0.9f, "stopped ${"%.2f".format(closest)} m from the hero")
+    }
+
     @Test fun peopleAreSeenAtTrueSize() {
         // A calibrated lens: a standing person spans the plate from the floor to 1.75 m, bigger when nearer.
         for (c in world.cameras) {

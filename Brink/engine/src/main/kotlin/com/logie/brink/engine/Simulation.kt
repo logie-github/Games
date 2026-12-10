@@ -2,6 +2,8 @@ package com.logie.brink.engine
 
 import java.util.Random
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 enum class ActorState { IDLE, WALKING, SEATED, TRANSIT, GONE }
 
@@ -69,6 +71,10 @@ class Simulation(
         set(v) { field = v; actors.removeAll { it.autonomous && (it.area.id in v || (it.state == ActorState.TRANSIT && it.nextArea?.id in v)) } }
     private var arrival = 0f
 
+    /** When above zero, actors keep about this many body heights apart where they stop: wanderers pick somewhere
+     *  to go that nobody else is standing on or heading for, and [freePoint] finds room for newcomers. */
+    var spacing = 0f
+
     private fun pickModel(): ActorModel {
         val pool = modelFilter?.let { f -> models.filter(f).ifEmpty { models } } ?: models
         val free = if (uniqueModels) pool.filter { m -> actors.none { it.model === m } } else emptyList()
@@ -97,6 +103,42 @@ class Simulation(
             val t = rnd.nextFloat() * 6.2832f
             it.facing = Vec2(kotlin.math.cos(t), kotlin.math.sin(t)); it.timer = rnd.nextFloat() * 3f; actors.add(it)
         }
+    }
+
+    /**
+     * How near [p] the nearest actor in [area] other than [except] stands, or is heading; none at all when one of
+     * them would stand in line with [p] from a camera on the area, so that one figure covers the other in its picture.
+     */
+    private fun room(area: Area, p: Vec2, except: Actor?): Float {
+        var d = Float.MAX_VALUE
+        val cams = world.camerasOf(area.id)
+        for (o in actors) if (o !== except && o.visible && o.area === area) for (q in listOfNotNull(o.pos, o.path.lastOrNull())) {
+            d = min(d, q.dist(p))
+            if (cams.any { inLine(it, p, q) }) return 0f
+        }
+        return d
+    }
+
+    /** Whether people standing at [a] and [b] are drawn over each other by [cam]: their feet closer across the picture than [IN_LINE] of the nearer one's height. */
+    private fun inLine(cam: Camera, a: Vec2, b: Vec2): Boolean {
+        val va = cam.view(a, anywhere = true) ?: return false; val vb = cam.view(b, anywhere = true) ?: return false
+        val tall = max(va.foot.dist(va.head), vb.foot.dist(vb.head))
+        return abs(va.foot.x - vb.foot.x) < tall * IN_LINE
+    }
+
+    /** True when [p] in [area] is nearer somebody other than [except] than [spacing] allows (never while it is zero). */
+    fun crowded(area: Area, p: Vec2, except: Actor? = null) = spacing > 0f && room(area, p, except) < spacing * bodyUnits(area, p)
+
+    /** A walkable point of [area] [spacing] body heights clear of everybody there; the roomiest of a few tries when there is none. */
+    fun freePoint(area: Area, except: Actor? = null): Vec2 {
+        var best = area.nav.randomPoint(rnd); var most = room(area, best, except)
+        val need = spacing * bodyUnits(area, best)
+        repeat(FREE_TRIES) {
+            if (most >= need) return best
+            val p = area.nav.randomPoint(rnd); val r = room(area, p, except)
+            if (r > most) { best = p; most = r }
+        }
+        return best
     }
 
     fun spawnAt(areaId: String, p: Vec2, autonomous: Boolean, model: ActorModel? = null): Actor {
@@ -142,7 +184,7 @@ class Simulation(
                 if (a.timer <= 0f) {
                     val area = a.nextArea!!
                     a.area = area; a.pos = area.nav.snap(area.exits.getValue(a.nextExit!!))
-                    a.state = ActorState.IDLE; a.timer = 0.3f
+                    a.state = ActorState.IDLE; a.timer = if (crowded(area, a.pos, a)) 0f else 0.3f   // somebody in the doorway: straight on in
                 }
             }
             ActorState.GONE -> {
@@ -175,9 +217,11 @@ class Simulation(
         val reach = body * (2f + rnd.nextFloat() * 4f)
         repeat(8) {
             val p = a.area.nav.randomPoint(rnd)
+            if (crowded(a.area, p, a)) return@repeat
             if (best == null || abs(p.dist(a.pos) - reach) < abs(best!!.dist(a.pos) - reach)) best = p
         }
-        if (!walkTo(a, best!!)) a.timer = 0.5f
+        val to = best
+        if (to == null || !walkTo(a, to)) a.timer = 0.5f
     }
 
     /** Arrivals and departures: keeps about [target] actors present, each for its lifespan. */
@@ -251,5 +295,9 @@ class Simulation(
     companion object {
         /** Bumping distance, in body heights. */
         const val TOUCH = 0.4f
+        /** Tries [freePoint] makes before it settles for the roomiest point it found. */
+        const val FREE_TRIES = 24
+        /** Two figures whose feet are closer than this share of a body height across a picture cover each other there. */
+        const val IN_LINE = 0.3f
     }
 }

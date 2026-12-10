@@ -168,8 +168,10 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         fill.shader = LinearGradient(0f, 0f, 0f, horizon, intArrayOf(0xFF120C28.toInt(), 0xFF3A1F44.toInt(), 0xFFC4623A.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), horizon + 2f, fill)
         fill.shader = null
-        fill.color = 0xFFF2D9A8.toInt(); c.drawCircle(w * 0.80f, horizon * 0.42f, u * 1.7f, fill)          // a low moon
-        fill.color = 0x22F2D9A8; c.drawCircle(w * 0.80f, horizon * 0.42f, u * 2.8f, fill)
+        // a low moon, in the sky right of the message panel (drawMessage spans 0.12 to 0.88 of the width), so none of it is hidden
+        val mx = (w * 0.88f + w) / 2f; val my = horizon * 0.42f
+        fill.color = 0xFFF2D9A8.toInt(); c.drawCircle(mx, my, u * 1.7f, fill)
+        fill.color = 0x22F2D9A8; c.drawCircle(mx, my, u * 2.8f, fill)
         // the houses along the far side of the street, as silhouettes
         val rnd = java.util.Random(11)
         var x = -u

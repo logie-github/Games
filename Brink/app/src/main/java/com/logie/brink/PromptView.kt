@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import kotlin.math.min
 
 /**
@@ -59,6 +60,7 @@ class PromptView(context: Context, private val title: String, private val lines:
         if (sh > room) { k = ((room - (sh - rows * (bh + gap))) / (rows * (bh + gap))).coerceIn(0.55f, 1f); sh = measure()
             if (sh > room) { k = (k * room / sh).coerceIn(0.55f, 1f); sh = measure() } }
         sheet.set((w - sw) / 2f, (h - sh) / 2f, (w + sw) / 2f, (h + sh) / 2f)
+        keepClear(w)
         rects.clear()
         head.set(sheet.left + pad, sheet.top + pad, sheet.left + pad + hw, sheet.top + pad + hw)
         val y0 = sheet.top + pad + top + u * 0.5f; val cg = u * 0.5f; val cw = (sw - 2 * pad - cg * (cols - 1)) / cols
@@ -67,6 +69,22 @@ class PromptView(context: Context, private val title: String, private val lines:
             val wide = cols > 1 && i == options.size - 1 && col == 0
             val x = sheet.left + pad + col * (cw + cg)
             rects.add(RectF(x, y, if (wide) sheet.right - pad else x + cw, y + bh))
+        }
+    }
+
+    /**
+     * Over the road ([RoadScene] under this sheet), the sheet moves aside off the party standing in the foreground:
+     * to the right of them if it fits there, else to the left, else it stays in the middle.
+     */
+    private fun keepClear(w: Int) {
+        val p = parent as? ViewGroup ?: return
+        val road = (0 until p.indexOfChild(this)).map { p.getChildAt(it) }.lastOrNull { it is RoadScene } as? RoadScene ?: return
+        val them = RectF()
+        if (!road.figures(them) || !RectF.intersects(them, sheet)) return
+        val gap = u * 0.6f; val edge = u * 0.4f
+        when {
+            them.right + gap + sheet.width() <= w - edge -> sheet.offsetTo(them.right + gap, sheet.top)
+            them.left - gap - sheet.width() >= edge -> sheet.offsetTo(them.left - gap - sheet.width(), sheet.top)
         }
     }
 
