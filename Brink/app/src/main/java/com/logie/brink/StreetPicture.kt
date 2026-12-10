@@ -63,7 +63,7 @@ class StreetFacts(
             if (house == null || house.base) return StreetFacts(sidewalk = walk, own = own)
             val c = game.cams
             val near = game.neighborhood.houses.filter { it.id != house.id }.sortedBy { hypot(it.cx - house.cx, it.cy - house.cy) }.take(FRONTS - 1)
-            return StreetFacts((listOf(house) + near).map { c.window(it) }, c.comings(house), c.occupied(house), c.prints(house), walk, own)
+            return StreetFacts((listOf(house) + near).map { c.window(it) }, c.ajar(house), c.occupied(house), c.prints(house), walk, own)
         }
     }
 }

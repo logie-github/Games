@@ -1057,8 +1057,10 @@ its state; everything else is read from the game, never rolled for the picture.
   that house: somebody lives there and the 6% lit-window roll (`LIT`) came up this section, never in fog. A lit house
   seen from the street is rare.
 - **The open door**: `street_19` and `street_r05` are the same street but for the middle house's front door. The open
-  one is shown while people come and go at the house the picture stands for (`Cameras.comings`, the same as the placed
-  camera's "people come and go at the door"), the shut one otherwise (`StreetPicture.SWAPS`; more pairs can go there).
+  one is shown on days the door stands open (`Cameras.ajar`): never at an empty house, always while people come and go
+  (`Cameras.comings`, the placed camera's "people come and go at the door"), and on about half the days (`AJAR` 0.5,
+  rolled once a day) at any other lived-in house. A door open one day and shut the next means somebody is inside
+  (`StreetPicture.SWAPS`; more pairs can go there).
 - **Lying snow**: with `Outlook.cover` a dusting or covered, the plate's snow mask goes over it (the shovelled one when
   somebody lives in the house), in the ramp of the picture shown; at midnight the plate is brightened 1.22x under it
   and each lamp's pool lies on the snow. The base's own cameras keep the old white wash (`RainFx.lying`).

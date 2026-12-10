@@ -232,6 +232,16 @@ class Cameras(private val game: Game) {
             else -> { val e = expected(house); e > 0 && e < (hood.plan(house)?.household?.adults ?: 0) }
         }
     }
+    /**
+     * Whether [house]'s front door stands open today, seen from the street. A house nobody lives in stays shut. A house
+     * with people coming and going stands open; any other lived-in house is open on about half the days, decided once a
+     * day, so a door open one day and shut the next means somebody is inside. Read only; for the pictures.
+     */
+    fun ajar(house: MapHouse): Boolean = when {
+        house.base || !occupied(house) -> false
+        comings(house) -> true
+        else -> Random(hood.seed * 7_919L + camp.day * 104_729L + house.id * 1_000_003L).nextFloat() < AJAR
+    }
     /** What the snow up to [house]'s door shows from the street, from who is there now: nobody leaves it untouched,
      *  people coming and going leave prints both ways, anybody else went in and stayed. Read only; for the pictures. */
     fun prints(house: MapHouse): Prints = when { !occupied(house) -> Prints.UNTOUCHED; comings(house) -> Prints.BOTH; else -> Prints.INSIDE }
@@ -335,6 +345,8 @@ class Cameras(private val game: Game) {
     internal fun reset() { out.clear(); sentries.clear(); looked.clear(); trap = null; passer = null; sighted.clear(); lying.clear(); lit = null; missed.clear(); up.clear() }
 
     companion object {
+        /** The share of days a lived-in house without comings and goings has its door open. */
+        const val AJAR = 0.5f
         /** The camera unit: found seldom in other houses, or built at the base, and put up from the bag at a house. */
         val ITEM = ItemCatalog.get("camera_unit")!!
         /** The base's cameras by number, and which of them look at the front of the house. */

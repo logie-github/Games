@@ -155,6 +155,19 @@ class CamerasTest {
         n.bands.beaten(n.bands.home[h.id]!!); assertFalse(g.cams.occupied(h)); assertTrue(g.cams.report(cam).any { "stands empty" in it })
     }
 
+    @Test fun aLivedInHouseHasItsDoorOpenSomeDaysAndAnEmptyOneNever() {
+        val g = Game(true)
+        val more = (5..60).map { MapHouse(it, 100f + it * 30f, 700f, 50f + it % 7 * 6f, 55f + it % 3 * 8f, Vec2(0f, -1f), false) }
+        g.neighborhood = hood(3L, more)
+        val houses = g.neighborhood.houses.filter { !it.base }
+        for (h in houses.filter { !g.cams.occupied(it) }) assertFalse(g.cams.ajar(h))
+        for (h in houses.filter { g.cams.comings(it) }) assertTrue(g.cams.ajar(h))
+        val quiet = houses.filter { g.cams.occupied(it) && !g.cams.comings(it) }; assertTrue(quiet.isNotEmpty())
+        // the same all day, and over a month about half the days open
+        val h = quiet.first(); val day = g.cams.ajar(h); g.camp.hour = Hour.NIGHT; assertEquals(day, g.cams.ajar(h))
+        val open = (1..200).count { g.camp.day = it; g.cams.ajar(h) }; assertTrue(open in 70..130, "$open")
+    }
+
     @Test fun theComingsAndGoingsThePicturesShowAreWhatTheCameraSays() {
         val g = Game(true)
         val more = (5..60).map { MapHouse(it, 100f + it * 30f, 700f, 50f + it % 7 * 6f, 55f + it % 3 * 8f, Vec2(0f, -1f), false) }
