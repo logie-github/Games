@@ -61,9 +61,9 @@ class BattleView(context: Context, private val game: Game, private val battle: B
     /** 0 to 1 over the opening moment of the fight, easing out. */
     private fun ease(from: Long): Float { val t = ((nowMs - from) / OPENING).coerceIn(0f, 1f); return 1f - (1f - t) * (1f - t) }
 
-    private val zombies = ZombieSprites(context.assets)
-    private val humans = ZombieSprites(context.assets, "humans", "humans.json")
-    private val npcs by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
+    private val zombies = Sprites.zombies(context)
+    private val humans = Sprites.humans(context)
+    private val npcs by lazy { Sprites.npcs(context) }
     private val looks = HashMap<Int, com.logie.brink.engine.Look>()
     private val playerModel = game.player.growth.id
     private val ally = battle.ally
@@ -443,7 +443,7 @@ class BattleView(context: Context, private val game: Game, private val battle: B
         val left = footX - set.anchorX * sc; val top = footY - set.anchorY * sc
         dst.set(left, top, left + set.frameW * sc, top + set.frameH * sc)
         val sheet = if (look != null) (if (posed) set.poseAtlas(model, "mid", look) else set.atlas(model, "mid", look)) else if (posed) set.poseAtlas(model, "mid") else set.atlas(model, "mid")
-        if (lost.isEmpty()) c.drawBitmap(sheet, src, dst, paint)
+        if (lost.isEmpty()) sheet.draw(c, src, dst, paint)
         else StumpPainter.draw(c, sheet, src, dst, paint, StumpPainter.of(lost, model, heading, src, set.frameW, set.bodyPx("mid"), if (posed) pose else null), set.anchorX, set.anchorY)
     }
 

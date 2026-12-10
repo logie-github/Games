@@ -109,7 +109,7 @@ class MainActivity : Activity() {
     private fun walkOut(house: MapHouse, trip: com.logie.brink.engine.Trip, way: com.logie.brink.engine.Way, layer: FrameLayout) {
         val rnd = kotlin.random.Random.Default
         keep(); game.depart(house); away = true; game.roads.begin(game, way, trip, rnd); syncSky()
-        val models = ZombieSprites(assets).models
+        val models = Sprites.zombies(this).models
         val roster = ZombieRoster(models.map { it.id })
         val epoch = roster.epochAt(System.currentTimeMillis())
         val about = models.filter { it.id in roster.active(epoch) }
@@ -177,7 +177,7 @@ class MainActivity : Activity() {
 
     /** Inside [house]: its rooms that have a view, one at a time, until the player leaves for the base. */
     private fun enter(house: MapHouse, road: String? = null) {
-        val zombieModels = ZombieSprites(assets).models
+        val zombieModels = Sprites.zombies(this).models
         val visit = HouseVisit.of(game.neighborhood, house, houseDots, zombieModels.map { it.id }, npcIds)
         if (visit == null) { away = false; busy = null; show(baseLayer); return }
         // at night the houses are worse: something is already up and about in the first room
@@ -442,7 +442,7 @@ class MainActivity : Activity() {
         busy = layer; show(layer)
     }
 
-    private val npcSprites by lazy { ZombieSprites(assets, "npcs", "npcs.json") }
+    private val npcSprites by lazy { Sprites.npcs(this) }
     private val npcIds by lazy { npcSprites.models.map { it.id } }
 
     /** A sheet with choices over [over]; it goes away when one is picked. With a [face] it is somebody talking, in the
@@ -761,7 +761,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private val humanSprites by lazy { ZombieSprites(assets, "humans", "humans.json") }
+    private val humanSprites by lazy { Sprites.humans(this) }
     /** Camp > People, with a talk for everybody in the party and for each household living here. */
     private fun people() { PeopleView(this, game, onTalk = { talkAtBase(it) }, onHouse = { household(it) }) { busy = null; show(baseLayer); campMenu() }.also { busy = it; show(it) } }
 

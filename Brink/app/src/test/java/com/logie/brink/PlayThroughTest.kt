@@ -63,6 +63,7 @@ class PlayThroughTest {
         val d = decor
         if (d.width > 0 && d.height > 0) d.draw(Canvas())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        if (sampling && ++frames % 8 == 0) sampleSprites()
     }
     private fun run(ms: Long) { var t = 0L; while (t < ms) { frame(); t += FRAME_MS } }
 
@@ -365,6 +366,132 @@ class PlayThroughTest {
         return game.inventory.count > had
     }
 
+    // ---- sprite memory
+
+    /** Set while [longSession] measures: every eighth frame counts the decoded sprite atlases held. */
+    private var sampling = false
+    private var frames = 0
+    private var spritePeak = 0L
+    private var spritePeakCount = 0
+
+    /**
+     * Every distinct bitmap held by a sprite set or sprite cache (an object of a class whose name has "Sprite" in it)
+     * that the activity, or anything static in the app, can still reach, and the bytes they take. Found by walking the
+     * app's own objects by reflection, so it counts the same thing whatever the caches look like.
+     */
+    private fun spriteBitmaps(): Pair<Int, Long> {
+        val seen = java.util.IdentityHashMap<Any, Boolean>()
+        val held = java.util.IdentityHashMap<android.graphics.Bitmap, Boolean>()
+        val todo = ArrayDeque<Pair<Any, Boolean>>()
+        fun push(o: Any?, inside: Boolean) { if (o != null && seen.put(o, true) == null) todo.addLast(o to inside) }
+        push(activity, false)
+        for (name in STATIC_SPRITES)
+            try {
+                // a Kotlin object keeps its properties in static fields
+                for (f in Class.forName(name).declaredFields) if (java.lang.reflect.Modifier.isStatic(f.modifiers) && !f.type.isPrimitive) push(f.apply { isAccessible = true }.get(null), true)
+            } catch (e: ReflectiveOperationException) { }
+        while (todo.isNotEmpty()) {
+            val (o, was) = todo.removeFirst()
+            val c = o.javaClass
+            val inside = was || c.name.startsWith("com.logie.brink.") && "Sprite" in c.simpleName
+            when (o) {
+                is android.graphics.Bitmap -> if (inside) held[o] = true
+                is ViewGroup -> { for (i in 0 until o.childCount) push(o.getChildAt(i), inside); fields(o, inside, ::push) }
+                is Array<*> -> o.forEach { push(it, inside) }
+                is Map<*, *> -> o.forEach { (k, v) -> push(k, inside); push(v, inside) }
+                is Collection<*> -> o.toList().forEach { push(it, inside) }
+                is android.util.LruCache<*, *> -> o.snapshot().forEach { (k, v) -> push(k, inside); push(v, inside) }
+                is Lazy<*> -> if (o.isInitialized()) push(o.value, inside)
+                is java.lang.ref.Reference<*> -> push(o.get(), inside)
+                else -> fields(o, inside, ::push)
+            }
+        }
+        return held.size to held.keys.sumOf { it.width.toLong() * it.height * (if (it.config == android.graphics.Bitmap.Config.RGB_565) 2 else 4) }
+    }
+    /** The fields of [o] declared by the app's own classes (the game's model, in the engine, holds no bitmaps). */
+    private fun fields(o: Any, inside: Boolean, push: (Any?, Boolean) -> Unit) {
+        var c: Class<*>? = o.javaClass
+        while (c != null && c.name.startsWith("com.logie.brink.") && !c.name.startsWith("com.logie.brink.engine.")) {
+            for (f in c.declaredFields) if (!java.lang.reflect.Modifier.isStatic(f.modifiers) && !f.type.isPrimitive) push(f.apply { isAccessible = true }.get(o), inside)
+            c = c.superclass
+        }
+    }
+    private fun sampleSprites() {
+        val (n, bytes) = spriteBitmaps()
+        if (bytes > spritePeak) { spritePeak = bytes; spritePeakCount = n }
+    }
+
+    /** One trip as the play-through makes it, with no Back pressed on the way: false when it ended at the base before the house was searched. */
+    private fun trip(): Boolean {
+        planTrip()
+        tap(find<LoadoutView>()!!, "goRect"); log("GO")
+        drive("the way out", 30_000L, prefer = emptyList()) { sheet()?.let { prompt(it)!!.first == "Which way" } == true }
+        drive("the house", prefer = PREFER) { (showing<HouseView>() || showing<BaseView>()) && sheet() == null && !showing<BattleView>() && shown().none { it is Curtain } }
+        if (showing<BaseView>()) { assertClear<BaseView>("went down on the way: home"); return false }
+        loot()
+        drive("the house, settled", 60_000L) { (showing<HouseView>() || showing<BaseView>()) && sheet() == null && !showing<BattleView>() && shown().none { it is Curtain } }
+        if (showing<BaseView>()) { assertClear<BaseView>("went down in the house: home"); return false }
+        // out of the house; a tap on the way out that something else took (a fight, a meeting) is made again
+        var tries = 0
+        while (!(showing<BaseView>() && sheet() == null && shown().none { it is Curtain })) {
+            if (tries++ > 6) fail("Could not leave the house: ${describe()}")
+            val menu = find<HouseView>()
+            if (menu != null && sheet() == null && !showing<BattleView>() && shown().none { it is TutorialCard }) {
+                if (field<Any?>(menu, "shown") != null) { tap(menu, "closeRect"); run(500) }
+                tap(menu, "leaveRect"); run(1500)
+            }
+            drive("home", prefer = listOf("Leave it as it is", "Walk straight in") + PREFER) {
+                (showing<BaseView>() || showing<HouseView>()) && sheet() == null && !showing<BattleView>() && shown().none { it is Curtain || it is FadeView || it is TutorialCard }
+            }
+        }
+        assertClear<BaseView>("home")
+        return true
+    }
+
+    /** Every camera, a while on each. */
+    private fun cameras() {
+        tap(base(), "camRect"); assertShowing<FeedView>("CAMERAS")
+        repeat(7) { val feed = find<FeedView>()!!; run(1500); tap(feed.width * 0.97f, feed.height * 0.5f) }
+        back(); assertClear<BaseView>("Back from the cameras")
+    }
+
+    /**
+     * A long session, for the memory the sprites take: three days of the cameras watched, the base walked about, trips
+     * made (with whatever is met and fought on the way) and nights slept. Prints the most bytes of decoded sprite
+     * atlases ever held at once.
+     */
+    @Test fun longSession() {
+        Updater::class.java.getDeclaredField("lastCheck").apply { isAccessible = true }.set(Updater, SystemClock.elapsedRealtime().coerceAtLeast(1L))
+        controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        Sprites.clear(); Sprites.resetStats()
+        sampling = true
+        run(1000)
+        val start = find<StartView>()!!
+        tap(start.width / 2f, start.height * 0.74f)
+        assertClear<BaseView>("new game")
+        var trips = 0
+        repeat(3) {
+            cameras()
+            tapToMove()
+            repeat(2) { if (trip()) trips++ }
+            cameras()
+            val night = game.camp.day
+            camp(); val bed = sheet()!!; pick(bed, prompt(bed)!!.second.indexOfFirst { it.startsWith("Sleep") || it.startsWith("Go to bed") })
+            drive("the next morning", prefer = PREFER) { game.camp.day > night && showing<BaseView>() && sheet() == null && shown().none { it is Curtain } }
+            assertClear<BaseView>("day ${game.camp.day}")
+        }
+        sampleSprites()
+        val (n, now) = spriteBitmaps()
+        println("SPRITE MEMORY: peak $spritePeak bytes (${"%.1f".format(spritePeak / 1048576.0)} MiB) in $spritePeakCount bitmaps; " +
+            "at the end $now bytes in $n; $trips trips, day ${game.camp.day}")
+        println("SPRITE CACHE: peak ${Sprites.peakBytes} bytes of a ${Sprites.budget}-byte budget, ${Sprites.decodes} atlases decoded")
+        assertTrue("a trip got to a house and back", trips > 0)
+        // the one cache holds them all, within its budget
+        assertTrue("sprite bytes held at most the budget: $spritePeak > ${Sprites.budget}", spritePeak <= Sprites.budget)
+        // and a small budget does not have it decoding the same atlases over and over (about a hundred is usual)
+        assertTrue("${Sprites.decodes} atlases decoded", Sprites.decodes < 600)
+    }
+
     // ---- the play-through
 
     @Test fun playThrough() {
@@ -477,6 +604,8 @@ class PlayThroughTest {
 
     private companion object {
         const val FRAME_MS = 32L
+        /** App-wide holders of sprites (Kotlin objects), walked as well as the activity. */
+        val STATIC_SPRITES = listOf("com.logie.brink.Sprites")
         /** What a cautious player answers when it is offered. */
         val PREFER = listOf("OK", "Sleep", "Leave it as it is", "Walk straight in", "Leave them", "Leave", "Go on", "Keep going", "Go round",
             "Stay in", "Go back in", "Send them on", "Turn them away", "Hide", "Leave it up", "Put it down", "Fight")

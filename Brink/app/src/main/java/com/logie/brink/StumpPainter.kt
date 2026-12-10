@@ -1,6 +1,5 @@
 package com.logie.brink
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -38,8 +37,8 @@ object StumpPainter {
     /** Draws the frame [src] of [sheet] into [dst] with [paint] as `Canvas.drawBitmap` would, less what [stumps] take
      *  off. ([anchorX], [anchorY]) is the frame's foot anchor in frame pixels. */
     @Suppress("DEPRECATION")
-    fun draw(c: Canvas, sheet: Bitmap, src: Rect, dst: RectF, paint: Paint?, stumps: List<Stump>, anchorX: Float, anchorY: Float) {
-        if (stumps.none { it.state != Stump.State.HIDDEN } || src.width() == 0 || src.height() == 0) { c.drawBitmap(sheet, src, dst, paint); return }
+    fun draw(c: Canvas, sheet: SpriteAtlas, src: Rect, dst: RectF, paint: Paint?, stumps: List<Stump>, anchorX: Float, anchorY: Float) {
+        if (stumps.none { it.state != Stump.State.HIDDEN } || src.width() == 0 || src.height() == 0) { sheet.draw(c, src, dst, paint); return }
         val kx = dst.width() / src.width(); val ky = dst.height() / src.height()
         cut.rewind()
         for (s in stumps) if (s.state == Stump.State.FREE) for (k in 0..4) {
@@ -48,7 +47,7 @@ object StumpPainter {
         }
         c.save()
         if (!cut.isEmpty) { if (Build.VERSION.SDK_INT >= 26) c.clipOutPath(cut) else c.clipPath(cut, Region.Op.DIFFERENCE) }
-        c.drawBitmap(sheet, src, dst, paint)
+        sheet.draw(c, src, dst, paint)
         c.restore()
         wrap.colorFilter = paint?.colorFilter; seep.colorFilter = paint?.colorFilter
         wrap.alpha = paint?.alpha ?: 255; seep.alpha = paint?.alpha ?: 255

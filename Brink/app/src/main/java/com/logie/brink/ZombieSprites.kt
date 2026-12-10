@@ -11,7 +11,8 @@ import kotlin.random.Random
 
 /**
  * Pre-rendered zombie atlases (tools/bake_zombies.py). One PNG per model and lens pitch:
- * 8 heading rows x (8 walk frames + 1 standing frame). Atlases decode on first use.
+ * 8 heading rows x (8 walk frames + 1 standing frame). Atlases decode on first use, into the app's one sprite cache
+ * ([Sprites]); the app takes its one set per sheet from there too.
  */
 class ZombieSprites(private val assets: AssetManager, private val dir: String = "zombies", index: String = "zombies.json") {
     val frameW: Int
@@ -28,11 +29,6 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     val tops: Map<String, IntArray>
     val bottoms: Map<String, IntArray>
     private val luma: Map<String, FloatArray>
-    // Few atlases are on screen at once; keep the most recent ones and recycle the rest.
-    private val cache = object : LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 12
-    }
-
     init {
         @Suppress("UNCHECKED_CAST")
         val m = Json.parse(assets.open("$dir/$index").bufferedReader().use { it.readText() }) as Map<String, Any?>
@@ -61,15 +57,27 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     /** Sprite pixels spanned by a standing body at this pitch; scales frames to the scene. */
     fun bodyPx(pitch: String) = bodyPx.getValue(baked(pitch))
 
-    fun atlas(model: String, pitch: String): Bitmap = baked(pitch).let { pitch -> cache.getOrPut("${model}_$pitch") {
-        val opts = BitmapFactory.Options().apply { inScaled = false }
-        assets.open("$dir/${model}_$pitch.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
-    } }
+    /** The walk atlas of [model] at [pitch]. Kept, cut down to what it draws, in the app's one sprite cache ([Sprites]). */
+    fun atlas(model: String, pitch: String): SpriteAtlas = baked(pitch).let { pitch -> sheet("${model}_$pitch") { decode("${model}_$pitch") } }
 
-    fun poseAtlas(model: String, pitch: String): Bitmap = baked(pitch).let { pitch -> cache.getOrPut("${model}_pose_$pitch") {
+    /** The atlas of [model]'s static poses at [pitch]. */
+    fun poseAtlas(model: String, pitch: String): SpriteAtlas = baked(pitch).let { pitch -> sheet("${model}_pose_$pitch") { decode("${model}_pose_$pitch") } }
+
+    /** Every atlas asked for, by name: only how to load it, no pixels (those are in [Sprites]' cache). */
+    private val atlases = HashMap<String, SpriteAtlas>()
+
+    private fun sheet(name: String, make: () -> Bitmap): SpriteAtlas = atlases.getOrPut(name) {
+        SpriteAtlas("$dir/$name", HEADINGS, frameH) {
+            // decoded whole only to be cut down: nothing ever draws it, so it can go at once
+            val full = make()
+            SpriteSheet.pack(full, frameW, frameH).also { full.recycle() }
+        }
+    }
+
+    private fun decode(name: String): Bitmap {
         val opts = BitmapFactory.Options().apply { inScaled = false }
-        assets.open("$dir/${model}_pose_$pitch.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
-    } }
+        return assets.open("$dir/$name.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
+    }
 
     /** True when [model] can be recoloured (some figures keep their one look). */
     fun hasLooks(model: String) = luma[model]?.any { it > 0f } == true
@@ -79,21 +87,20 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
         if (!hasLooks(model)) Look() else Look.roll(rng, skins.keys.toList(), tops.keys.toList(), bottoms.keys.toList())
 
     /** [atlas] in a [look]. */
-    fun atlas(model: String, pitch: String, look: Look): Bitmap = baked(pitch).let { pitch ->
-        if (look.plain || !hasLooks(model)) atlas(model, pitch) else cache.getOrPut("${model}_$pitch#${look.key}") { recolor("${model}_$pitch", "${model}_mask_$pitch", luma.getValue(model), look) } }
+    fun atlas(model: String, pitch: String, look: Look): SpriteAtlas = baked(pitch).let { pitch ->
+        if (look.plain || !hasLooks(model)) atlas(model, pitch) else sheet("${model}_$pitch#${look.key}") { recolor("${model}_$pitch", "${model}_mask_$pitch", luma.getValue(model), look) } }
 
     /** [poseAtlas] in a [look]. */
-    fun poseAtlas(model: String, pitch: String, look: Look): Bitmap = baked(pitch).let { pitch ->
-        if (look.plain || !hasLooks(model)) poseAtlas(model, pitch) else cache.getOrPut("${model}_pose_$pitch#${look.key}") { recolor("${model}_pose_$pitch", "${model}_pose_mask_$pitch", luma.getValue(model), look) } }
+    fun poseAtlas(model: String, pitch: String, look: Look): SpriteAtlas = baked(pitch).let { pitch ->
+        if (look.plain || !hasLooks(model)) poseAtlas(model, pitch) else sheet("${model}_pose_$pitch#${look.key}") { recolor("${model}_pose_$pitch", "${model}_pose_mask_$pitch", luma.getValue(model), look) } }
 
     /**
      * An atlas with its skin, top and bottom pixels (red, green, blue in the mask atlas) given the look's colours. A
      * pixel keeps its shading: it becomes the new colour times its brightness over that part's average brightness.
      */
     private fun recolor(name: String, maskName: String, avg: FloatArray, look: Look): Bitmap {
-        val opts = BitmapFactory.Options().apply { inScaled = false }
-        val src = assets.open("$dir/$name.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
-        val mask = assets.open("$dir/$maskName.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
+        val src = decode(name)
+        val mask = decode(maskName)
         val w = src.width; val h = src.height
         val px = IntArray(w * h); val mk = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h); mask.getPixels(mk, 0, w, 0, 0, w, h)
@@ -129,5 +136,7 @@ class ZombieSprites(private val assets: AssetManager, private val dir: String = 
     private companion object {
         /** Every pitch a set can be baked at, from the flattest. */
         val PITCHES = listOf("low", "lowmid", "mid", "high")
+        /** Rows of every atlas: one per heading. */
+        const val HEADINGS = 8
     }
 }

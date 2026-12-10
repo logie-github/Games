@@ -59,13 +59,13 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     private val times = TimeOfDay.values().filter { interior || it != TimeOfDay.NIGHTLIGHT }
     private val world = World.parse(context.assets.open("$set/world.json").bufferedReader().use { it.readText() })
     /** Zombies roam outside; only humans are inside. */
-    private val sprites = if (interior) ZombieSprites(context.assets, "humans", "humans.json") else ZombieSprites(context.assets)
+    private val sprites = if (interior) Sprites.humans(context) else Sprites.zombies(context)
     private val roster = ZombieRoster(sprites.models.map { it.id })
     /** The zombies of the house rooms: their own sprite set beside the player's. */
-    private val lurkSprites = if (explore) ZombieSprites(context.assets) else null
+    private val lurkSprites = if (explore) Sprites.zombies(context) else null
     private val lurkers = ArrayList<Actor>()
     /** The survivors of the house rooms: the npcs set, each in a look of their own; children are drawn smaller. */
-    private val folkSprites = if (explore) ZombieSprites(context.assets, "npcs", "npcs.json") else null
+    private val folkSprites = if (explore) Sprites.npcs(context) else null
     private class Folk(val look: Look, val scale: Float)
     private val folk = HashMap<Actor, Folk>()
     /** Called when the player and one of the room's survivors meet; the argument is true when they came to the player. */
@@ -223,7 +223,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
     }
     private val stalkerBox = RectF()
     private var stalkerSeen = 0L
-    private val heroSprites by lazy { ZombieSprites(context.assets, "humans", "humans.json") }
+    private val heroSprites by lazy { Sprites.humans(context) }
     private var outHero: Actor? = null
     /** Takes the player's figure back off the street. */
     fun recall() { outHero?.let { sim.actors.remove(it) }; outHero = null; quarry = null }
@@ -236,7 +236,7 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
         quarry = to
         outHero = sim.spawnAt(area.id, door, autonomous = false, model = m).also { it.pace = 1f; if (!sim.walkTo(it, s.pos)) heroOff = true }
     }
-    private val gangSprites by lazy { ZombieSprites(context.assets, "npcs", "npcs.json") }
+    private val gangSprites by lazy { Sprites.npcs(context) }
     private val gang = ArrayList<Actor>()
     private val downed = HashMap<Actor, Float>()
     private var gangTimer = 0f
@@ -869,11 +869,11 @@ class FeedView(context: Context, private val set: String = "feeds", private val 
             // the scanner's mark: the figure again, a little larger and breathing, in irradiated green
             val k = 1.06f + 0.05f * kotlin.math.sin(SystemClock.uptimeMillis() / 260.0).toFloat()
             canvas.save(); canvas.scale(k, k, sprites.anchorX, sprites.anchorY - sprites.bodyPx(set) / 2f)
-            greenPaint.alpha = 120; canvas.drawBitmap(sheet, frameSrc, frameDst, greenPaint); canvas.restore()
+            greenPaint.alpha = 120; sheet.draw(canvas, frameSrc, frameDst, greenPaint); canvas.restore()
         }
         // one of the party who has lost a hand or a foot: the frame is drawn less it, with a dressing on the stump
         val lost = if (who == null && !dead && (sprites === heroSprites || (interior && sprites === this.sprites))) maimed(a.model.id) else emptySet()
-        if (lost.isEmpty()) canvas.drawBitmap(sheet, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
+        if (lost.isEmpty()) sheet.draw(canvas, frameSrc, frameDst, if (dead) deadPaint else spritePaint())
         else StumpPainter.draw(canvas, sheet, frameSrc, frameDst, spritePaint(), StumpPainter.of(lost, a.model.id, s.heading, frameSrc, sprites.frameW, body, if (posed) pose else null), sprites.anchorX, sprites.anchorY)
         canvas.restore()
         if (a in sacks) drawSack(canvas, foot, up, len)

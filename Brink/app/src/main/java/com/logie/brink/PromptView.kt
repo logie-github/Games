@@ -146,7 +146,7 @@ class PromptView(context: Context, private val title: String, private val lines:
         val bob = sway * head.height()
         canvas.save(); canvas.clipRect(head)
         dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
-        canvas.drawBitmap(s.atlas(f.model, "low", f.look), src, dst, pixels)
+        s.atlas(f.model, "low", f.look).draw(canvas, src, dst, pixels)
         canvas.restore()
         stroke.color = EDGE; canvas.drawRect(head, stroke)
         postInvalidateOnAnimation()

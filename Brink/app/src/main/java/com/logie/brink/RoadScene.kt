@@ -45,7 +45,7 @@ class RoadScene(context: Context, private val game: Game, private val house: Map
     private var look = RoomState.TIDY
     private var facts: StreetFacts? = null
     private var shownAt = 0L
-    private val people by lazy { ZombieSprites(context.assets, "humans", "humans.json") }
+    private val people by lazy { Sprites.humans(context) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val figure = Paint().apply { isFilterBitmap = false }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
@@ -166,7 +166,7 @@ class RoadScene(context: Context, private val game: Game, private val house: Map
         c.drawOval(fx - tall * 0.16f, fy - tall * 0.035f, fx + tall * 0.16f, fy + tall * 0.035f, shadow)
         people.frame(AWAY, false, 0f, src)
         dst.set(fx - people.anchorX * k, fy - people.anchorY * k, fx + (people.frameW - people.anchorX) * k, fy + (people.frameH - people.anchorY) * k)
-        c.drawBitmap(people.atlas(model, PITCH), src, dst, figure)
+        people.atlas(model, PITCH).draw(c, src, dst, figure)
     }
 
     private companion object {

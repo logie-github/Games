@@ -22,7 +22,7 @@ import kotlin.math.min
  * the one picked, BACK calls it off.
  */
 class LoadoutView(context: Context, private val game: Game, private val onGo: (lead: Player, second: Player?) -> Unit, private val onBack: () -> Unit) : View(context) {
-    private val humans = ZombieSprites(context.assets, "humans", "humans.json")
+    private val humans = Sprites.humans(context)
     private var picked: Player? = game.player
     private var second: Player? = game.companion
     /** The bag's limit follows who is picked as it changes, so what does not fit goes back to the stash at once. */
@@ -148,7 +148,7 @@ class LoadoutView(context: Context, private val game: Game, private val onGo: (l
                 val body = humans.bodyPx("low"); humans.frame(0, false, 0f, src)
                 val side = body * 0.38f; val cx = src.left + humans.anchorX; val topY = src.top + humans.anchorY - body * 1.03f
                 src.set((cx - side / 2).toInt(), topY.toInt(), (cx + side / 2).toInt(), (topY + side).toInt())
-                c.drawBitmap(humans.atlas(p.growth.id, "low"), src, dst, pixels)
+                humans.atlas(p.growth.id, "low").draw(c, src, dst, pixels)
             }
             val tx = dst.right + u * 0.4f; val room = r.right - tx - u * 0.3f
             text.textAlign = Paint.Align.LEFT; text.typeface = Ui.typeBold; text.color = if (on) Ui.PICK else Ui.FG

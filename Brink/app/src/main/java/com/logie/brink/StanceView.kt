@@ -84,7 +84,7 @@ class StanceView(context: Context, private val face: PromptView.Face, private va
         val bob = (sin(t * 5.2f) * 0.022f + sin(t * 1.7f) * 0.012f) * head.height()
         c.save(); c.clipRect(head)
         dst.set(head.left, head.top + head.height() * 0.06f + bob, head.right, head.bottom + head.height() * 0.06f + bob)
-        c.drawBitmap(s.atlas(face.model, "low", face.look), src, dst, pixels)
+        s.atlas(face.model, "low", face.look).draw(c, src, dst, pixels)
         c.restore()
         stroke.strokeWidth = u * 0.06f; stroke.color = 0xFF3D4B57.toInt(); c.drawRect(head, stroke)
         text.textAlign = Paint.Align.LEFT; text.color = DIM; text.textSize = u * 0.8f
