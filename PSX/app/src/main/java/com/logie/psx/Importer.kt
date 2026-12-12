@@ -32,6 +32,64 @@ object Importer {
         val marker = File(folder, ".zip-size")
         if (marker.exists() && marker.readText().trim() == item.size.toString()) return -1
         folder.mkdirs()
+        // Fast path: random access to the zip, entries inflated on several cores at once.
+        // Works for real files and for picker files whose descriptor is seekable.
+        val pfd = if (item.uri.scheme == "file") null else runCatching { ctx.contentResolver.openFileDescriptor(item.uri, "r") }.getOrNull()
+        val path = if (item.uri.scheme == "file") item.uri.path else pfd?.let { "/proc/self/fd/${it.fd}" }
+        val fast = if (path == null) null else runCatching { extractParallel(path, folder, progress) }.getOrNull()
+        pfd?.close()
+        val n = fast ?: extractStreaming(ctx, item, folder, progress)
+        if (n == 0 && folder.listFiles().isNullOrEmpty()) folder.delete() else marker.writeText(item.size.toString())
+        return n
+    }
+
+    private fun isBios(dest: File, ext: String) =
+        ext == "bin" && dest.length() == Paths.BIOS_SIZE && Regex("(?i)scph|bios").containsMatchIn(dest.name)
+
+    private fun extractParallel(path: String, folder: File, progress: (String, Int) -> Unit): Int {
+        java.util.zip.ZipFile(path).use { zf ->
+            val root = folder.canonicalPath + File.separator
+            val entries = zf.entries().asSequence().filter { e ->
+                !e.isDirectory && e.name.replace('\\', '/').substringAfterLast('.', "").lowercase() in ZIP_EXT &&
+                    File(folder, e.name.replace('\\', '/').trimStart('/')).canonicalPath.startsWith(root) // zip-slip guard
+            }.sortedByDescending { it.size }.toList()
+            if (entries.isEmpty()) return 0
+            val total = entries.sumOf { maxOf(it.size, 0L) }.coerceAtLeast(1L)
+            val done = java.util.concurrent.atomic.AtomicLong()
+            val count = java.util.concurrent.atomic.AtomicInteger()
+            val lock = Any(); var last = 0L
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(entries.size, Runtime.getRuntime().availableProcessors().coerceIn(2, 8)))
+            try {
+                entries.map { e ->
+                    pool.submit {
+                        val rel = e.name.replace('\\', '/').trimStart('/')
+                        val dest = File(folder, rel)
+                        dest.parentFile?.mkdirs()
+                        zf.getInputStream(e).use { input ->
+                            java.io.BufferedOutputStream(dest.outputStream(), 8 shl 20).use { out ->
+                                val buf = ByteArray(1 shl 20)
+                                while (true) {
+                                    val r = input.read(buf); if (r < 0) break
+                                    out.write(buf, 0, r)
+                                    val d = done.addAndGet(r.toLong())
+                                    synchronized(lock) {
+                                        val now = System.nanoTime()
+                                        if (now - last > 250_000_000L) { last = now; progress(rel.substringAfterLast('/'), (d * 100 / total).toInt().coerceAtMost(100)) }
+                                    }
+                                }
+                            }
+                        }
+                        if (isBios(dest, rel.substringAfterLast('.', "").lowercase())) {
+                            dest.copyTo(File(Paths.bios, dest.name), overwrite = true); dest.delete()
+                        } else count.incrementAndGet()
+                    }
+                }.forEach { it.get() } // rethrows any failure so the caller can fall back
+            } finally { pool.shutdownNow() }
+            return count.get()
+        }
+    }
+
+    private fun extractStreaming(ctx: Context, item: Item, folder: File, progress: (String, Int) -> Unit): Int {
         var n = 0
         ctx.contentResolver.openInputStream(item.uri)!!.use { raw ->
             val counting = Counting(raw)
@@ -66,7 +124,6 @@ object Importer {
                 }
             }
         }
-        if (n == 0 && folder.listFiles().isNullOrEmpty()) folder.delete() else marker.writeText(item.size.toString())
         return n
     }
 
