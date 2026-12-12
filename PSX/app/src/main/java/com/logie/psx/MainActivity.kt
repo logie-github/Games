@@ -10,36 +10,38 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var shelf: ShelfView
     private lateinit var info: LinearLayout
     private lateinit var infoText: TextView
-    private lateinit var infoButton: Button
-    private lateinit var biosNote: TextView
+    private lateinit var status: TextView
+    private val PICK = 1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Paths.init(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        shelf = ShelfView(this).apply {
-            onLaunch = { g -> startGame(g) }
-        }
+        shelf = ShelfView(this).apply { onLaunch = { g -> startGame(g) } }
         root.addView(shelf, FrameLayout.LayoutParams(-1, -1))
 
-        infoText = TextView(this).apply { setTextColor(0xFFE8EAEE.toInt()); textSize = 16f; gravity = Gravity.CENTER }
-        infoButton = Button(this)
+        infoText = TextView(this).apply { setTextColor(0xFFE8EAEE.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(0, 0, 0, 32) }
         info = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(48, 48, 48, 48)
-            addView(infoText); addView(infoButton)
+            addView(infoText)
+            addView(Button(context).apply { text = "Add files"; setOnClickListener { pick() } })
         }
         root.addView(info, FrameLayout.LayoutParams(-1, -1))
 
-        biosNote = TextView(this).apply {
-            setTextColor(0xFFFFB86B.toInt()); textSize = 13f; setPadding(32, 24, 32, 0)
-            text = "No BIOS found. Copy a PS1 BIOS image (for example scph5501.bin) into ${Paths.bios.path}"
-            visibility = View.GONE
+        root.addView(Button(this).apply { text = "+"; setOnClickListener { pick() } },
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(16, 16, 16, 16) })
+
+        status = TextView(this).apply {
+            setTextColor(Color.WHITE); setBackgroundColor(0xDD000000.toInt()); gravity = Gravity.CENTER
+            textSize = 16f; visibility = View.GONE
         }
-        root.addView(biosNote, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        root.addView(status, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
     }
 
@@ -51,29 +53,49 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        if (!Ui.hasStorageAccess(this)) {
-            showInfo("PSX keeps discs, saves and states in ${Paths.root.path}.\nFile access is needed to read them.", "Allow file access") { Ui.requestStorageAccess(this) }
-            return
-        }
-        Paths.ensure()
         val games = GameScanner.scan()
         shelf.setGames(games)
-        biosNote.visibility = if (Paths.hasBios()) View.GONE else View.VISIBLE
-        if (games.isEmpty()) {
-            showInfo("No discs found.\nCopy .cue/.bin, .chd, .iso or .pbp files into\n${Paths.games.path}", "Rescan") { refresh() }
-        } else {
-            info.visibility = View.GONE
+        val needBios = !Paths.hasBios()
+        info.visibility = if (games.isEmpty() || needBios) View.VISIBLE else View.GONE
+        infoText.text = when {
+            needBios && games.isEmpty() -> "Tap Add files, then choose your BIOS and your game."
+            needBios -> "Add your BIOS file to start playing."
+            else -> "Add a game: for .cue discs choose the .cue and its .bin files together."
         }
+        // With games present and a BIOS, the shelf shows; the overlay only blocks when something is missing.
+        if (!needBios && games.isNotEmpty()) info.visibility = View.GONE
+        info.isClickable = info.visibility == View.VISIBLE && games.isEmpty()
     }
 
-    private fun showInfo(msg: String, button: String, action: () -> Unit) {
-        infoText.text = msg
-        infoButton.text = button
-        infoButton.setOnClickListener { action() }
-        info.visibility = View.VISIBLE
+    private fun pick() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }, PICK)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK || resultCode != RESULT_OK || data == null) return
+        val uris = buildList {
+            data.data?.let { add(it) }
+            data.clipData?.let { for (i in 0 until it.itemCount) add(it.getItemAt(i).uri) }
+        }.distinct()
+        status.visibility = View.VISIBLE
+        status.text = "Importing…"
+        Thread {
+            val result = Importer.import(this, uris) { name, pct -> runOnUiThread { status.text = "Importing\n$name\n$pct%" } }
+            runOnUiThread {
+                status.visibility = View.GONE
+                Toast.makeText(this, result.ifEmpty { "Nothing imported" }, Toast.LENGTH_LONG).show()
+                refresh()
+            }
+        }.start()
     }
 
     private fun startGame(g: Game) {
+        if (!Paths.hasBios()) { Toast.makeText(this, "Add your BIOS first", Toast.LENGTH_LONG).show(); shelf.reset(); return }
         startActivity(Intent(this, GameActivity::class.java)
             .putExtra(GameActivity.EXTRA_PATH, g.file.path)
             .putExtra(GameActivity.EXTRA_TITLE, g.title)

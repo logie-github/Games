@@ -5,15 +5,11 @@ Android app `com.logie.psx`: a disc shelf in front of the SwanStation PS1 core (
 
 ## Use
 
-Copy files to `/sdcard/PSX/` (the app creates the folders after you allow file access):
+1. Install and open the app.
+2. Tap **Add files** (or **+**) and pick your BIOS (`scph5501.bin` or similar; detected by its 512 KiB size) and your game. For `.cue` games pick the `.cue` and its `.bin` files together. `.chd`, `.iso`, `.pbp` and `.m3u` work as single picks.
+3. Swipe through the discs and tap the centre one.
 
-| Folder | Contents |
-|---|---|
-| `games/` | `.cue` + `.bin`, `.chd`, `.iso`, `.pbp`, or `.m3u` playlists for multi-disc games |
-| `bios/` | A PS1 BIOS image such as `scph5501.bin` (not included) |
-| `covers/` | Optional label art named like the disc file (`Game.png`) |
-| `saves/` | Memory cards, written by the core |
-| `states/` | Save states, `<game>.<slot>.state` |
+Files are copied into the app's own storage, so no permissions are needed. Memory cards and save states are stored there too.
 
 Swipe through the discs, tap the centre one. It lifts out, moves to the console, drops onto the spindle,
 the lid closes and the disc spins up while the core boots. The BIOS start-up logo plays.

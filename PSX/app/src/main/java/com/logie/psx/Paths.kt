@@ -1,21 +1,24 @@
 package com.logie.psx
 
-import android.os.Environment
+import android.content.Context
 import java.io.File
 
-/** Everything the user touches lives under /sdcard/PSX so it can be copied in and backed up. */
+/** App-private storage: no permissions needed. Files arrive through the in-app "Add files" picker. */
 object Paths {
-    val root: File get() = File(Environment.getExternalStorageDirectory(), "PSX")
-    val games: File get() = File(root, "games")
-    val bios: File get() = File(root, "bios")
-    val saves: File get() = File(root, "saves")   // memory cards (written by the core)
-    val states: File get() = File(root, "states") // save states
-    val covers: File get() = File(root, "covers") // optional <disc name>.png / .jpg label art
+    lateinit var root: File
+        private set
+    val games get() = File(root, "games")
+    val bios get() = File(root, "bios")
+    val saves get() = File(root, "saves")   // memory cards (written by the core)
+    val states get() = File(root, "states") // save states
+    val covers get() = File(root, "covers")
 
-    fun ensure() {
+    fun init(ctx: Context) {
+        root = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         for (d in listOf(games, bios, saves, states, covers)) d.mkdirs()
     }
 
-    fun hasBios(): Boolean =
-        bios.listFiles()?.any { it.isFile && it.extension.lowercase() == "bin" && it.length() in 400_000..600_000 } == true
+    /** A PS1 BIOS image is exactly 512 KiB. */
+    const val BIOS_SIZE = 524_288L
+    fun hasBios(): Boolean = bios.listFiles()?.any { it.isFile && it.length() == BIOS_SIZE } == true
 }

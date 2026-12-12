@@ -66,8 +66,7 @@ class GameActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Ui.immersive(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (!Ui.hasStorageAccess(this)) { finish(); return }
-        Paths.ensure()
+        Paths.init(this)
 
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "PSX"
@@ -115,7 +114,7 @@ class GameActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             retro.getGLRetroErrors().collect { code ->
-                Toast.makeText(this@GameActivity, "Core error $code. Check the BIOS in ${Paths.bios.path}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@GameActivity, "Core error $code. Check that the BIOS was added", Toast.LENGTH_LONG).show()
                 finish()
             }
         }
