@@ -35,7 +35,7 @@ object Importer {
         var n = 0
         ctx.contentResolver.openInputStream(item.uri)!!.use { raw ->
             val counting = Counting(raw)
-            java.util.zip.ZipInputStream(counting.buffered()).use { zin ->
+            java.util.zip.ZipInputStream(java.io.BufferedInputStream(counting, 1 shl 20), Charsets.UTF_8).use { zin ->
                 while (true) {
                     val e = zin.nextEntry ?: break
                     if (e.isDirectory) continue
@@ -45,12 +45,19 @@ object Importer {
                     val dest = File(folder, rel)
                     if (!dest.canonicalPath.startsWith(folder.canonicalPath + File.separator)) continue // zip-slip guard
                     dest.parentFile?.mkdirs()
-                    dest.outputStream().use { out ->
+                    // ZipInputStream hands back a few hundred bytes per read; batching the writes into
+                    // 8 MB blocks avoids millions of tiny writes to shared storage.
+                    java.io.BufferedOutputStream(dest.outputStream(), 8 shl 20).use { out ->
                         val buf = ByteArray(1 shl 20)
+                        var lastReport = 0L
                         while (true) {
                             val r = zin.read(buf); if (r < 0) break
                             out.write(buf, 0, r)
-                            if (item.size > 0) progress(rel.substringAfterLast('/'), (counting.count * 100 / item.size).toInt().coerceAtMost(100))
+                            val now = System.nanoTime()
+                            if (item.size > 0 && now - lastReport > 250_000_000L) {
+                                lastReport = now
+                                progress(rel.substringAfterLast('/'), (counting.count * 100 / item.size).toInt().coerceAtMost(100))
+                            }
                         }
                     }
                     if (ext == "bin" && dest.length() == Paths.BIOS_SIZE && Regex("(?i)scph|bios").containsMatchIn(dest.name)) {

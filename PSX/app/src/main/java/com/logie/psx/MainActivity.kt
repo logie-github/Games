@@ -61,15 +61,19 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private var unpacking = false
+
     private fun refresh() {
         // Zips found in the library (copied in by hand, or left from an older version) unpack themselves.
         if (Ui.hasStorageAccess(this)) Paths.shared.mkdirs()
         accessBtn.visibility = if (Ui.hasStorageAccess(this)) View.GONE else View.VISIBLE
+        if (unpacking) return
         if (Importer.pendingZips().isNotEmpty()) {
+            unpacking = true
             status.visibility = View.VISIBLE; status.text = "Unpacking…"
             Thread {
                 Importer.extractLocalZips(this) { name, pct -> runOnUiThread { status.text = "Unpacking\n$name\n$pct%" } }
-                runOnUiThread { status.visibility = View.GONE; showShelf() }
+                runOnUiThread { unpacking = false; status.visibility = View.GONE; showShelf() }
             }.start()
             return
         }
