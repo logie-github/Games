@@ -39,7 +39,6 @@ class GameMenuActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.immersive(this)
         Paths.init(this)
         gameKey = intent.getStringExtra(GameActivity.EXTRA_KEY) ?: "game"
         val discs = intent.getIntExtra(EXTRA_DISCS, 0)
@@ -145,5 +144,10 @@ class GameMenuActivity : Activity() {
             })
         }
         return row
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) Ui.immersive(this)
     }
 }

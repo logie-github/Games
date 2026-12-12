@@ -13,8 +13,8 @@ android {
         applicationId = "com.logie.psx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.3"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -25,6 +25,7 @@ android {
             keyPassword = "android"
         }
     }
+    buildFeatures { buildConfig = true }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     // Cores are loaded by file path, so the .so files must be extracted to nativeLibraryDir.

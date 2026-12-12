@@ -91,7 +91,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         reportLastCrash()
-        Ui.immersive(this)
         shelf.reset()
         refresh()
     }
@@ -169,5 +168,10 @@ class MainActivity : Activity() {
             .putExtra(GameActivity.EXTRA_COLOR, g.color)
             .putExtra(GameActivity.EXTRA_COVER, g.coverFile?.path))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) Ui.immersive(this)
     }
 }

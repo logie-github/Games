@@ -11,20 +11,22 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 
 object Ui {
+    /** Hides the system bars. Safe to call at any point: it never throws, and does nothing until the window exists. */
     fun immersive(a: Activity) {
-        if (Build.VERSION.SDK_INT >= 30) {
-            // Touching decorView first makes sure it exists; before setContentView insetsController is null-unsafe.
-            a.window.decorView
-            runCatching { a.window.insetsController }.getOrNull()?.let {
-                it.hide(WindowInsets.Type.systemBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        try {
+            val decor = a.window?.peekDecorView() ?: return
+            if (Build.VERSION.SDK_INT >= 30) {
+                decor.windowInsetsController?.let {
+                    it.hide(WindowInsets.Type.systemBars())
+                    it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                decor.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             }
-        } else {
-            @Suppress("DEPRECATION")
-            a.window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-        }
+        } catch (_: Throwable) {}
     }
 
     fun hasStorageAccess(a: Activity): Boolean =

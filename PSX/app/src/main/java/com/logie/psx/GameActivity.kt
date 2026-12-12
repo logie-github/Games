@@ -89,7 +89,6 @@ class GameActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Ui.immersive(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Paths.init(this)
 
@@ -287,6 +286,11 @@ class GameActivity : ComponentActivity() {
         // Cores hold global state, so the process is ended after a short delay that lets the core
         // flush its memory card.
         Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 800)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) Ui.immersive(this)
     }
 
     /** Spinning disc in a closed console, shown until the first frame arrives. */

@@ -20,7 +20,7 @@ object CrashLog {
     /** Root cause first, then every exception in the chain with its first frames. */
     fun report(t: Thread, e: Throwable): String {
         val chain = generateSequence(e) { it.cause }.toList()
-        val sb = StringBuilder("Thread: ${t.name}\nROOT CAUSE: ${chain.last()}\n")
+        val sb = StringBuilder("Build ${BuildConfig.VERSION_NAME}\nThread: ${t.name}\nROOT CAUSE: ${chain.last()}\n")
         chain.last().stackTrace.take(12).forEach { sb.append("    at $it\n") }
         sb.append("\nFull chain:\n")
         chain.forEachIndexed { i, c ->
