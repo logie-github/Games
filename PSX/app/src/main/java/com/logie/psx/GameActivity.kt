@@ -55,6 +55,7 @@ class GameActivity : ComponentActivity() {
     private lateinit var retro: GLRetroView
     private lateinit var root: FrameLayout
     private lateinit var pad: PadView
+    private lateinit var gestures: GestureView
     private var menu: View? = null
     private var gameKey = "game"
     private var firstFrame = false
@@ -65,6 +66,7 @@ class GameActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("play", Context.MODE_PRIVATE) }
     private var resolution: Int get() = prefs.getInt("res", 4); set(v) { prefs.edit().putInt("res", v).apply() }
     private var speed: Int get() = prefs.getInt("speed", 1); set(v) { prefs.edit().putInt("speed", v).apply() }
+    private var gesturesOn: Boolean get() = prefs.getBoolean("gestures", true); set(v) { prefs.edit().putBoolean("gestures", v).apply() }
     private var padOn: Boolean get() = prefs.getBoolean("pad", !hasGamepad()); set(v) { prefs.edit().putBoolean("pad", v).apply() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,10 +106,15 @@ class GameActivity : ComponentActivity() {
             }
             onMenu = { showMenu() }
         }
-                val loading = LoadingView(this, title, color, cover)
+                gestures = GestureView(this).apply {
+            visibility = if (gesturesOn) View.VISIBLE else View.GONE
+            onKey = { k, down -> retro.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, k, 0) }
+        }
+        val loading = LoadingView(this, title, color, cover)
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(retro, FrameLayout.LayoutParams(-1, -1))
+        root.addView(gestures, FrameLayout.LayoutParams(-1, -1))
         root.addView(pad, FrameLayout.LayoutParams(-1, -1))
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
@@ -200,6 +207,7 @@ class GameActivity : ComponentActivity() {
         if (menu != null || !firstFrame) return
         retro.onPause()
         pad.visibility = View.GONE
+        gestures.visibility = View.GONE
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -216,6 +224,9 @@ class GameActivity : ComponentActivity() {
         panel.addView(chips("Speed", SPEEDS.map { "${it}x" }, SPEEDS.indexOf(speed)) { i ->
             speed = SPEEDS[i]; retro.frameSpeed = speed
         })
+        val discs = runCatching { retro.getAvailableDisks() }.getOrDefault(0)
+        if (discs > 1) panel.addView(chips("Disc", (1..discs).map { "$it" }, retro.getCurrentDisk().coerceIn(0, discs - 1)) { i -> retro.changeDisk(i) })
+        panel.addView(chips("Gestures", listOf("On", "Off"), if (gesturesOn) 0 else 1) { i -> gesturesOn = i == 0; gestures.visibility = if (gesturesOn) View.VISIBLE else View.GONE })
         panel.addView(chips("Touch pad", listOf("On", "Off"), if (padOn) 0 else 1) { i -> padOn = i == 0 })
         panel.addView(slots("Save state", false))
         panel.addView(slots("Load state", true))
@@ -239,6 +250,7 @@ class GameActivity : ComponentActivity() {
         menu?.let { root.removeView(it) }
         menu = null
         pad.visibility = if (padOn) View.VISIBLE else View.GONE
+        gestures.visibility = if (gesturesOn) View.VISIBLE else View.GONE
         retro.onResume()
     }
 

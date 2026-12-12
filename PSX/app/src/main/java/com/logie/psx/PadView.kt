@@ -18,7 +18,7 @@ class PadView(context: Context) : View(context) {
 
     // libretro names the pad by SNES layout: its B is the bottom face button and A the right one,
     // so PS Cross = B, Circle = A, Square = Y, Triangle = X. Change here if a core disagrees.
-    private companion object {
+    companion object {
         const val CROSS = KeyEvent.KEYCODE_BUTTON_B
         const val CIRCLE = KeyEvent.KEYCODE_BUTTON_A
         const val SQUARE = KeyEvent.KEYCODE_BUTTON_Y
@@ -68,6 +68,13 @@ class PadView(context: Context) : View(context) {
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         val now = HashSet<Int>()
         val up = ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            // A touch that starts away from every control falls through to the gesture layer below.
+            val x = ev.x; val y = ev.y
+            val probe = HashSet<Int>(); dpadKeys(x, y, probe)
+            val onBtn = btns.any { b -> val pad = b.rect.width() * 0.12f; x >= b.rect.left - pad && x <= b.rect.right + pad && y >= b.rect.top - pad && y <= b.rect.bottom + pad }
+            if (probe.isEmpty() && !onBtn && !menuRect.contains(x, y)) return false
+        }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             val i = ev.actionIndex
             if (menuRect.contains(ev.getX(i), ev.getY(i))) { onMenu?.invoke(); return true }

@@ -18,6 +18,10 @@ the lid closes and the disc spins up while the core boots. The BIOS start-up log
 
 **Foldables:** in a landscape window the picture fills the screen with the pad floating over it. In a portrait or near-square window (unfolded Z Fold inner display, cover screen) the 4:3 picture sits on top and the pad gets the area below. Half-folded with a horizontal hinge, the picture takes the upper half and the pad the lower half. Folding or unfolding mid-game does not restart the game. The window asks for 120 Hz.
 
+**Multi-disc games:** files named `(Disc 1)`, `(Disc 2)`, `CD1`, `CD2` and so on in the same folder become one shelf entry. Extra discs are hidden, and a playlist is generated for them. Switch discs from the pause menu's **Disc** row.
+
+**Gestures** (anywhere that is not a pad control): tap = Cross, hold = Circle, double tap = Square, tap then hold = Triangle, swipe = D-pad direction. A lone tap fires about 0.2 s after release so a second tap can turn it into a double tap. Gestures can be turned off in the pause menu.
+
 In game, the menu button (top centre) or Back opens the pause menu:
 
 - **Resolution** (default 4x) 1x, 2x, 3x, 4x, 6x, 8x (core option `swanstation_GPU_ResolutionScale`), applied live.
