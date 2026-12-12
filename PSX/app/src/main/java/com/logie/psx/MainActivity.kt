@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Paths.init(this)
+        CrashLog.install()
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         shelf = ShelfView(this).apply {
             onLaunch = { g -> startGame(g) }
@@ -54,8 +55,30 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    private fun reportLastCrash() {
+        val java = CrashLog.take()
+        var native: String? = null
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+            val seen = prefs.getLong("exit_seen", 0L)
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val e = am.getHistoricalProcessExitReasons(packageName, 0, 10).firstOrNull {
+                it.processName.endsWith(":game") && it.timestamp > seen &&
+                    (it.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE || it.reason == android.app.ApplicationExitInfo.REASON_CRASH ||
+                        it.reason == android.app.ApplicationExitInfo.REASON_ANR || it.reason == android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE)
+            }
+            if (e != null) {
+                prefs.edit().putLong("exit_seen", e.timestamp).apply()
+                native = "Game process ended: reason ${e.reason}, status ${e.status}. ${e.description ?: ""}"
+            }
+        }
+        val text = listOfNotNull(java, native).joinToString("\n\n")
+        if (text.isNotEmpty()) android.app.AlertDialog.Builder(this).setTitle("The last game stopped unexpectedly").setMessage(text).setPositiveButton("OK", null).show()
+    }
+
     override fun onResume() {
         super.onResume()
+        reportLastCrash()
         Ui.immersive(this)
         shelf.reset()
         refresh()

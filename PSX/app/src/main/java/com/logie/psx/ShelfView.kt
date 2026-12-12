@@ -203,7 +203,7 @@ class ShelfView(context: Context) : View(context) {
         if (ta > 0f) {
             Menus.label(c, sel.title, cx, cy + r * 1.45f, h * 0.06f, ta)
             Menus.tag(c, w, h)
-            Menus.bar(c, "${pos.roundToInt() + 1} / ${games.size}    swipe to browse, tap the disc to play", w, h)
+            Menus.bar(c, "${pos.roundToInt() + 1} / ${games.size}", w, h)
         }
     }
 }

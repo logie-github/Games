@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Lets the app read and unpack discs in the shared roms/ps1 folder. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -21,10 +26,16 @@
              starts in a fresh process and the process is ended when the disc is ejected. -->
         <activity
             android:name=".GameActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation|uiMode|fontScale"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation|uiMode|fontScale|locale|layoutDirection|colorMode"
             android:exported="false"
             android:process=":game"
             android:resizeableActivity="true"
             android:screenOrientation="fullUser" />
+        <activity
+            android:name=".GameMenuActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation|uiMode|fontScale"
+            android:exported="false"
+            android:process=":game"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
     </application>
 </manifest>

@@ -1,6 +1,7 @@
 package com.logie.psx
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -46,10 +47,10 @@ class GameActivity : ComponentActivity() {
         const val EXTRA_COVER = "cover"
 
         private const val CORE = "libswanstation_libretro_android.so"
-        private const val RES_KEY = "swanstation_GPU_ResolutionScale"
+        const val RES_KEY = "swanstation_GPU_ResolutionScale"
         val RESOLUTIONS = listOf(1, 2, 3, 4, 6, 8)
         val SPEEDS = listOf(1, 2, 3, 4, 8)
-        private val SLOTS = listOf(1, 2, 3, 4)
+        val SLOTS = listOf(1, 2, 3, 4)
         /** Buttons a gesture can be assigned to. 0 means "does nothing". */
         val BUTTONS = listOf(
             "Cross" to PadView.CROSS, "Circle" to PadView.CIRCLE, "Square" to PadView.SQUARE, "Triangle" to PadView.TRIANGLE,
@@ -68,7 +69,6 @@ class GameActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var pad: PadView
     private lateinit var gestures: GestureView
-    private var menu: View? = null
     private var gameKey = "game"
     private var firstFrame = false
     private var tabletop = false
@@ -90,12 +90,13 @@ class GameActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.immersive(this)
-        // 60 fps content paces evenly on a 120 Hz panel.
-        window.attributes = window.attributes.also { it.preferredRefreshRate = 120f }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Paths.init(this)
 
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
+        if (!File(path).exists()) { Toast.makeText(this, "Disc file not found", Toast.LENGTH_LONG).show(); finish(); return }
+        if (!Paths.hasBios()) { Toast.makeText(this, "Add your BIOS first", Toast.LENGTH_LONG).show(); finish(); return }
+        CrashLog.install()
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "PSX"
         val color = intent.getIntExtra(EXTRA_COLOR, Color.GRAY)
         gameKey = intent.getStringExtra(EXTRA_KEY) ?: "game"
@@ -115,7 +116,6 @@ class GameActivity : ComponentActivity() {
         retro = GLRetroView(this, data)
         retro.isFocusable = true
         lifecycle.addObserver(retro)
-        retro.frameSpeed = speed
 
         pad = PadView(this).apply {
             visibility = if (padOn) View.VISIBLE else View.GONE
@@ -139,7 +139,7 @@ class GameActivity : ComponentActivity() {
         setContentView(root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
         lifecycleScope.launch {
-            WindowInfoTracker.getOrCreate(this@GameActivity).windowLayoutInfo(this@GameActivity).collect { info ->
+            runCatching { WindowInfoTracker.getOrCreate(this@GameActivity).windowLayoutInfo(this@GameActivity).collect { info ->
                 val f = info.displayFeatures.filterIsInstance<FoldingFeature>()
                     .firstOrNull { it.state == FoldingFeature.State.HALF_OPENED && it.orientation == FoldingFeature.Orientation.HORIZONTAL }
                 if (f != null) {
@@ -148,13 +148,14 @@ class GameActivity : ComponentActivity() {
                 }
                 tabletop = f != null
                 relayout()
-            }
+            } }
         }
 
         val t0 = SystemClock.uptimeMillis()
         lifecycleScope.launch {
             retro.getGLRetroEvents().first { it is GLRetroView.GLRetroEvents.FrameRendered }
             firstFrame = true
+            if (speed != 1) retro.frameSpeed = speed // only once the core exists
             val wait = (1500 - (SystemClock.uptimeMillis() - t0)).coerceAtLeast(0)
             loading.animate().alpha(0f).setStartDelay(wait).setDuration(500).withEndAction { root.removeView(loading) }.start()
         }
@@ -198,10 +199,10 @@ class GameActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (e.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (e.action == KeyEvent.ACTION_UP) if (menu != null) hideMenu() else showMenu()
+            if (e.action == KeyEvent.ACTION_UP) showMenu()
             return true
         }
-        if (menu == null && (KeyEvent.isGamepadButton(e.keyCode) || e.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) {
+        if ((KeyEvent.isGamepadButton(e.keyCode) || e.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER)) {
             return when (e.action) {
                 KeyEvent.ACTION_DOWN -> retro.onKeyDown(e.keyCode, e)
                 KeyEvent.ACTION_UP -> retro.onKeyUp(e.keyCode, e)
@@ -212,124 +213,51 @@ class GameActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (menu == null && (ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+        if ((ev.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
             return retro.onGenericMotionEvent(ev)
         }
         return super.dispatchGenericMotionEvent(ev)
     }
 
     // ---- Menu --------------------------------------------------------------------------------
+    // The menu is its own translucent activity, so the game is paused through the normal activity
+    // lifecycle that LibretroDroid is built around.
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val REQ_MENU = 7
 
     private fun showMenu() {
-        if (menu != null || !firstFrame) return
-        retro.onPause()
-        pad.visibility = View.GONE
-        gestures.visibility = View.GONE
-
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xEE14161B.toInt())
-            setPadding(dp(20), dp(14), dp(20), dp(14))
-        }
-        panel.addView(TextView(this).apply {
-            text = intent.getStringExtra(EXTRA_TITLE); setTextColor(Color.WHITE); textSize = 18f; typeface = Typeface.DEFAULT_BOLD
-        })
-        panel.addView(chips("Resolution", RESOLUTIONS.map { "${it}x" }, RESOLUTIONS.indexOf(resolution)) { i ->
-            resolution = RESOLUTIONS[i]
-            retro.updateVariables(Variable(RES_KEY, resolution.toString()))
-        })
-        panel.addView(chips("Speed", SPEEDS.map { "${it}x" }, SPEEDS.indexOf(speed)) { i ->
-            speed = SPEEDS[i]; retro.frameSpeed = speed
-        })
+        if (!firstFrame) return
         val discs = runCatching { retro.getAvailableDisks() }.getOrDefault(0)
-        if (discs > 1) panel.addView(chips("Disc", (1..discs).map { "$it" }, retro.getCurrentDisk().coerceIn(0, discs - 1)) { i -> retro.changeDisk(i) })
-        panel.addView(chips("Gestures", listOf("On", "Off"), if (gesturesOn) 0 else 1) { i -> gesturesOn = i == 0; gestures.visibility = if (gesturesOn) View.VISIBLE else View.GONE })
-        panel.addView(TextView(this).apply { text = "Gesture buttons (tap a row to change)"; setTextColor(0xFFB0B6C2.toInt()); textSize = 13f; setPadding(0, dp(12), 0, 0) })
-        for ((label, key, def) in GESTURES) {
-            panel.addView(cycleRow(label, BUTTONS.map { it.first }, BUTTONS.indexOfFirst { it.second == gestureKey(key, def) }.coerceAtLeast(0)) { i ->
-                prefs.edit().putInt(key, BUTTONS[i].second).apply(); applyGestureMap()
-            })
-        }
-        panel.addView(cycleRow("Swipe", listOf("D-pad", "Nothing"), if (prefs.getBoolean("g_swipe", true)) 0 else 1) { i ->
-            prefs.edit().putBoolean("g_swipe", i == 0).apply(); applyGestureMap()
-        })
-        panel.addView(chips("Touch pad", listOf("On", "Off"), if (padOn) 0 else 1) { i -> padOn = i == 0 })
-        panel.addView(slots("Save state", false))
-        panel.addView(slots("Load state", true))
-        panel.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(10), 0, 0)
-            addView(button("Resume") { hideMenu() })
-            addView(button("Eject disc") { eject() })
-        })
-
-        val scroll = ScrollView(this).apply { addView(panel) }
-        menu = FrameLayout(this).apply {
-            setBackgroundColor(0x99000000.toInt())
-            isClickable = true
-            addView(scroll, FrameLayout.LayoutParams(min(dp(520), resources.displayMetrics.widthPixels - dp(24)), -2, Gravity.CENTER))
-        }
-        root.addView(menu, FrameLayout.LayoutParams(-1, -1))
+        val disc = runCatching { retro.getCurrentDisk() }.getOrDefault(0)
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, GameMenuActivity::class.java)
+            .putExtra(EXTRA_TITLE, intent.getStringExtra(EXTRA_TITLE))
+            .putExtra(EXTRA_KEY, gameKey)
+            .putExtra(GameMenuActivity.EXTRA_DISCS, discs)
+            .putExtra(GameMenuActivity.EXTRA_DISC, disc), REQ_MENU)
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
-    private fun hideMenu() {
-        menu?.let { root.removeView(it) }
-        menu = null
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_MENU) return
+        // Settings changed in the menu are in prefs; apply them.
+        retro.updateVariables(Variable(RES_KEY, resolution.toString()))
+        retro.frameSpeed = speed
         pad.visibility = if (padOn) View.VISIBLE else View.GONE
         gestures.visibility = if (gesturesOn) View.VISIBLE else View.GONE
-        retro.onResume()
-    }
-
-    private fun button(label: String, enabled: Boolean = true, onClick: () -> Unit) = Button(this).apply {
-        text = label; isEnabled = enabled; setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) }
-        minHeight = dp(40); minimumHeight = dp(40)
-    }
-
-    private fun rowOf(label: String): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(8), 0, 0)
-        addView(TextView(context).apply { text = label; setTextColor(0xFFB0B6C2.toInt()); textSize = 14f; layoutParams = LinearLayout.LayoutParams(dp(110), -2) })
-    }
-
-    /** One button that steps through [options] each time it is tapped. */
-    private fun cycleRow(label: String, options: List<String>, start: Int, onPick: (Int) -> Unit): View {
-        val row = rowOf(label)
-        var i = start
-        row.addView(button(options[i]) {}.also { b ->
-            b.setOnClickListener { i = (i + 1) % options.size; b.text = options[i]; onPick(i) }
-        })
-        return row
-    }
-
-    private fun chips(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit): View {
-        val row = rowOf(label)
-        val bs = ArrayList<Button>()
-        options.forEachIndexed { i, o ->
-            bs.add(button(o) {
-                bs.forEachIndexed { j, b -> b.alpha = if (j == i) 1f else 0.45f }
-                onPick(i)
-            }.also { it.alpha = if (i == selected) 1f else 0.45f })
-            row.addView(bs.last())
+        applyGestureMap()
+        val d = data ?: return
+        d.getIntExtra(GameMenuActivity.RESULT_DISC, -1).takeIf { it >= 0 }?.let { runCatching { retro.changeDisk(it) } }
+        when (d.getStringExtra(GameMenuActivity.RESULT_ACTION)) {
+            "save" -> saveState(d.getStringExtra(GameMenuActivity.RESULT_SLOT) ?: "1")
+            "load" -> loadState(d.getStringExtra(GameMenuActivity.RESULT_SLOT) ?: "1")
+            "eject" -> eject()
         }
-        return row
     }
 
     private fun stateFile(slot: String) = File(Paths.states, "$gameKey.$slot.state")
-
-    private fun slots(label: String, load: Boolean): View {
-        val row = rowOf(label)
-        val names = if (load) SLOTS.map { it.toString() } + "auto" else SLOTS.map { it.toString() }
-        for (n in names) {
-            row.addView(button(if (n == "auto") "Auto" else n, enabled = !load || stateFile(n).exists()) {
-                if (load) loadState(n) else saveState(n)
-                hideMenu()
-            })
-        }
-        return row
-    }
 
     private fun saveState(slot: String) {
         runCatching { stateFile(slot).writeBytes(retro.serializeState()) }
