@@ -17,9 +17,67 @@ object Importer {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L
         } ?: -1L
 
+    private class Counting(i: java.io.InputStream) : java.io.FilterInputStream(i) {
+        var count = 0L
+        override fun read(): Int = super.read().also { if (it >= 0) count++ }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) count += it }
+    }
+
+    /**
+     * Extracts a zip into roms/ps1/<zip name>/ so all its discs share one folder and group together.
+     * Returns the number of game files written, or -1 if this exact zip was extracted before.
+     */
+    fun extractZip(ctx: Context, item: Item, progress: (String, Int) -> Unit): Int {
+        val folder = File(Paths.games, item.name.substringBeforeLast('.').replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "game" })
+        val marker = File(folder, ".zip-size")
+        if (marker.exists() && marker.readText().trim() == item.size.toString()) return -1
+        folder.mkdirs()
+        var n = 0
+        ctx.contentResolver.openInputStream(item.uri)!!.use { raw ->
+            val counting = Counting(raw)
+            java.util.zip.ZipInputStream(counting.buffered()).use { zin ->
+                while (true) {
+                    val e = zin.nextEntry ?: break
+                    if (e.isDirectory) continue
+                    val rel = e.name.replace('\\', '/').trimStart('/')
+                    val ext = rel.substringAfterLast('.', "").lowercase()
+                    if (ext !in ZIP_EXT) continue
+                    val dest = File(folder, rel)
+                    if (!dest.canonicalPath.startsWith(folder.canonicalPath + File.separator)) continue // zip-slip guard
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream().use { out ->
+                        val buf = ByteArray(1 shl 20)
+                        while (true) {
+                            val r = zin.read(buf); if (r < 0) break
+                            out.write(buf, 0, r)
+                            if (item.size > 0) progress(rel.substringAfterLast('/'), (counting.count * 100 / item.size).toInt().coerceAtMost(100))
+                        }
+                    }
+                    if (ext == "bin" && dest.length() == Paths.BIOS_SIZE && Regex("(?i)scph|bios").containsMatchIn(dest.name)) {
+                        dest.copyTo(File(Paths.bios, dest.name), overwrite = true); dest.delete()
+                    } else n++
+                }
+            }
+        }
+        if (n == 0 && folder.listFiles().isNullOrEmpty()) folder.delete() else marker.writeText(item.size.toString())
+        return n
+    }
+
+    /** Zips that ended up inside the library folder are unpacked next to themselves' name and removed. */
+    fun extractLocalZips(ctx: Context, progress: (String, Int) -> Unit): Int {
+        val zips = Paths.games.walkTopDown().filter { it.isFile && it.extension.equals("zip", true) }.toList()
+        var done = 0
+        for (z in zips) {
+            runCatching { extractZip(ctx, Item(Uri.fromFile(z), z.name, z.length()), progress) }
+                .onSuccess { z.delete(); done++ }
+        }
+        return done
+    }
+
     class Item(val uri: Uri, val name: String, val size: Long)
 
-    private val GAME_EXT = setOf("cue", "bin", "chd", "pbp", "iso", "img", "m3u", "ecm")
+    private val GAME_EXT = setOf("cue", "bin", "chd", "pbp", "iso", "img", "m3u", "ecm", "zip")
+    private val ZIP_EXT = setOf("cue", "bin", "chd", "pbp", "iso", "img", "m3u", "ecm", "sbi", "ppf", "sub")
 
     fun itemsOf(ctx: Context, uris: List<Uri>) = uris.map { Item(it, nameOf(ctx, it), sizeOf(ctx, it)) }
 
@@ -40,8 +98,12 @@ object Importer {
 
     /** Returns a one-line summary. [progress] gets (file name, percent) from the worker thread. */
     fun import(ctx: Context, items: List<Item>, progress: (String, Int) -> Unit): String {
-        var bios = 0; var games = 0; var failed = 0; var skipped = 0
+        var bios = 0; var games = 0; var failed = 0; var skipped = 0; var zips = 0
         for (it in items) {
+            if (it.name.endsWith(".zip", true)) {
+                try { if (extractZip(ctx, it, progress) >= 0) zips++ else skipped++ } catch (e: Exception) { failed++ }
+                continue
+            }
             val name = it.name.replace('/', '_'); val size = it.size; val uri = it.uri
             val isBios = size == Paths.BIOS_SIZE && name.substringAfterLast('.', "").lowercase() in setOf("bin", "rom", "")
             val dest = File(if (isBios) Paths.bios else Paths.games, name)
@@ -63,6 +125,7 @@ object Importer {
         }
         return buildList {
             if (bios > 0) add("BIOS added")
+            if (zips > 0) add("$zips zip${if (zips > 1) "s" else ""} extracted")
             if (games > 0) add("$games file${if (games > 1) "s" else ""} added")
             if (skipped > 0) add("$skipped already there")
             if (failed > 0) add("$failed failed")

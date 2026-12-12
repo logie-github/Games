@@ -7,7 +7,7 @@ import java.io.File
 object Paths {
     lateinit var root: File
         private set
-    val games get() = File(root, "games")
+    val games get() = File(root, "roms/ps1")
     val bios get() = File(root, "bios")
     val saves get() = File(root, "saves")   // memory cards (written by the core)
     val states get() = File(root, "states") // save states
@@ -15,6 +15,9 @@ object Paths {
 
     fun init(ctx: Context) {
         root = ctx.getExternalFilesDir(null) ?: ctx.filesDir
+        // Earlier builds kept discs in games/.
+        val old = File(root, "games")
+        if (old.isDirectory && !games.exists()) { games.parentFile?.mkdirs(); old.renameTo(games) }
         for (d in listOf(games, bios, saves, states, covers)) d.mkdirs()
     }
 

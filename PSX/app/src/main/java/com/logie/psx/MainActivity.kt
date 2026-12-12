@@ -59,6 +59,19 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
+        // Zips found in the library (copied in by hand, or left from an older version) unpack themselves.
+        if (Paths.games.walkTopDown().any { it.isFile && it.extension.equals("zip", true) }) {
+            status.visibility = View.VISIBLE; status.text = "Unpacking…"
+            Thread {
+                Importer.extractLocalZips(this) { name, pct -> runOnUiThread { status.text = "Unpacking\n$name\n$pct%" } }
+                runOnUiThread { status.visibility = View.GONE; showShelf() }
+            }.start()
+            return
+        }
+        showShelf()
+    }
+
+    private fun showShelf() {
         val games = GameScanner.scan()
         shelf.setGames(games)
         val needBios = !Paths.hasBios()
