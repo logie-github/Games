@@ -5,7 +5,7 @@ import java.io.File
 
 /** Writes uncaught Java exceptions to last-crash.txt so the shelf can show what went wrong. */
 object CrashLog {
-    private fun file(ctx: Context) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "last-crash.txt")
+    private fun file(ctx: Context) = File(ctx.filesDir, "last-crash.txt")
 
     /** Installed from the Application, so every process (shelf and game) is covered from its first line. */
     fun install(ctx: Context) {

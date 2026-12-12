@@ -15,6 +15,10 @@ object Ui {
     fun immersive(a: Activity) {
         try {
             val decor = a.window?.peekDecorView() ?: return
+            // Draw under camera cut-outs instead of leaving a black band.
+            if (Build.VERSION.SDK_INT >= 28) a.window.attributes = a.window.attributes.also {
+                it.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) 3 /* ALWAYS */ else 1 /* SHORT_EDGES */
+            }
             if (Build.VERSION.SDK_INT >= 30) {
                 decor.windowInsetsController?.let {
                     it.hide(WindowInsets.Type.systemBars())

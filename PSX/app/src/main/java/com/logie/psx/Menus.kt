@@ -63,8 +63,8 @@ object Menus {
 
     /** "Please insert PlayStation CD-ROM." for an empty shelf. */
     fun insertPrompt(c: Canvas, w: Float, h: Float) {
-        val ph = h * 0.34f; val pw = ph * 260f / 138f
-        draw(c, "insert", (w - pw) / 2, h * 0.3f, (w + pw) / 2, h * 0.3f + ph)
+        val pw = minOf(h * 0.30f * 260f / 138f, w * 0.8f); val ph = pw * 138f / 260f
+        draw(c, "insert", (w - pw) / 2, h * 0.14f, (w + pw) / 2, h * 0.14f + ph)
     }
 
     fun bar(c: Canvas, text: String, w: Float, h: Float) {

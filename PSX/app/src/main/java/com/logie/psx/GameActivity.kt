@@ -109,13 +109,14 @@ class GameActivity : ComponentActivity() {
 
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
         if (!File(path).exists()) { Toast.makeText(this, "Disc file not found", Toast.LENGTH_LONG).show(); finish(); return }
-        if (!Paths.hasBios()) { Toast.makeText(this, "Add your BIOS first", Toast.LENGTH_LONG).show(); finish(); return }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "PSX"
         val color = intent.getIntExtra(EXTRA_COLOR, Color.GRAY)
         gameKey = intent.getStringExtra(EXTRA_KEY) ?: "game"
         val cover = intent.getStringExtra(EXTRA_COVER)?.let { BitmapFactory.decodeFile(it) }
 
         core = prefs.getString("core", "pcsx") ?: "pcsx"
+        // PCSX-ReARMed has a built-in BIOS replacement; SwanStation needs the real one.
+        if (core == "swan" && !Paths.hasBios()) { Toast.makeText(this, "The High-res core needs a BIOS file", Toast.LENGTH_LONG).show(); finish(); return }
         // Same GLRetroViewData set-up as Lemuroid's GameViewModelRetroGameView.buildRetroViewData.
         val data = GLRetroViewData(this).apply {
             coreFilePath = "${applicationInfo.nativeLibraryDir}/${coreFile(core)}"
@@ -198,18 +199,22 @@ class GameActivity : ComponentActivity() {
     private fun relayout() {
         val w = root.width; val h = root.height
         if (w == 0 || h == 0) return
-        val gameH: Int; val padTop: Int
+        // -1 (match parent) for the plain landscape case, so it follows later window size changes.
+        val gameH: Int; val padH: Int
         when {
-            tabletop && foldTop > 0 -> { gameH = foldTop; padTop = foldBottom }
-            h > w * 1.1f -> { gameH = (w * 3 / 4f).toInt(); padTop = gameH }
-            else -> { gameH = h; padTop = 0 }
+            tabletop && foldTop > 0 -> { gameH = foldTop; padH = h - foldBottom }
+            h > w * 1.1f -> { gameH = (w * 3 / 4f).toInt(); padH = h - gameH }
+            else -> { gameH = -1; padH = -1 }
         }
         val g = retro.layoutParams as FrameLayout.LayoutParams
         val q = pad.layoutParams as FrameLayout.LayoutParams
-        if (g.height != gameH || q.height != h - padTop) {
-            g.height = gameH; g.gravity = Gravity.TOP
-            q.height = h - padTop; q.gravity = Gravity.BOTTOM
-            retro.layoutParams = g; pad.layoutParams = q
+        if (g.height != gameH || q.height != padH) {
+            // Posted: changing layout params from inside a layout pass is dropped by the framework.
+            root.post {
+                g.height = gameH; g.gravity = Gravity.TOP
+                q.height = padH; q.gravity = Gravity.BOTTOM
+                retro.layoutParams = g; pad.layoutParams = q
+            }
         }
     }
 

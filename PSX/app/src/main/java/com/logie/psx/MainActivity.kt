@@ -30,12 +30,15 @@ class MainActivity : Activity() {
         }
         root.addView(shelf, FrameLayout.LayoutParams(-1, -1))
 
-        infoText = TextView(this).apply { setTextColor(0xFFE8EAEE.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(0, 0, 0, 32) }
+        infoText = TextView(this).apply { setTextColor(0xFFE8EAEE.toInt()); textSize = 15f; gravity = Gravity.CENTER; setPadding(0, 0, 0, 16) }
         info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; setPadding(48, 48, 48, 150)
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; setPadding(48, 48, 48, 130)
             addView(infoText)
-            addView(Button(context).apply { text = "Add files"; setOnClickListener { pick() } })
-            addView(Button(context).apply { text = "Add folder"; setOnClickListener { pickDir() } })
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER
+                addView(Button(context).apply { text = "Add files"; setOnClickListener { pick() } })
+                addView(Button(context).apply { text = "Add folder"; setOnClickListener { pickDir() } })
+            }, LinearLayout.LayoutParams(-2, -2))
         }
         root.addView(info, FrameLayout.LayoutParams(-1, -1))
 
@@ -118,16 +121,10 @@ class MainActivity : Activity() {
         Importer.adoptSharedBios()
         val games = GameScanner.scan()
         shelf.setGames(games)
-        val needBios = !Paths.hasBios()
-        info.visibility = if (games.isEmpty() || needBios) View.VISIBLE else View.GONE
-        infoText.text = when {
-            needBios && games.isEmpty() -> "Tap Add files and choose your BIOS and game, or allow file access and drop zips and discs into roms/ps1."
-            needBios -> "Add your BIOS file to start playing."
-            else -> "Add a game: for .cue discs choose the .cue and its .bin files together."
-        }
-        // With games present and a BIOS, the shelf shows; the overlay only blocks when something is missing.
-        if (!needBios && games.isNotEmpty()) info.visibility = View.GONE
-        info.isClickable = info.visibility == View.VISIBLE && games.isEmpty()
+        // The overlay only shows on an empty shelf. A missing BIOS no longer blocks play:
+        // the standard core falls back to its built-in replacement.
+        info.visibility = if (games.isEmpty()) View.VISIBLE else View.GONE
+        infoText.text = "Tap Add files and choose your BIOS and game, or allow file access and drop zips and discs into roms/ps1."
     }
 
     private fun pick() {
@@ -160,7 +157,6 @@ class MainActivity : Activity() {
     }
 
     private fun startGame(g: Game) {
-        if (!Paths.hasBios()) { Toast.makeText(this, "Add your BIOS first", Toast.LENGTH_LONG).show(); shelf.reset(); return }
         startActivity(Intent(this, GameActivity::class.java)
             .putExtra(GameActivity.EXTRA_PATH, g.file.path)
             .putExtra(GameActivity.EXTRA_TITLE, g.title)

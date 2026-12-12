@@ -20,7 +20,11 @@ object Paths {
     fun libraries(): List<File> = listOfNotNull(games, shared.takeIf { it.isDirectory && it.canRead() })
 
     fun init(ctx: Context) {
-        root = ctx.getExternalFilesDir(null) ?: ctx.filesDir
+        // The storage root is chosen once and remembered, so the library cannot move between launches
+        // if external storage is briefly unavailable.
+        val memo = File(ctx.filesDir, "root.txt")
+        val saved = runCatching { memo.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { File(it) }
+        root = saved?.takeIf { it.isDirectory } ?: (ctx.getExternalFilesDir(null) ?: ctx.filesDir).also { runCatching { memo.writeText(it.path) } }
         // Earlier builds kept discs in games/.
         val old = File(root, "games")
         if (old.isDirectory && !games.exists()) { games.parentFile?.mkdirs(); old.renameTo(games) }

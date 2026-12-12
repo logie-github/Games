@@ -26,6 +26,10 @@ the lid closes and the disc spins up while the core boots. The BIOS start-up log
 
 **Gestures** (anywhere that is not a pad control): tap = Cross, hold = Circle, double tap = Square, tap then hold = Triangle, swipe = D-pad direction. A lone tap fires about 0.2 s after release so a second tap can turn it into a double tap. Each gesture's button can be changed in the pause menu (L1, R1, L2, R2, Start and Select are available too), and gestures can be turned off there.
 
+**BIOS:** optional with the default core, which falls back to a built-in replacement (some games need the real BIOS). The High-res core requires one.
+
+**Emulator test:** `ABIS="arm64-v8a x86_64" tools/fetch-cores.sh` then `./gradlew :app:assembleDebug -Px86` builds an APK that also runs in an x86_64 Android emulator.
+
 **Cores:** the default core is PCSX-ReARMed with the same settings Lemuroid uses (software renderer; Resolution 2x is its enhanced-resolution mode). The pause menu's **Core (next start)** row switches to SwanStation, whose hardware renderer goes to 8x but showed a black picture on a Z Fold in testing. With PCSX-ReARMed the memory card is saved as `saves/<game>.srm`.
 
 In game, the menu button (top centre) or Back opens the pause menu:
