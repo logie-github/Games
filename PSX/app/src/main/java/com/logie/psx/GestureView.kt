@@ -17,15 +17,20 @@ import kotlin.math.abs
  */
 class GestureView(context: Context) : View(context) {
     var onKey: ((keyCode: Int, down: Boolean) -> Unit)? = null
+    /** True when a touch at this screen position belongs to a control underneath (the on-screen pad). */
+    var passThrough: ((x: Float, y: Float) -> Boolean)? = null
 
     // Button each gesture presses; 0 = does nothing.
-    var tapKey = PadView.CROSS
-    var holdKey = PadView.CIRCLE
-    var doubleKey = PadView.SQUARE
-    var tapHoldKey = PadView.TRIANGLE
+    var tapKey = CROSS
+    var holdKey = CIRCLE
+    var doubleKey = SQUARE
+    var tapHoldKey = TRIANGLE
     var swipeDpad = true
 
     companion object {
+        const val CROSS = 1; const val CIRCLE = 2; const val SQUARE = 3; const val TRIANGLE = 4
+        const val UP = 5; const val DOWN = 6; const val LEFT = 7; const val RIGHT = 8
+        const val L1 = 9; const val R1 = 10; const val L2 = 11; const val R2 = 12; const val START = 13; const val SELECT = 14
         const val DOUBLE_MS = 220L   // window for the second tap
         const val HOLD_MS = 300L     // press longer than this is a hold
         const val PULSE_MS = 90L     // how long a tap keeps its button down
@@ -51,6 +56,7 @@ class GestureView(context: Context) : View(context) {
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (passThrough?.invoke(ev.rawX, ev.rawY) == true) return false
                 downX = ev.x; downY = ev.y; moved = false; longPress = false
                 val now = ev.eventTime
                 second = pendingCross != null && now - lastTapUp <= DOUBLE_MS
@@ -66,8 +72,8 @@ class GestureView(context: Context) : View(context) {
                     moved = true
                     holdCheck?.let { h.removeCallbacks(it) }
                     if (!swipeDpad) return true
-                    val key = if (abs(dx) > abs(dy)) (if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
-                              else (if (dy > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
+                    val key = if (abs(dx) > abs(dy)) (if (dx > 0) RIGHT else LEFT)
+                              else (if (dy > 0) DOWN else UP)
                     pulse(key)
                     second = false
                 }

@@ -18,8 +18,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Fetch libretro cores
-        run: tools/fetch-cores.sh
+      - name: Install NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;21.4.7075529" "cmake;3.10.2.4988404" > /dev/null
+      - name: Build DuckStation native library
+        run: tools/build-duckstation.sh
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
       - name: Name the APK

@@ -25,7 +25,7 @@ object CrashLog {
         sb.append("\nFull chain:\n")
         chain.forEachIndexed { i, c ->
             sb.append(if (i == 0) "" else "Caused by: ").append(c.toString()).append('\n')
-            val mine = c.stackTrace.filter { it.className.startsWith("com.logie") || it.className.startsWith("com.swordfish") }
+            val mine = c.stackTrace.filter { it.className.startsWith("com.logie") || it.className.startsWith("com.github.stenzek") }
             (c.stackTrace.take(4) + mine.take(8)).distinct().forEach { sb.append("    at $it\n") }
         }
         return sb.toString().take(6000)

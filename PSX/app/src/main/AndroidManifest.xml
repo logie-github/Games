@@ -9,6 +9,7 @@
     <application
         android:name=".PsxApp"
         android:allowBackup="false"
+        android:requestLegacyExternalStorage="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
@@ -23,20 +24,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- The core runs in its own process: libretro cores keep global state, so each game
-             starts in a fresh process and the process is ended when the disc is ejected. -->
+        <!-- DuckStation's emulation screen with the gesture layer on top. -->
         <activity
-            android:name=".GameActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation|uiMode|fontScale|locale|layoutDirection|colorMode"
-            android:exported="false"
-            android:process=":game"
-            android:resizeableActivity="true"
-            android:screenOrientation="fullUser" />
-        <activity
-            android:name=".GameMenuActivity"
+            android:name=".PlayActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation|uiMode|fontScale"
             android:exported="false"
-            android:process=":game"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
+            android:immersive="true"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
     </application>
 </manifest>

@@ -4,9 +4,10 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google(); mavenCentral()
-        maven("https://jitpack.io") { content { includeGroup("com.github.Swordfish90") } }
+        google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2") // mirror: Maven Central rate-limits CI
+        mavenCentral()
     }
 }
 rootProject.name = "PSX"
-include(":app")
+include(":app", ":duck")

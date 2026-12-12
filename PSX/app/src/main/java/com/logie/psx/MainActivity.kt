@@ -65,7 +65,7 @@ class MainActivity : Activity() {
             val seen = prefs.getLong("exit_seen", 0L)
             val am = getSystemService(android.app.ActivityManager::class.java)
             val e = am.getHistoricalProcessExitReasons(packageName, 0, 10).firstOrNull {
-                it.processName.endsWith(":game") && it.timestamp > seen &&
+                it.timestamp > seen &&
                     (it.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE || it.reason == android.app.ApplicationExitInfo.REASON_CRASH ||
                         it.reason == android.app.ApplicationExitInfo.REASON_ANR || it.reason == android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE)
             }
@@ -157,12 +157,11 @@ class MainActivity : Activity() {
     }
 
     private fun startGame(g: Game) {
-        startActivity(Intent(this, GameActivity::class.java)
-            .putExtra(GameActivity.EXTRA_PATH, g.file.path)
-            .putExtra(GameActivity.EXTRA_TITLE, g.title)
-            .putExtra(GameActivity.EXTRA_KEY, g.key)
-            .putExtra(GameActivity.EXTRA_COLOR, g.color)
-            .putExtra(GameActivity.EXTRA_COVER, g.coverFile?.path))
+        if (!Paths.hasBios()) {
+            Toast.makeText(this, "Add a PS1 BIOS file first (+ Files)", Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(Intent(this, PlayActivity::class.java).putExtra("bootPath", g.file.path))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
