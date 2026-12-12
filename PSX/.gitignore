@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+psx.apk
+*.iml
+.idea/
+# Libretro cores are fetched by tools/fetch-cores.sh
+app/src/main/jniLibs/

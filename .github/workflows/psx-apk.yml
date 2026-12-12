@@ -1,0 +1,30 @@
+name: PSX APK
+
+on:
+  push:
+    paths: ["PSX/**", ".github/workflows/psx-apk.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: PSX
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch libretro cores
+        run: tools/fetch-cores.sh
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk psx.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psx-apk
+          path: PSX/psx.apk
