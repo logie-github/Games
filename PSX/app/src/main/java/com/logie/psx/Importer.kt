@@ -27,8 +27,8 @@ object Importer {
      * Extracts a zip into roms/ps1/<zip name>/ so all its discs share one folder and group together.
      * Returns the number of game files written, or -1 if this exact zip was extracted before.
      */
-    fun extractZip(ctx: Context, item: Item, progress: (String, Int) -> Unit): Int {
-        val folder = File(Paths.games, item.name.substringBeforeLast('.').replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "game" })
+    fun extractZip(ctx: Context, item: Item, progress: (String, Int) -> Unit, base: File = Paths.games): Int {
+        val folder = File(base, item.name.substringBeforeLast('.').replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "game" })
         val marker = File(folder, ".zip-size")
         if (marker.exists() && marker.readText().trim() == item.size.toString()) return -1
         folder.mkdirs()
@@ -63,14 +63,36 @@ object Importer {
         return n
     }
 
-    /** Zips that ended up inside the library folder are unpacked next to themselves' name and removed. */
+    /** A PS1 BIOS dropped into the shared roms/ps1 folder (or roms/ps1/bios) is picked up automatically. */
+    fun adoptSharedBios() {
+        if (!Paths.shared.isDirectory) return
+        Paths.shared.walkTopDown().maxDepth(2).filter { it.isFile && it.length() == Paths.BIOS_SIZE && Regex("(?i)scph|bios").containsMatchIn(it.name) }
+            .forEach { f -> File(Paths.bios, f.name).takeIf { !it.exists() }?.let { f.copyTo(it) } }
+    }
+
+    private fun zipsIn(): List<File> =
+        Paths.libraries().flatMap { lib -> lib.walkTopDown().filter { it.isFile && it.extension.equals("zip", true) }.toList() }
+
+    private fun targetFolder(z: File) = File(z.parentFile, z.nameWithoutExtension.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "game" })
+
+    /** Zips in the library whose folder has not been unpacked yet. */
+    fun pendingZips(): List<File> = zipsIn().filter { z ->
+        val m = File(targetFolder(z), ".zip-size")
+        !(m.exists() && m.readText().trim() == z.length().toString())
+    }
+
+    /**
+     * Unpacks zips found in the library next to themselves: roms/ps1/Game.zip -> roms/ps1/Game/.
+     * Zips in the shared roms/ps1 folder are left in place; copies in app storage are removed.
+     */
     fun extractLocalZips(ctx: Context, progress: (String, Int) -> Unit): Int {
-        val zips = Paths.games.walkTopDown().filter { it.isFile && it.extension.equals("zip", true) }.toList()
         var done = 0
-        for (z in zips) {
-            runCatching { extractZip(ctx, Item(Uri.fromFile(z), z.name, z.length()), progress) }
-                .onSuccess { z.delete(); done++ }
+        for (z in pendingZips()) {
+            runCatching { extractZip(ctx, Item(Uri.fromFile(z), z.name, z.length()), progress, z.parentFile!!) }
+                .onSuccess { done++; if (z.path.startsWith(Paths.games.path)) z.delete() }
         }
+        // Zips in app storage that were already unpacked are redundant.
+        zipsIn().filter { it.path.startsWith(Paths.games.path) }.forEach { it.delete() }
         return done
     }
 

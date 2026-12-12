@@ -50,6 +50,18 @@ class GameActivity : ComponentActivity() {
         val RESOLUTIONS = listOf(1, 2, 3, 4, 6, 8)
         val SPEEDS = listOf(1, 2, 3, 4, 8)
         private val SLOTS = listOf(1, 2, 3, 4)
+        /** Buttons a gesture can be assigned to. 0 means "does nothing". */
+        val BUTTONS = listOf(
+            "Cross" to PadView.CROSS, "Circle" to PadView.CIRCLE, "Square" to PadView.SQUARE, "Triangle" to PadView.TRIANGLE,
+            "L1" to KeyEvent.KEYCODE_BUTTON_L1, "R1" to KeyEvent.KEYCODE_BUTTON_R1,
+            "L2" to KeyEvent.KEYCODE_BUTTON_L2, "R2" to KeyEvent.KEYCODE_BUTTON_R2,
+            "Start" to KeyEvent.KEYCODE_BUTTON_START, "Select" to KeyEvent.KEYCODE_BUTTON_SELECT, "Nothing" to 0,
+        )
+        /** Gesture name, prefs key, default button. */
+        val GESTURES = listOf(
+            Triple("Tap", "g_tap", PadView.CROSS), Triple("Hold", "g_hold", PadView.CIRCLE),
+            Triple("Double tap", "g_double", PadView.SQUARE), Triple("Tap, then hold", "g_taphold", PadView.TRIANGLE),
+        )
     }
 
     private lateinit var retro: GLRetroView
@@ -67,6 +79,12 @@ class GameActivity : ComponentActivity() {
     private var resolution: Int get() = prefs.getInt("res", 4); set(v) { prefs.edit().putInt("res", v).apply() }
     private var speed: Int get() = prefs.getInt("speed", 1); set(v) { prefs.edit().putInt("speed", v).apply() }
     private var gesturesOn: Boolean get() = prefs.getBoolean("gestures", true); set(v) { prefs.edit().putBoolean("gestures", v).apply() }
+    private fun gestureKey(pref: String, def: Int) = prefs.getInt(pref, def)
+    private fun applyGestureMap() {
+        gestures.tapKey = gestureKey("g_tap", PadView.CROSS); gestures.holdKey = gestureKey("g_hold", PadView.CIRCLE)
+        gestures.doubleKey = gestureKey("g_double", PadView.SQUARE); gestures.tapHoldKey = gestureKey("g_taphold", PadView.TRIANGLE)
+        gestures.swipeDpad = prefs.getBoolean("g_swipe", true)
+    }
     private var padOn: Boolean get() = prefs.getBoolean("pad", !hasGamepad()); set(v) { prefs.edit().putBoolean("pad", v).apply() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +128,7 @@ class GameActivity : ComponentActivity() {
             visibility = if (gesturesOn) View.VISIBLE else View.GONE
             onKey = { k, down -> retro.sendKeyEvent(if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, k, 0) }
         }
+        applyGestureMap()
         val loading = LoadingView(this, title, color, cover)
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -227,6 +246,15 @@ class GameActivity : ComponentActivity() {
         val discs = runCatching { retro.getAvailableDisks() }.getOrDefault(0)
         if (discs > 1) panel.addView(chips("Disc", (1..discs).map { "$it" }, retro.getCurrentDisk().coerceIn(0, discs - 1)) { i -> retro.changeDisk(i) })
         panel.addView(chips("Gestures", listOf("On", "Off"), if (gesturesOn) 0 else 1) { i -> gesturesOn = i == 0; gestures.visibility = if (gesturesOn) View.VISIBLE else View.GONE })
+        panel.addView(TextView(this).apply { text = "Gesture buttons (tap a row to change)"; setTextColor(0xFFB0B6C2.toInt()); textSize = 13f; setPadding(0, dp(12), 0, 0) })
+        for ((label, key, def) in GESTURES) {
+            panel.addView(cycleRow(label, BUTTONS.map { it.first }, BUTTONS.indexOfFirst { it.second == gestureKey(key, def) }.coerceAtLeast(0)) { i ->
+                prefs.edit().putInt(key, BUTTONS[i].second).apply(); applyGestureMap()
+            })
+        }
+        panel.addView(cycleRow("Swipe", listOf("D-pad", "Nothing"), if (prefs.getBoolean("g_swipe", true)) 0 else 1) { i ->
+            prefs.edit().putBoolean("g_swipe", i == 0).apply(); applyGestureMap()
+        })
         panel.addView(chips("Touch pad", listOf("On", "Off"), if (padOn) 0 else 1) { i -> padOn = i == 0 })
         panel.addView(slots("Save state", false))
         panel.addView(slots("Load state", true))
@@ -264,6 +292,16 @@ class GameActivity : ComponentActivity() {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setPadding(0, dp(8), 0, 0)
         addView(TextView(context).apply { text = label; setTextColor(0xFFB0B6C2.toInt()); textSize = 14f; layoutParams = LinearLayout.LayoutParams(dp(110), -2) })
+    }
+
+    /** One button that steps through [options] each time it is tapped. */
+    private fun cycleRow(label: String, options: List<String>, start: Int, onPick: (Int) -> Unit): View {
+        val row = rowOf(label)
+        var i = start
+        row.addView(button(options[i]) {}.also { b ->
+            b.setOnClickListener { i = (i + 1) % options.size; b.text = options[i]; onPick(i) }
+        })
+        return row
     }
 
     private fun chips(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit): View {

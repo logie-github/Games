@@ -18,7 +18,7 @@ object GameScanner {
     private val DISC = Regex("""\s*\((?:disc|disk|cd)\s*(\d+)(?:\s*of\s*\d+)?\)|[\s_-]+(?:disc|disk|cd)\s*(\d+)$""", RegexOption.IGNORE_CASE)
 
     fun scan(): List<Game> {
-        val all = Paths.games.walkTopDown().maxDepth(3).filter { it.isFile && it.extension.lowercase() in EXT }.toList()
+        val all = Paths.libraries().flatMap { lib -> lib.walkTopDown().maxDepth(3).filter { it.isFile && it.extension.lowercase() in EXT }.toList() }
         // Files listed inside a playlist belong to that playlist's entry.
         val inPlaylists = all.filter { it.extension.lowercase() == "m3u" }.flatMap { m3u ->
             runCatching { m3u.readLines() }.getOrDefault(emptyList())

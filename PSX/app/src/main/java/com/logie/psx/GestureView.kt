@@ -18,6 +18,13 @@ import kotlin.math.abs
 class GestureView(context: Context) : View(context) {
     var onKey: ((keyCode: Int, down: Boolean) -> Unit)? = null
 
+    // Button each gesture presses; 0 = does nothing.
+    var tapKey = PadView.CROSS
+    var holdKey = PadView.CIRCLE
+    var doubleKey = PadView.SQUARE
+    var tapHoldKey = PadView.TRIANGLE
+    var swipeDpad = true
+
     companion object {
         const val DOUBLE_MS = 220L   // window for the second tap
         const val HOLD_MS = 300L     // press longer than this is a hold
@@ -33,8 +40,10 @@ class GestureView(context: Context) : View(context) {
     private var lastTapUp = 0L
     private var pendingCross: Runnable? = null
     private var holdCheck: Runnable? = null
+    private var longPress = false
 
     private fun pulse(key: Int) {
+        if (key == 0) return
         onKey?.invoke(key, true)
         h.postDelayed({ onKey?.invoke(key, false) }, PULSE_MS)
     }
@@ -42,13 +51,13 @@ class GestureView(context: Context) : View(context) {
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = ev.x; downY = ev.y; moved = false
+                downX = ev.x; downY = ev.y; moved = false; longPress = false
                 val now = ev.eventTime
                 second = pendingCross != null && now - lastTapUp <= DOUBLE_MS
                 if (second) { pendingCross?.let { h.removeCallbacks(it) }; pendingCross = null }
-                val key = if (second) PadView.TRIANGLE else PadView.CIRCLE
+                val key = if (second) tapHoldKey else holdKey
                 holdCheck = Runnable {
-                    if (!moved) { held = key; onKey?.invoke(key, true) }
+                    if (!moved) { longPress = true; if (key != 0) { held = key; onKey?.invoke(key, true) } }
                 }.also { h.postDelayed(it, HOLD_MS) }
             }
             MotionEvent.ACTION_MOVE -> if (!moved && held == 0) {
@@ -56,6 +65,7 @@ class GestureView(context: Context) : View(context) {
                 if (abs(dx) > slop || abs(dy) > slop) {
                     moved = true
                     holdCheck?.let { h.removeCallbacks(it) }
+                    if (!swipeDpad) return true
                     val key = if (abs(dx) > abs(dy)) (if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
                               else (if (dy > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
                     pulse(key)
@@ -65,11 +75,11 @@ class GestureView(context: Context) : View(context) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 holdCheck?.let { h.removeCallbacks(it) }
                 if (held != 0) { onKey?.invoke(held, false); held = 0 }
-                else if (!moved && ev.actionMasked == MotionEvent.ACTION_UP) {
-                    if (second) { pulse(PadView.SQUARE); lastTapUp = 0L }
+                else if (!moved && !longPress && ev.actionMasked == MotionEvent.ACTION_UP) {
+                    if (second) { pulse(doubleKey); lastTapUp = 0L }
                     else {
                         lastTapUp = ev.eventTime
-                        pendingCross = Runnable { pendingCross = null; pulse(PadView.CROSS) }.also { h.postDelayed(it, DOUBLE_MS) }
+                        pendingCross = Runnable { pendingCross = null; pulse(tapKey) }.also { h.postDelayed(it, DOUBLE_MS) }
                     }
                 }
                 second = false

@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private lateinit var info: LinearLayout
     private lateinit var infoText: TextView
     private lateinit var status: TextView
+    private lateinit var accessBtn: Button
     private val PICK = 1
     private val PICK_DIR = 2
 
@@ -41,6 +42,8 @@ class MainActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             addView(Button(context).apply { text = "+ Files"; setOnClickListener { pick() } })
             addView(Button(context).apply { text = "+ Folder"; setOnClickListener { pickDir() } })
+            accessBtn = Button(context).apply { text = "Use roms/ps1"; setOnClickListener { Ui.requestStorageAccess(this@MainActivity) } }
+            addView(accessBtn)
         }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(16, 16, 16, 16) })
 
         status = TextView(this).apply {
@@ -60,7 +63,9 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         // Zips found in the library (copied in by hand, or left from an older version) unpack themselves.
-        if (Paths.games.walkTopDown().any { it.isFile && it.extension.equals("zip", true) }) {
+        if (Ui.hasStorageAccess(this)) Paths.shared.mkdirs()
+        accessBtn.visibility = if (Ui.hasStorageAccess(this)) View.GONE else View.VISIBLE
+        if (Importer.pendingZips().isNotEmpty()) {
             status.visibility = View.VISIBLE; status.text = "Unpacking…"
             Thread {
                 Importer.extractLocalZips(this) { name, pct -> runOnUiThread { status.text = "Unpacking\n$name\n$pct%" } }
@@ -72,12 +77,13 @@ class MainActivity : Activity() {
     }
 
     private fun showShelf() {
+        Importer.adoptSharedBios()
         val games = GameScanner.scan()
         shelf.setGames(games)
         val needBios = !Paths.hasBios()
         info.visibility = if (games.isEmpty() || needBios) View.VISIBLE else View.GONE
         infoText.text = when {
-            needBios && games.isEmpty() -> "Tap Add files, then choose your BIOS and your game."
+            needBios && games.isEmpty() -> "Tap Add files and choose your BIOS and game, or allow file access and drop zips and discs into roms/ps1."
             needBios -> "Add your BIOS file to start playing."
             else -> "Add a game: for .cue discs choose the .cue and its .bin files together."
         }

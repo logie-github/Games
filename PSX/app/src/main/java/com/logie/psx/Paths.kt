@@ -13,6 +13,12 @@ object Paths {
     val states get() = File(root, "states") // save states
     val covers get() = File(root, "covers")
 
+    /** The phone's own roms/ps1 folder. Only usable once file access is granted. */
+    val shared get() = File(android.os.Environment.getExternalStorageDirectory(), "roms/ps1")
+
+    /** App library plus the shared folder when it can be read. */
+    fun libraries(): List<File> = listOfNotNull(games, shared.takeIf { it.isDirectory && it.canRead() })
+
     fun init(ctx: Context) {
         root = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         // Earlier builds kept discs in games/.
