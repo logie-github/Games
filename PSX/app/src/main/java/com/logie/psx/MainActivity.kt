@@ -72,7 +72,20 @@ class MainActivity : Activity() {
             }
         }
         val text = listOfNotNull(java, native).joinToString("\n\n")
-        if (text.isNotEmpty()) android.app.AlertDialog.Builder(this).setTitle("The last game stopped unexpectedly").setMessage(text).setPositiveButton("OK", null).show()
+        if (text.isNotEmpty()) {
+            val body = TextView(this).apply {
+                this.text = text; textSize = 11f; typeface = android.graphics.Typeface.MONOSPACE
+                setTextIsSelectable(true); setPadding(40, 20, 40, 20)
+            }
+            android.app.AlertDialog.Builder(this).setTitle("The last game stopped unexpectedly")
+                .setView(android.widget.ScrollView(this).apply { addView(body) })
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Copy") { _, _ ->
+                    getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("PSX crash report", text))
+                    Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+                }.show()
+        }
     }
 
     override fun onResume() {
