@@ -96,7 +96,6 @@ class GameActivity : ComponentActivity() {
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
         if (!File(path).exists()) { Toast.makeText(this, "Disc file not found", Toast.LENGTH_LONG).show(); finish(); return }
         if (!Paths.hasBios()) { Toast.makeText(this, "Add your BIOS first", Toast.LENGTH_LONG).show(); finish(); return }
-        CrashLog.install()
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "PSX"
         val color = intent.getIntExtra(EXTRA_COLOR, Color.GRAY)
         gameKey = intent.getStringExtra(EXTRA_KEY) ?: "game"

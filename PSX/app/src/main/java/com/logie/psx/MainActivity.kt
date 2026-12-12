@@ -24,7 +24,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Paths.init(this)
-        CrashLog.install()
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         shelf = ShelfView(this).apply {
             onLaunch = { g -> startGame(g) }
@@ -56,7 +55,7 @@ class MainActivity : Activity() {
     }
 
     private fun reportLastCrash() {
-        val java = CrashLog.take()
+        val java = CrashLog.take(this)
         var native: String? = null
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             val prefs = getSharedPreferences("ui", MODE_PRIVATE)
