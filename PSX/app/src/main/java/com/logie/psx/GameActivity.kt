@@ -31,6 +31,7 @@ import androidx.window.layout.WindowInfoTracker
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
+import com.swordfish.libretrodroid.ShaderConfig
 import com.swordfish.libretrodroid.Variable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -46,7 +47,12 @@ class GameActivity : ComponentActivity() {
         const val EXTRA_COLOR = "color"
         const val EXTRA_COVER = "cover"
 
-        private const val CORE = "libswanstation_libretro_android.so"
+        // "pcsx": PCSX-ReARMed, the PS1 core Lemuroid ships with this same LibretroDroid version.
+        // "swan": SwanStation, hardware renderer with up to 8x internal resolution (experimental here).
+        fun coreFile(core: String) = if (core == "swan") "libswanstation_libretro_android.so" else "libpcsx_rearmed_libretro_android.so"
+        fun resolutions(core: String) = if (core == "swan") RESOLUTIONS else listOf(1, 2)
+        fun resPref(core: String) = if (core == "swan") "res" else "res_pcsx"
+        fun resDefault(core: String) = if (core == "swan") 4 else 2
         const val RES_KEY = "swanstation_GPU_ResolutionScale"
         val RESOLUTIONS = listOf(1, 2, 3, 4, 6, 8)
         val SPEEDS = listOf(1, 2, 3, 4, 8)
@@ -76,7 +82,16 @@ class GameActivity : ComponentActivity() {
     private var foldBottom = 0
 
     private val prefs by lazy { getSharedPreferences("play", Context.MODE_PRIVATE) }
-    private var resolution: Int get() = prefs.getInt("res", 4); set(v) { prefs.edit().putInt("res", v).apply() }
+    private var core = "pcsx" // fixed for the life of this game process
+    private val resolution: Int get() = prefs.getInt(resPref(core), resDefault(core))
+    private fun resolutionVariable() =
+        if (core == "swan") Variable(RES_KEY, resolution.toString())
+        else Variable("pcsx_rearmed_neon_enhancement_enable", if (resolution >= 2) "enabled" else "disabled")
+    private fun sramFile() = File(Paths.saves, "$gameKey.srm")
+    private fun saveSram() {
+        if (core == "swan") return // SwanStation writes its own memory card files
+        runCatching { retro.serializeSRAM().takeIf { it.isNotEmpty() }?.let { sramFile().writeBytes(it) } }
+    }
     private var speed: Int get() = prefs.getInt("speed", 1); set(v) { prefs.edit().putInt("speed", v).apply() }
     private var gesturesOn: Boolean get() = prefs.getBoolean("gestures", true); set(v) { prefs.edit().putBoolean("gestures", v).apply() }
     private fun gestureKey(pref: String, def: Int) = prefs.getInt(pref, def)
@@ -100,16 +115,26 @@ class GameActivity : ComponentActivity() {
         gameKey = intent.getStringExtra(EXTRA_KEY) ?: "game"
         val cover = intent.getStringExtra(EXTRA_COVER)?.let { BitmapFactory.decodeFile(it) }
 
+        core = prefs.getString("core", "pcsx") ?: "pcsx"
+        // Same GLRetroViewData set-up as Lemuroid's GameViewModelRetroGameView.buildRetroViewData.
         val data = GLRetroViewData(this).apply {
-            coreFilePath = "${applicationInfo.nativeLibraryDir}/$CORE"
+            coreFilePath = "${applicationInfo.nativeLibraryDir}/${coreFile(core)}"
             gameFilePath = path
             systemDirectory = Paths.bios.path
             savesDirectory = Paths.saves.path
-            variables = arrayOf(
-                Variable(RES_KEY, resolution.toString()),
+            variables = if (core == "swan") arrayOf(
+                resolutionVariable(),
                 Variable("swanstation_BIOS_PatchFastBoot", "false"), // keep the BIOS start-up logo
+            ) else arrayOf(
+                Variable("pcsx_rearmed_drc", "disabled"),            // Lemuroid's default for this core
+                Variable("pcsx_rearmed_show_bios_bootlogo", "enabled"),
+                resolutionVariable(),
             )
+            if (core != "swan") sramFile().takeIf { it.exists() }?.let { saveRAMState = it.readBytes() }
+            shader = ShaderConfig.Default
             preferLowLatencyAudio = true
+            rumbleEventsEnabled = false
+            skipDuplicateFrames = false
         }
         retro = GLRetroView(this, data)
         retro.isFocusable = true
@@ -231,6 +256,7 @@ class GameActivity : ComponentActivity() {
         startActivityForResult(Intent(this, GameMenuActivity::class.java)
             .putExtra(EXTRA_TITLE, intent.getStringExtra(EXTRA_TITLE))
             .putExtra(EXTRA_KEY, gameKey)
+            .putExtra(GameMenuActivity.EXTRA_CORE, core)
             .putExtra(GameMenuActivity.EXTRA_DISCS, discs)
             .putExtra(GameMenuActivity.EXTRA_DISC, disc), REQ_MENU)
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
@@ -241,7 +267,7 @@ class GameActivity : ComponentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_MENU) return
         // Settings changed in the menu are in prefs; apply them.
-        retro.updateVariables(Variable(RES_KEY, resolution.toString()))
+        retro.updateVariables(resolutionVariable())
         retro.frameSpeed = speed
         pad.visibility = if (padOn) View.VISIBLE else View.GONE
         gestures.visibility = if (gesturesOn) View.VISIBLE else View.GONE
@@ -272,11 +298,13 @@ class GameActivity : ComponentActivity() {
 
     private fun eject() {
         saveState("auto")
+        saveSram()
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     override fun onStop() {
+        if (firstFrame) saveSram()
         if (firstFrame && !isFinishing) saveState("auto")
         super.onStop()
     }

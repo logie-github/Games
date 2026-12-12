@@ -26,6 +26,7 @@ class GameMenuActivity : Activity() {
     companion object {
         const val EXTRA_DISCS = "discs"
         const val EXTRA_DISC = "disc"
+        const val EXTRA_CORE = "core"
         const val RESULT_ACTION = "action"
         const val RESULT_SLOT = "slot"
         const val RESULT_DISC = "disc"
@@ -56,8 +57,15 @@ class GameMenuActivity : Activity() {
         panel.addView(TextView(this).apply {
             text = intent.getStringExtra(GameActivity.EXTRA_TITLE); setTextColor(Color.WHITE); textSize = 18f; typeface = Typeface.DEFAULT_BOLD
         })
-        val res = GameActivity.RESOLUTIONS
-        panel.addView(chips("Resolution", res.map { "${it}x" }, res.indexOf(prefs.getInt("res", 4))) { i -> prefs.edit().putInt("res", res[i]).apply() })
+        // The running game keeps its core; a changed core is used the next time a disc is started.
+        val running = intent.getStringExtra(EXTRA_CORE) ?: "pcsx"
+        val res = GameActivity.resolutions(running)
+        panel.addView(chips("Resolution", res.map { "${it}x" }, res.indexOf(prefs.getInt(GameActivity.resPref(running), GameActivity.resDefault(running)))) { i ->
+            prefs.edit().putInt(GameActivity.resPref(running), res[i]).apply()
+        })
+        panel.addView(chips("Core (next start)", listOf("Standard", "High-res 8x"), if (prefs.getString("core", "pcsx") == "swan") 1 else 0) { i ->
+            prefs.edit().putString("core", if (i == 1) "swan" else "pcsx").apply()
+        })
         val spd = GameActivity.SPEEDS
         panel.addView(chips("Speed", spd.map { "${it}x" }, spd.indexOf(prefs.getInt("speed", 1))) { i -> prefs.edit().putInt("speed", spd[i]).apply() })
         if (discs > 1) panel.addView(chips("Disc", (1..discs).map { "$it" }, disc.coerceIn(0, discs - 1)) { i -> chosenDisc = i })
