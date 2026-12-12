@@ -13,7 +13,9 @@ import android.view.WindowInsetsController
 object Ui {
     fun immersive(a: Activity) {
         if (Build.VERSION.SDK_INT >= 30) {
-            a.window.insetsController?.let {
+            // Touching decorView first makes sure it exists; before setContentView insetsController is null-unsafe.
+            a.window.decorView
+            runCatching { a.window.insetsController }.getOrNull()?.let {
                 it.hide(WindowInsets.Type.systemBars())
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
