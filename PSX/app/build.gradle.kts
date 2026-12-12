@@ -13,8 +13,8 @@ android {
         applicationId = "com.logie.psx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
         // -Px86 adds x86_64 so the app can run in an emulator.
         ndk { abiFilters += if (project.hasProperty("x86")) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a") }
     }

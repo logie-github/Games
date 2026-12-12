@@ -129,8 +129,7 @@ object Importer {
 
     /** A PS1 BIOS dropped into the shared roms/ps1 folder (or roms/ps1/bios) is picked up automatically. */
     fun adoptSharedBios() {
-        if (!Paths.shared.isDirectory) return
-        Paths.shared.walkTopDown().maxDepth(2).filter { it.isFile && it.length() == Paths.BIOS_SIZE && Regex("(?i)scph|bios").containsMatchIn(it.name) }
+                Paths.libraries().asSequence().flatMap { it.walkTopDown() }.filter { it.isFile && it.length() == Paths.BIOS_SIZE && Regex("(?i)scph|bios").containsMatchIn(it.name) }
             .forEach { f -> File(Paths.bios, f.name).takeIf { !it.exists() }?.let { f.copyTo(it) } }
     }
 
