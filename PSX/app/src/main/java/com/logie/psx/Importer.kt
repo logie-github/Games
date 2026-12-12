@@ -17,14 +17,35 @@ object Importer {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L
         } ?: -1L
 
+    class Item(val uri: Uri, val name: String, val size: Long)
+
+    private val GAME_EXT = setOf("cue", "bin", "chd", "pbp", "iso", "img", "m3u", "ecm")
+
+    fun itemsOf(ctx: Context, uris: List<Uri>) = uris.map { Item(it, nameOf(ctx, it), sizeOf(ctx, it)) }
+
+    /** Every game file and BIOS candidate under a picked folder, any depth. */
+    fun itemsOfTree(ctx: Context, tree: Uri): List<Item> {
+        val out = ArrayList<Item>()
+        fun walk(d: androidx.documentfile.provider.DocumentFile) {
+            for (f in d.listFiles()) {
+                if (f.isDirectory) { walk(f); continue }
+                val n = f.name ?: continue
+                val ext = n.substringAfterLast('.', "").lowercase()
+                if (ext in GAME_EXT || f.length() == Paths.BIOS_SIZE) out.add(Item(f.uri, n, f.length()))
+            }
+        }
+        androidx.documentfile.provider.DocumentFile.fromTreeUri(ctx, tree)?.let { walk(it) }
+        return out
+    }
+
     /** Returns a one-line summary. [progress] gets (file name, percent) from the worker thread. */
-    fun import(ctx: Context, uris: List<Uri>, progress: (String, Int) -> Unit): String {
-        var bios = 0; var games = 0; var failed = 0
-        for (uri in uris) {
-            val name = nameOf(ctx, uri).replace('/', '_')
-            val size = sizeOf(ctx, uri)
+    fun import(ctx: Context, items: List<Item>, progress: (String, Int) -> Unit): String {
+        var bios = 0; var games = 0; var failed = 0; var skipped = 0
+        for (it in items) {
+            val name = it.name.replace('/', '_'); val size = it.size; val uri = it.uri
             val isBios = size == Paths.BIOS_SIZE && name.substringAfterLast('.', "").lowercase() in setOf("bin", "rom", "")
             val dest = File(if (isBios) Paths.bios else Paths.games, name)
+            if (dest.exists() && dest.length() == size) { skipped++; continue } // already imported
             try {
                 ctx.contentResolver.openInputStream(uri)!!.use { input ->
                     dest.outputStream().use { out ->
@@ -43,6 +64,7 @@ object Importer {
         return buildList {
             if (bios > 0) add("BIOS added")
             if (games > 0) add("$games file${if (games > 1) "s" else ""} added")
+            if (skipped > 0) add("$skipped already there")
             if (failed > 0) add("$failed failed")
         }.joinToString(", ")
     }

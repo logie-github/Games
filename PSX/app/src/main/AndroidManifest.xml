@@ -8,9 +8,10 @@
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode|fontScale"
             android:exported="true"
-            android:screenOrientation="sensorLandscape">
+            android:resizeableActivity="true"
+            android:screenOrientation="fullUser">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -20,9 +21,10 @@
              starts in a fresh process and the process is ended when the disc is ejected. -->
         <activity
             android:name=".GameActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|keyboard|navigation|uiMode|fontScale"
             android:exported="false"
             android:process=":game"
-            android:screenOrientation="sensorLandscape" />
+            android:resizeableActivity="true"
+            android:screenOrientation="fullUser" />
     </application>
 </manifest>

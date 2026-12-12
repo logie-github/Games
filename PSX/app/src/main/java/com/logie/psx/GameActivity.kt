@@ -25,6 +25,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.GLRetroViewData
@@ -56,15 +58,20 @@ class GameActivity : ComponentActivity() {
     private var menu: View? = null
     private var gameKey = "game"
     private var firstFrame = false
+    private var tabletop = false
+    private var foldTop = 0
+    private var foldBottom = 0
 
     private val prefs by lazy { getSharedPreferences("play", Context.MODE_PRIVATE) }
-    private var resolution: Int get() = prefs.getInt("res", 2); set(v) { prefs.edit().putInt("res", v).apply() }
+    private var resolution: Int get() = prefs.getInt("res", 4); set(v) { prefs.edit().putInt("res", v).apply() }
     private var speed: Int get() = prefs.getInt("speed", 1); set(v) { prefs.edit().putInt("speed", v).apply() }
     private var padOn: Boolean get() = prefs.getBoolean("pad", !hasGamepad()); set(v) { prefs.edit().putBoolean("pad", v).apply() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.immersive(this)
+        // 60 fps content paces evenly on a 120 Hz panel.
+        window.attributes = window.attributes.also { it.preferredRefreshRate = 120f }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         Paths.init(this)
 
@@ -104,6 +111,19 @@ class GameActivity : ComponentActivity() {
         root.addView(pad, FrameLayout.LayoutParams(-1, -1))
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> relayout() }
+        lifecycleScope.launch {
+            WindowInfoTracker.getOrCreate(this@GameActivity).windowLayoutInfo(this@GameActivity).collect { info ->
+                val f = info.displayFeatures.filterIsInstance<FoldingFeature>()
+                    .firstOrNull { it.state == FoldingFeature.State.HALF_OPENED && it.orientation == FoldingFeature.Orientation.HORIZONTAL }
+                if (f != null) {
+                    val loc = IntArray(2); root.getLocationOnScreen(loc)
+                    foldTop = f.bounds.top - loc[1]; foldBottom = f.bounds.bottom - loc[1]
+                }
+                tabletop = f != null
+                relayout()
+            }
+        }
 
         val t0 = SystemClock.uptimeMillis()
         lifecycleScope.launch {
@@ -117,6 +137,29 @@ class GameActivity : ComponentActivity() {
                 Toast.makeText(this@GameActivity, "Core error $code. Check that the BIOS was added", Toast.LENGTH_LONG).show()
                 finish()
             }
+        }
+    }
+
+    /**
+     * Landscape: game fills the screen, pad floats over it. Portrait or unfolded near-square inner
+     * display: the 4:3 picture sits on top, the pad gets the area below. Half-folded (tabletop):
+     * the picture takes the half above the hinge and the pad the half below.
+     */
+    private fun relayout() {
+        val w = root.width; val h = root.height
+        if (w == 0 || h == 0) return
+        val gameH: Int; val padTop: Int
+        when {
+            tabletop && foldTop > 0 -> { gameH = foldTop; padTop = foldBottom }
+            h > w * 1.1f -> { gameH = (w * 3 / 4f).toInt(); padTop = gameH }
+            else -> { gameH = h; padTop = 0 }
+        }
+        val g = retro.layoutParams as FrameLayout.LayoutParams
+        val q = pad.layoutParams as FrameLayout.LayoutParams
+        if (g.height != gameH || q.height != h - padTop) {
+            g.height = gameH; g.gravity = Gravity.TOP
+            q.height = h - padTop; q.gravity = Gravity.BOTTOM
+            retro.layoutParams = g; pad.layoutParams = q
         }
     }
 
@@ -187,7 +230,7 @@ class GameActivity : ComponentActivity() {
         menu = FrameLayout(this).apply {
             setBackgroundColor(0x99000000.toInt())
             isClickable = true
-            addView(scroll, FrameLayout.LayoutParams(dp(520), -2, Gravity.CENTER))
+            addView(scroll, FrameLayout.LayoutParams(min(dp(520), resources.displayMetrics.widthPixels - dp(24)), -2, Gravity.CENTER))
         }
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
     }

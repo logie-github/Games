@@ -14,9 +14,13 @@ Files are copied into the app's own storage, so no permissions are needed. Memor
 Swipe through the discs, tap the centre one. It lifts out, moves to the console, drops onto the spindle,
 the lid closes and the disc spins up while the core boots. The BIOS start-up logo plays.
 
+**Folders:** **Add folder** imports every disc file under a folder at any depth, and skips files already imported, so a large library can be re-added cheaply.
+
+**Foldables:** in a landscape window the picture fills the screen with the pad floating over it. In a portrait or near-square window (unfolded Z Fold inner display, cover screen) the 4:3 picture sits on top and the pad gets the area below. Half-folded with a horizontal hinge, the picture takes the upper half and the pad the lower half. Folding or unfolding mid-game does not restart the game. The window asks for 120 Hz.
+
 In game, the menu button (top centre) or Back opens the pause menu:
 
-- **Resolution** 1x, 2x, 3x, 4x, 6x, 8x (core option `swanstation_GPU_ResolutionScale`), applied live.
+- **Resolution** (default 4x) 1x, 2x, 3x, 4x, 6x, 8x (core option `swanstation_GPU_ResolutionScale`), applied live.
 - **Speed** 1x, 2x, 3x, 4x, 8x (LibretroDroid `frameSpeed`, fast-forward only).
 - **Save / load state** in slots 1 to 4. An `Auto` state is written when you eject or leave the app.
 - **Touch pad** on or off. It starts off when a gamepad is connected.

@@ -36,6 +36,8 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 dependencies {
     implementation("com.github.Swordfish90:LibretroDroid:0.14.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.window:window:1.4.0")
+    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
