@@ -89,7 +89,7 @@ object DiscArt {
     /** Console top view: grey body, tray recess and spindle. */
     fun console(c: Canvas, cx: Float, cy: Float, r: Float, alpha: Float) {
         val a = (alpha * 255).toInt().coerceIn(0, 255)
-        rect.set(cx - r * 1.75f, cy - r * 1.55f, cx + r * 1.75f, cy + r * 1.55f)
+        rect.set(cx - r * 1.75f, cy - r * 1.3f, cx + r * 1.75f, cy + r * 1.3f)
         paint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, 0xFF9A9EA6.toInt(), 0xFF6D727A.toInt(), Shader.TileMode.CLAMP)
         paint.alpha = a
         c.drawRoundRect(rect, r * 0.2f, r * 0.2f, paint)
@@ -114,10 +114,13 @@ object DiscArt {
         if (p <= 0f) return
         val e = 1f - (1f - p) * (1f - p)
         val dy = -(1f - e) * r * 3.6f
-        rect.set(cx - r * 1.75f, cy - r * 1.55f + dy, cx + r * 1.75f, cy + r * 1.55f + dy)
+        rect.set(cx - r * 1.75f, cy - r * 1.3f + dy, cx + r * 1.75f, cy + r * 1.3f + dy)
         // Shadow cast on the console while it comes down.
         paint.color = 0xFF000000.toInt(); paint.alpha = (70 * e).toInt()
-        c.drawRoundRect(rect.left + r * 0.05f, rect.top + r * 0.12f, rect.right + r * 0.05f, rect.bottom + r * 0.12f, r * 0.2f, r * 0.2f, paint)
+        path.reset()
+        path.addRoundRect(rect.left + r * 0.05f, rect.top + r * 0.12f, rect.right + r * 0.05f, rect.bottom + r * 0.12f, r * 0.2f, r * 0.2f, Path.Direction.CW)
+        path.addCircle(cx, cy + dy, r * 1.0f, Path.Direction.CCW)
+        c.drawPath(path, paint)
         path.reset()
         path.addRoundRect(rect, r * 0.2f, r * 0.2f, Path.Direction.CW)
         path.addCircle(cx, cy + dy, r * 1.0f, Path.Direction.CCW)
