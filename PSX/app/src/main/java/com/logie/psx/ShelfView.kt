@@ -7,8 +7,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
@@ -37,12 +35,11 @@ class ShelfView(context: Context) : View(context) {
     private var lastFrame = 0L
     private var flung = false
 
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE8EAEE.toInt(); typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); textAlign = Paint.Align.CENTER }
-    private val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8C93A0.toInt(); textAlign = Paint.Align.CENTER }
+    private val t0 = System.nanoTime()
 
     private val cx get() = width / 2f
-    private val cy get() = height * 0.45f
-    private val r get() = min(height * 0.32f, width * 0.19f)
+    private val cy get() = height * 0.42f
+    private val r get() = min(height * 0.28f, width * 0.17f)
     private val step get() = r * 1.5f
 
     val selected: Game? get() = games.getOrNull(pos.roundToInt())
@@ -159,8 +156,10 @@ class ShelfView(context: Context) : View(context) {
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        DiscArt.background(c, w, h, cx, cy, r)
-        if (games.isEmpty()) return
+        Menus.load(context)
+        Menus.background(c, w, h, (System.nanoTime() - t0) / 1e9f)
+        postInvalidateOnAnimation()
+        if (games.isEmpty()) { Menus.insertPrompt(c, w, h); return }
 
         val lift = ease(seg(0f, T_LIFT))
         val hover = ease(seg(T_LIFT, T_HOVER))
@@ -199,14 +198,12 @@ class ShelfView(context: Context) : View(context) {
             DiscArt.lid(c, cx, cy, r, lid)
         }
 
-        // Title.
+        // Title, tag and bar in the boot-menu style.
         val ta = if (launching) 0f else 1f
         if (ta > 0f) {
-            label.textSize = h * 0.055f
-            label.alpha = (255 * ta).toInt()
-            c.drawText(sel.title, cx, cy + r * 1.38f, label)
-            sub.textSize = h * 0.032f
-            c.drawText("${pos.roundToInt() + 1} / ${games.size}", cx, cy + r * 1.38f + h * 0.065f, sub)
+            Menus.label(c, sel.title, cx, cy + r * 1.45f, h * 0.06f, ta)
+            Menus.tag(c, w, h)
+            Menus.bar(c, "${pos.roundToInt() + 1} / ${games.size}    swipe to browse, tap the disc to play", w, h)
         }
     }
 }

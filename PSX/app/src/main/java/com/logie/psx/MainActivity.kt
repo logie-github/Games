@@ -23,19 +23,21 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Paths.init(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        shelf = ShelfView(this).apply { onLaunch = { g -> startGame(g) } }
+        shelf = ShelfView(this).apply {
+            onLaunch = { g -> startGame(g) }
+        }
         root.addView(shelf, FrameLayout.LayoutParams(-1, -1))
 
         infoText = TextView(this).apply { setTextColor(0xFFE8EAEE.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(0, 0, 0, 32) }
         info = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(48, 48, 48, 48)
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; setPadding(48, 48, 48, 150)
             addView(infoText)
             addView(Button(context).apply { text = "Add files"; setOnClickListener { pick() } })
         }
         root.addView(info, FrameLayout.LayoutParams(-1, -1))
 
         root.addView(Button(this).apply { text = "+"; setOnClickListener { pick() } },
-            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(16, 16, 16, 16) })
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(16, 16, 16, 16) })
 
         status = TextView(this).apply {
             setTextColor(Color.WHITE); setBackgroundColor(0xDD000000.toInt()); gravity = Gravity.CENTER

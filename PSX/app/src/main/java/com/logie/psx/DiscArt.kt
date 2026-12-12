@@ -137,15 +137,6 @@ object DiscArt {
         paint.style = Paint.Style.FILL
     }
 
-    fun background(c: Canvas, w: Float, h: Float, cx: Float, cy: Float, r: Float) {
-        paint.shader = LinearGradient(0f, 0f, 0f, h, 0xFF0D0F13.toInt(), 0xFF1C2028.toInt(), Shader.TileMode.CLAMP)
-        paint.alpha = 255
-        c.drawRect(0f, 0f, w, h, paint)
-        paint.shader = RadialGradient(cx, cy, r * 2.4f, 0x33FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, paint)
-        paint.shader = null
-    }
-
     fun shadow(c: Canvas, cx: Float, cy: Float, r: Float, alpha: Float) {
         paint.shader = RadialGradient(cx, cy, r * 1.12f, intArrayOf(0xAA000000.toInt(), 0xAA000000.toInt(), 0x00000000), floatArrayOf(0f, 0.86f, 1f), Shader.TileMode.CLAMP)
         paint.alpha = (alpha * 255).toInt().coerceIn(0, 255)

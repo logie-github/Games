@@ -97,7 +97,7 @@ class GameActivity : ComponentActivity() {
             }
             onMenu = { showMenu() }
         }
-        val loading = LoadingView(this, title, color, cover)
+                val loading = LoadingView(this, title, color, cover)
 
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(retro, FrameLayout.LayoutParams(-1, -1))
@@ -275,11 +275,12 @@ class GameActivity : ComponentActivity() {
         private var last = 0L
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
-            val cx = w / 2; val cy = h * 0.45f; val r = min(h * 0.32f, w * 0.19f)
+            val cx = w / 2; val cy = h * 0.42f; val r = min(h * 0.28f, w * 0.17f)
             val now = System.nanoTime()
             if (last != 0L) spin = (spin + 900f * (now - last) / 1e9f) % 360f
             last = now
-            DiscArt.background(c, w, h, cx, cy, r)
+            Menus.load(context)
+            Menus.background(c, w, h, now / 1e9f)
             DiscArt.console(c, cx, cy, r, 1f)
             DiscArt.spindle(c, cx, cy, r, 1f)
             DiscArt.disc(c, cx, cy, r, spin, title, color, cover, 1f)
